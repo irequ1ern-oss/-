@@ -915,7 +915,7 @@ export function Oracle({ d, run }: { d: Desk; run: Runner }) {
   }, []);
   return (
     <section class="rq-card">
-      <h2>Oracle</h2>
+      <h2>Уведомления</h2>
       {list.length ? (
         list.slice(0, 8).map((n) => (
           <p>

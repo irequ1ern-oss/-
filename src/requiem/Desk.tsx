@@ -265,6 +265,15 @@ export function Dashboard({
       {custom && (
         <section class="rq-card">
           <h2>Компоновка</h2>
+          <p>Выбери готовый набор карточек или настрой порядок вручную.</p>
+          <div class="rq-presets">{[
+            {name:'Все карточки',keys:defaultLayout.order},
+            {name:'Учёба и дедлайны',keys:['bells','tasks','risks','tomorrow']},
+            {name:'День с поездкой',keys:['travel','bells','plan','tomorrow']},
+          ].map(({name,keys})=><button key={name} onClick={()=>update({
+            order:[...keys,...defaultLayout.order.filter(k=>!keys.includes(k))],
+            hidden:defaultLayout.order.filter(k=>!keys.includes(k)),
+          })}>{name}</button>)}</div>
           {ordered.map((k, i) => (
             <div class="line">
               <span>{panels[k as keyof typeof panels]}</span>

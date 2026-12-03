@@ -125,7 +125,7 @@ export function Shay({
   return (
     <section class="rq-card">
       <header>
-        <h2>Shay</h2>
+        <h2>ИИ-ассистент</h2>
         <button onClick={() => edit('chat_settings', 'default')}>
           Модель и стиль
         </button>
@@ -204,7 +204,7 @@ export function Shay({
                 actions.length +
                 ' · ' +
                 actions[actions.length - 1]
-              : 'Шэй отвечает…'}
+              : 'Ассистент отвечает…'}
           </small>
           {partial && <p>{partial}</p>}
         </article>

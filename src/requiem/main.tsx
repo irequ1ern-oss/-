@@ -1,3 +1,4 @@
+import { Appearance, colors } from './Appearance';
 import { Choice, strategies } from './Choice';
 import { render } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
@@ -304,9 +305,10 @@ function Account({ u, logout }: { u: Identity; logout: () => void }) {
       <Icon name={icons[k]} size={19} /> {sections[k]}
     </button>
   ));
-  const config = d?.records.find((r) => r.kind === 'workshop')?.data;
+  const settings = d?.records.find(r=>r.kind==='workshop');
+  const config = settings?.data;
   return (
-    <div
+    <div style={colors(config)} data-custom-theme={!!config?.accent || !!config?.theme && config.theme !== 'classic'} data-text-size={String(config?.text_size??'normal')}
       class={
         'rq-shell' +
         (config?.compact ? ' compact' : '') +
@@ -334,7 +336,7 @@ function Account({ u, logout }: { u: Identity; logout: () => void }) {
                 aria-expanded={assistantPanel}
                 onClick={() => showAssistant((v) => !v)}
               >
-                Shay
+                ИИ-ассистент
               </button>
             )}
             <button
@@ -356,6 +358,7 @@ function Account({ u, logout }: { u: Identity; logout: () => void }) {
             <AdminCatalog run={run} />
           </>
         )}
+        {selected === 'workshop' && d && <Appearance key={u.username} entry={settings} reload={reload}/>}
         {selected === 'workshop' && (
           <>
             <Password />
@@ -363,7 +366,7 @@ function Account({ u, logout }: { u: Identity; logout: () => void }) {
               <h2>Аккаунт</h2>
               <p>
                 {u.username} ·{' '}
-                {[u.owner ? 'Owner' : '', u.admin ? 'Admin' : '']
+                {[u.owner ? 'Личный кабинет' : '', u.admin ? 'Администратор' : '']
                   .filter(Boolean)
                   .join(' / ')}
               </p>
@@ -450,7 +453,7 @@ function Account({ u, logout }: { u: Identity; logout: () => void }) {
             {selected === 'transit' && <Transit key={d.date} {...props} />}
             {selected === 'tasks' && config?.workload_lab && (
               <section class="rq-card">
-                <h2>Deadlock · нагрузка дня</h2>
+                <h2>Нагрузка дня</h2>
                 {(() => {
                   const due = d.tasks.filter((t) => t.due <= d.date);
                   const estimated = due.reduce(
@@ -485,9 +488,9 @@ function Account({ u, logout }: { u: Identity; logout: () => void }) {
               <>
                 <section class="rq-card">
                   <header>
-                    <h2>Recovery</h2>
+                    <h2>План задач</h2>
                     <button onClick={() => filter(!focus)}>
-                      {focus ? 'Все задачи' : 'Focus · в дороге'}
+                      {focus ? 'Все задачи' : 'Для дороги'}
                     </button>
                   </header>
                   {d.tasks
@@ -538,14 +541,7 @@ function Account({ u, logout }: { u: Identity; logout: () => void }) {
               </>
             )}
             {selected === 'shay' && <Shay edit={edit} reload={reload} />}
-            {selected === 'workshop' && (
-              <section class="rq-card">
-                <h2>Workshop</h2>
-                <button onClick={() => edit('workshop', 'default')}>
-                  Вид и экспериментальные функции
-                </button>
-              </section>
-            )}
+
             {selected === 'workshop' && <Offline u={u} d={d} reload={reload} />}
             {selected === 'workshop' && (
               <section class="rq-card">
@@ -611,7 +607,7 @@ function Account({ u, logout }: { u: Identity; logout: () => void }) {
           <Shay edit={edit} reload={reload} />
         </aside>
       )}
-      <Navigation
+      <Navigation username={u.username}
         valid={valid}
         selected={selected}
         d={d}
