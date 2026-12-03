@@ -160,6 +160,20 @@ class ServerTests(unittest.TestCase):
             json={"changes": [dict(kind=kind, id=key, version=version, data=data)]},
         )
 
+    def test_workspace_account_has_no_administration(self):
+        payload = {"username": "friend", "password": SECRET}
+        path = "/api/admin/accounts"
+        self.assertEqual(self.client.post(path, json=payload).status_code, 401)
+        for name in ("two", "staff"):
+            self.login(name)
+            self.assertEqual(self.client.post(path, json=payload).status_code, 403)
+        self.login()
+        self.assertEqual(self.client.post(path, json=payload).status_code, 201)
+        self.assertEqual(self.client.post(path, json=payload).status_code, 409)
+        self.assertFalse(self.login("friend").json()["admin"])
+        self.assertEqual(self.client.get("/api/workspace").json()["records"], [])
+        self.assertEqual(self.client.post(path, json=payload).status_code, 403)
+
     def test_guest_roles_session_rotation_and_logout(self):
         self.assertEqual(self.client.get("/api/workspace").status_code, 401)
         r = self.login()

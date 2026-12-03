@@ -128,6 +128,31 @@ class Credentials(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
+class WorkspaceAccount(Credentials):
+    password: str = Field(min_length=12, max_length=128)
+
+
+@router.post("/admin/accounts", status_code=201)
+def create_workspace_account(form: WorkspaceAccount, actor=Depends(admin)):
+    if not actor["owner"]:
+        raise HTTPException(403, "Требуются права владельца и администратора")
+    username = form.username.strip()
+    if not username:
+        raise HTTPException(422, "Укажи логин")
+    throttle("accounts:" + str(actor["id"]), 12, 300)
+    encoded = hash_password(form.password)
+    with transaction(True) as db:
+        row = db.execute(
+            "INSERT INTO users(username,password,owner,admin) VALUES(?,?,1,0) "
+            "ON CONFLICT(username) DO NOTHING RETURNING id",
+            (username, encoded),
+        ).fetchone()
+        if row is None:
+            raise HTTPException(409, "Логин уже занят")
+        audit(db, actor["id"], "account.created", {"account_id": row["id"]})
+    return {"username": username, "admin": False}
+
+
 class Password(BaseModel):
     model_config = ConfigDict(extra="forbid")
     current: str = Field(min_length=1, max_length=128)

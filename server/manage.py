@@ -1,4 +1,4 @@
-"""Local operator commands. Account provisioning is never exposed over HTTP."""
+"""Local operator commands. Privileged roles can be assigned here."""
 
 import argparse
 import getpass
