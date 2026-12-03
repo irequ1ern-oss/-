@@ -1,0 +1,45 @@
+import { useState } from 'preact/hooks';
+import { toMinutes } from '../core/time';
+import { api, hm, type Desk } from './client';
+
+export function commute(d: Pick<Desk,'records'>) {
+  const entry = d.records.find(r=>r.kind==='commute');
+  const scheduled = entry ? entry.data.mode==='scheduled' : d.records.some(r=>r.kind==='trip'||r.kind==='travel');
+  return {entry, scheduled, inbound:entry?.data.inbound_minutes, outbound:entry?.data.outbound_minutes};
+}
+
+export function CommuteSettings({d,reload}:{d:Desk;reload:()=>Promise<void>}) {
+  const route=commute(d);
+  const [mode,setMode]=useState(route.scheduled?'scheduled':'duration');
+  const [incoming,setIncoming]=useState(String(route.inbound??''));
+  const [outgoing,setOutgoing]=useState(String(route.outbound??''));
+  const [busy,setBusy]=useState(false),[message,say]=useState('');
+  return <form class="rq-card" onSubmit={async e=>{
+    e.preventDefault();setBusy(true);say('');
+    try{
+      await api('changes',{changes:[{kind:'commute',id:'default',version:route.entry?.version??0,data:{
+        mode,inbound_minutes:incoming===''?null:Number(incoming),outbound_minutes:outgoing===''?null:Number(outgoing),
+      }}]});await reload();say('Маршрут сохранён');
+    }catch(err){say((err as Error).message)}finally{setBusy(false)}
+  }}>
+    <h2>Моя дорога</h2>
+    <label>Способ расчёта<select value={mode} onChange={e=>{setMode(e.currentTarget.value);say('')}}>
+      <option value="duration">По времени в пути</option><option value="scheduled">По расписанию транспорта</option>
+    </select></label>
+    {mode==='duration'?<><p>Укажи обычное время от двери до двери для каждого направления.</p>
+      <label>До учёбы, мин<input type="number" required min="0" max="1440" value={incoming} onInput={e=>setIncoming(e.currentTarget.value)}/></label>
+      <label>Домой, мин<input type="number" required min="0" max="1440" value={outgoing} onInput={e=>setOutgoing(e.currentTarget.value)}/></label>
+    </>:<p>После сохранения можно добавить отправления и время до остановки.</p>}
+    <button class="primary" disabled={busy}>Сохранить маршрут</button><span role="status">{message}</span>
+  </form>;
+}
+export function DirectJourney({d,interactive=false}:{d:Desk;interactive?:boolean}){
+  const {inbound,outbound}=commute(d);
+  const [release,setRelease]=useState(d.lessons.at(-1)?.end??'');
+  const start=d.lessons[0]?.start;
+  if(typeof inbound!=='number'||typeof outbound!=='number')return <p>Укажи время до учёбы и домой в разделе «Дорога». {!interactive && <a href="#transit">Настроить маршрут</a>}</p>;
+  return <><p>{start?'До учёбы · выйти в '+hm(toMinutes(start)-inbound)+' к началу в '+start:'На выбранный день занятий нет.'}</p>
+    {interactive && <label>Время выхода домой<input type="time" value={release} onInput={e=>setRelease(e.currentTarget.value)}/></label>}
+    {release && <p>Домой · выход в {release}, прибытие около <b>{hm(toMinutes(release)+outbound)}</b></p>}
+  </>;
+}

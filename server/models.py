@@ -74,9 +74,21 @@ class Task(Model):
     link: str = Field(default="", max_length=1500, pattern=r"^(?:$|https?://\S+)$")
 
 
+class Commute(Model):
+    mode: Literal["duration", "scheduled"]
+    inbound_minutes: Minute | None = None
+    outbound_minutes: Minute | None = None
+
+    @model_validator(mode="after")
+    def require_duration(self):
+        if self.mode == "duration" and None in (self.inbound_minutes, self.outbound_minutes):
+            raise ValueError("Укажи длительность для обоих направлений")
+        return self
+
+
 class Travel(Model):
-    station: Title = "Вокзал"
-    destination: Title = "Станция назначения"
+    station: Title = "Остановка у места учёбы"
+    destination: Title = "Остановка у дома"
     metro: Minute = 28
     walk: Minute = 12
     cushion: Minute = 20
@@ -218,6 +230,7 @@ MODELS = dict(
     grade=Grade,
     observation=Observation,
     task=Task,
+    commute=Commute,
     travel=Travel,
     trip=Trip,
     ledger=Ledger,

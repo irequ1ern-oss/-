@@ -220,7 +220,7 @@ export function Shay({
           <textarea
             value={text}
             maxLength={3500}
-            placeholder="На какую электричку я успею после последней пары?"
+            placeholder="Что мне стоит запланировать на завтра?"
             onInput={(e) => write(e.currentTarget.value)}
           />
         </label>

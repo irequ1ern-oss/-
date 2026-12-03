@@ -1,3 +1,4 @@
+import { DirectJourney, commute } from './Commute';
 import { Choice, contexts } from './Choice';
 import { Sheet } from './Sheet';
 import { Icon } from '../ui/Icon';
@@ -58,7 +59,7 @@ export function Summary({
       </strong>
       <div class="rq-metrics">
         <span>
-          Вне колледжа <b>{mins(p.away_saved)}</b>
+          Вне учёбы <b>{mins(p.away_saved)}</b>
         </span>
         <span>
           Восполнение <b>{mins(p.makeup)}</b>
@@ -67,9 +68,10 @@ export function Summary({
           Чистая экономия <b>{mins(p.net)}</b>
         </span>
       </div>
+      {p.home_at != null && <p>Выход из дома в {hm(p.leave_home)} · дома около {hm(p.home_at)}</p>}
       {p.train && (
         <p>
-          Рейс {p.train.number} в {hm(p.train.dep)} · на станции в{' '}
+          Рейс {p.train.number} в {hm(p.train.dep)} · в месте высадки в{' '}
           {hm(p.train.arr)}
         </p>
       )}
@@ -344,10 +346,12 @@ export function TravelCard({
   clock: number;
   edit: Edit;
 }) {
+  if (!commute(d).scheduled) return <DirectJourney key={d.date} d={d}/>;
   const p = d.records.find((e) => e.kind === 'travel')?.data ?? {};
-  const access = Number(p.metro ?? 28) + Number(p.walk ?? 12),
-    ideal = Number(p.cushion ?? 20),
-    boarding = Number(p.boarding ?? 15);
+  const legacy = !commute(d).entry;
+  const access = Number(p.metro ?? (legacy?28:0)) + Number(p.walk ?? (legacy?12:0)),
+    ideal = Number(p.cushion ?? (legacy?20:0)),
+    boarding = Number(p.boarding ?? (legacy?15:0));
   const train = d.records
     .filter(
       (e) =>
@@ -378,8 +382,8 @@ export function TravelCard({
   return (
     <>
       <p>
-        {String(p.station ?? 'Вокзал')} →{' '}
-        {String(p.destination ?? 'Станция назначения')}
+        {String(p.station ?? 'Место посадки')} →{' '}
+        {String(p.destination ?? 'Место высадки')}
       </p>
       <div class="rq-big">{hm(leave)}</div>
       <p>

@@ -99,6 +99,21 @@ class EngineTests(unittest.TestCase):
             simulate(g, dd, ls, ["15:45"], PRESETS["Balance"])["away_saved"], 0
         )
 
+    def test_door_to_door_times_and_switch_back(self):
+        g = group([])
+        day = date.fromisoformat(DAY)
+        lessons = [dict(subject="ig", start="09:00", end="09:45"),
+                   dict(subject="pe", start="10:00", end="10:45")]
+        g["trip"] = [trip("B", "18:10", "19:41")]
+        g["commute"] = [dict(mode="duration", inbound_minutes=24, outbound_minutes=33)]
+        early = simulate(g, day, lessons, ["10:00"], PRESETS["Balance"])
+        self.assertEqual((early["leave_home"], early["home_at"], early["away_saved"]), (516, 618, 60))
+        self.assertIsNone(early["train"])
+        home = simulate(g, day, lessons, ["09:00", "10:00"], PRESETS["Balance"])
+        self.assertEqual(home["away_saved"], 162)
+        g["commute"][0]["mode"] = "scheduled"
+        self.assertEqual(train_after(g, DAY, 600)["number"], "B")
+
     def test_excused_and_minutes(self):
         g = group([])
         g["subject"] = [dict(subject="ig", unit="minute")]

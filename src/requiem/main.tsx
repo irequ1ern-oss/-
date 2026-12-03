@@ -40,8 +40,8 @@ import { Statistics } from './Statistics';
 function Brand() {
   return (
     <div class="brand">
-      <em aria-hidden="true">ℜ</em>
-      <strong>Requiem</strong>
+      <Icon name="book-open" size={30}/>
+      <strong>Мой кабинет</strong>
     </div>
   );
 }
@@ -477,7 +477,7 @@ function Account({ u, logout }: { u: Identity; logout: () => void }) {
                       Дел со сроком к выбранной дате на {estimated} мин. Между
                       уроками {window} мин.{' '}
                       {estimated > window
-                        ? 'Для части дел понадобится время вне колледжа.'
+                        ? 'Для части дел понадобится время за пределами учебного дня.'
                         : ''}
                     </p>
                   );
@@ -661,7 +661,7 @@ function Root() {
     };
   }, []);
   useEffect(() => {
-    document.title = user?.owner ? 'Requiem' : 'Аккаунт · Учёба';
+    document.title = user?.owner ? 'Мой кабинет · Учёба' : 'Аккаунт · Учёба';
   }, [user]);
   return user === undefined ? (
     <div class="login">Проверка сессии…</div>

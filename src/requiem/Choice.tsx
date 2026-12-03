@@ -10,7 +10,7 @@ interface Option {
 export const contexts: Option[] = [
   { id: 'auto', label: 'Автоматически' },
   { id: 'Dawn', label: 'Утро' },
-  { id: 'Execution', label: 'В колледже' },
+  { id: 'Execution', label: 'На учёбе' },
   { id: 'Departure', label: 'Дорога домой' },
   { id: 'Nocturne', label: 'Вечер' },
 ];

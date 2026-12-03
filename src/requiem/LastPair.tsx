@@ -24,13 +24,14 @@ interface Comparison {
 }
 
 function journey(plan: Plan) {
-  if (plan.end === null) return 'Поездка в колледж не потребуется';
-  if (!plan.train) return 'На дату нет подходящего рейса';
+  if (plan.end === null) return 'Поездка на учёбу не потребуется';
+  if (plan.home_at != null) return 'Дома около ' + hm(plan.home_at);
+  if (!plan.train) return 'Для прогноза прибытия нужны данные о дороге';
   const arrival =
     plan.train.home === null
-      ? 'на станции в ' + hm(plan.train.arr)
+      ? 'в месте высадки в ' + hm(plan.train.arr)
       : 'дома в ' + hm(plan.train.home);
-  return 'Электричка в ' + hm(plan.train.dep) + ' · ' + arrival;
+  return 'Отправление в ' + hm(plan.train.dep) + ' · ' + arrival;
 }
 
 export function LastPair({

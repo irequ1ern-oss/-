@@ -6,7 +6,7 @@ from math import ceil
 from .calendar import minute
 from .models import Travel, Strategy
 
-VERSION = "chronos-1"
+VERSION = "chronos-2"
 PRESETS = {
     k: Strategy(title=k, time_weight=t, risk_weight=r, recovery_weight=c).model_dump()
     for k, t, r, c in [
@@ -93,10 +93,16 @@ def academic(g, subject, until, strategy):
 
 
 def travel_config(g):
-    return (g["travel"] or [Travel().model_dump()])[0]
+    if g["travel"]:
+        return g["travel"][0]
+    if g["commute"]:
+        return Travel(metro=0, walk=0, cushion=0, boarding=0).model_dump()
+    return Travel().model_dump()  # Compatibility with existing trip-only accounts.
 
 
 def services(g, day, direction):
+    if any(p["mode"] == "duration" for p in g["commute"]):
+        return []
     rows = []
     for t in g["trip"]:
         if t["date"] != str(day) or t["direction"] != direction or t["cancelled"]:
@@ -311,9 +317,17 @@ def simulate(g, day, lessons, skips, strategy):
     inbound = train_before(g, day, first) if first is not None else None
     base_in = train_before(g, day, minute(lessons[0]["start"])) if lessons else None
     minutes = sum(minute(l["end"]) - minute(l["start"]) for l in gone)
+    direct = next((p for p in g["commute"] if p["mode"] == "duration"), None)
+    home_at = end + direct["outbound_minutes"] if direct and end is not None else None
+    leave_home = first - direct["inbound_minutes"] if direct and first is not None else None
     saved = None
     if not gone:
         saved = 0
+    elif direct:
+        full_first = minute(lessons[0]["start"])
+        full_span = base_end - full_first
+        saved = (full_span - (end - first) if stay else
+                 full_span + direct["inbound_minutes"] + direct["outbound_minutes"])
     elif stay and train and base_train:
         later = first != minute(lessons[0]["start"])
         if not later or base_in and inbound:
@@ -330,7 +344,7 @@ def simulate(g, day, lessons, skips, strategy):
         saved = base_train["home"] - base_in["leave"]
     if gone and saved is None:
         uncertainty.append(
-            "Для расчёта времени дома нужны рейсы на эту дату и параметры маршрута"
+            "Уточни параметры дороги в своём профиле"
         )
     net = saved - cost if saved is not None else None
     wait_gain = base_train["wait"] - train["wait"] if base_train and train else 0
@@ -386,6 +400,8 @@ def simulate(g, day, lessons, skips, strategy):
         end=end,
         first=first,
         train=train,
+        home_at=home_at,
+        leave_home=leave_home,
         inbound=inbound,
         minutes=minutes,
         away_saved=saved,

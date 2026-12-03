@@ -35,11 +35,15 @@ def evaluate(rule, g, ls, stamp):
     if kind == "departure":
         if not ls:
             return None
-        train = train_after(g, day, minute(ls[-1]["end"]))
-        if not train:
-            return None
-        target = train["leave"] - rule["lead"]
-        message = f"До комфортного выхода {rule['lead']} мин · рейс {train['number']}"
+        if any(p["mode"] == "duration" for p in g["commute"]):
+            target = minute(ls[-1]["end"]) - rule["lead"]
+            message = f"До выхода домой {rule['lead']} мин"
+        else:
+            train = train_after(g, day, minute(ls[-1]["end"]))
+            if not train:
+                return None
+            target = train["leave"] - rule["lead"]
+            message = f"До комфортного выхода {rule['lead']} мин · рейс {train['number']}"
     elif kind == "deadline":
         due = [
             t["title"]

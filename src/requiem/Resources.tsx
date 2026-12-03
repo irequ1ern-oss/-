@@ -15,7 +15,7 @@ export function ResourceSearch({ edit, run }: { edit: Edit; run: Runner }) {
   if (!enabled) return null;
   return (
     <section class="rq-card">
-      <h2>Obsidian</h2>
+      <h2>Учебные материалы</h2>
       <form
         onSubmit={(e) => {
           e.preventDefault();
