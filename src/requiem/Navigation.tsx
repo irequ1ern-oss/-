@@ -12,9 +12,9 @@ export const sections: Record<string, string> = {
   transit: 'Дорога',
   tasks: 'Дела',
   ledger: 'Время',
-  oracle: 'Oracle',
+  oracle: 'Уведомления',
   sanctum: 'Архив и заметки',
-  shay: 'Shay',
+  shay: 'ИИ-ассистент',
   workshop: 'Настройки',
   admin: 'Управление',
 };
@@ -41,9 +41,15 @@ const short: Record<string, string> = {
   workshop: 'Настройки',
   admin: 'Админ',
 };
-function loadPins(valid: string[]): string[] {
+function loadPins(valid: string[], storageKey: string): string[] {
   try {
-    const ids = JSON.parse(localStorage.getItem('rq.dock.v1') ?? 'null');
+    let raw = localStorage.getItem(storageKey);
+    if (raw === null && localStorage.getItem('rq.dock.v1') !== null) {
+      raw = localStorage.getItem('rq.dock.v1');
+      localStorage.setItem(storageKey, raw!);
+      localStorage.removeItem('rq.dock.v1');
+    }
+    const ids = JSON.parse(raw ?? 'null');
     if (Array.isArray(ids)) {
       const clean = [
         ...new Set(
@@ -60,6 +66,7 @@ function loadPins(valid: string[]): string[] {
   return valid.slice(0, 4);
 }
 interface Props {
+  username: string;
   valid: string[];
   selected: string;
   navigate: (id: string) => void;
@@ -70,6 +77,7 @@ interface Props {
   academy: (view: 'journal' | 'stats') => void;
 }
 export function Navigation({
+  username,
   valid,
   selected,
   navigate,
@@ -79,7 +87,8 @@ export function Navigation({
   setMode,
   academy,
 }: Props) {
-  const [pins, setPins] = useState(() => loadPins(valid));
+  const storageKey = 'rq.dock.v2.' + username;
+  const [pins, setPins] = useState(() => loadPins(valid,storageKey));
   const [editing, customize] = useState(false),
     [q, query] = useState(''),
     [notice, say] = useState('');
@@ -120,7 +129,7 @@ export function Navigation({
     if (!next.length || next.length > 4) return;
     setPins(next);
     try {
-      localStorage.setItem('rq.dock.v1', JSON.stringify(next));
+      localStorage.setItem(storageKey, JSON.stringify(next));
     } catch {
       say('Панель изменена до закрытия приложения.');
     }

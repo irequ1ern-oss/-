@@ -158,13 +158,24 @@ def check(page, context, origin, database, code):
         "Дорога",
         "Дела",
         "Время",
-        "Oracle",
+        "Уведомления",
         "Архив и заметки",
         "Управление",
         "Настройки",
     ]:
         nav.get_by_role("button", name=name, exact=True).click()
         expect(page.locator(".rq-top strong")).to_have_text(name)
+    page.get_by_role("button", name="Хвоя", exact=True).click()
+    page.get_by_label("Период статистики по умолчанию").select_option("7")
+    page.get_by_role("button", name="Сохранить настройки").click()
+    expect(page.get_by_role("status").filter(has_text="Настройки сохранены")).to_be_visible()
+    page.reload()
+    expect(page.get_by_role("button", name="Хвоя")).to_have_attribute("aria-pressed", "true")
+    nav.get_by_role("button", name="Учёба", exact=True).click()
+    page.get_by_role("button", name="Статистика", exact=True).click()
+    expect(page.get_by_role("button", name="7 дней", exact=True)).to_have_attribute("aria-pressed", "true")
+    expect(page.get_by_text("Оценки за период", exact=False)).to_be_visible()
+    nav.get_by_role("button", name="Настройки", exact=True).click()
     page.get_by_label("Фраза офлайн-доступа").fill(phrase)
     page.get_by_role("button", name="Сохранить для дороги").click()
     expect(page.get_by_text("Черновиков на устройстве · 0")).to_be_visible()

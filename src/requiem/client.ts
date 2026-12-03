@@ -177,7 +177,7 @@ export const titles: Record<string, string> = {
   term: 'Семестр',
   decision: 'Решение',
   workshop: 'Рабочее пространство',
-  chat_settings: 'Настройки Shay',
+  chat_settings: 'Настройки ИИ-ассистента',
   rule: 'Правило',
 };
 export const labels: Record<string, string> = {
@@ -251,7 +251,7 @@ export const labels: Record<string, string> = {
   when: 'Условие',
   at: 'Время (МСК)',
   enabled: 'Включено',
-  workload_lab: 'Laboratory · анализ вместимости дня',
+  workload_lab: 'Сравнение задач со свободными окнами',
   compact: 'Компактные панели',
   reduced_motion: 'Упрощённые эффекты',
   control: 'Контроль посещений, 1–5',
@@ -268,6 +268,8 @@ export const labels: Record<string, string> = {
   lead: 'Предупредить за, мин',
 };
 export const words: Record<string, string> = {
+  Shay: 'Разговорный',
+  Analyst: 'Аналитический',
   present: 'Был',
   absent: 'Пропуск',
   excused: 'Уважительная',

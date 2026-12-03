@@ -263,6 +263,10 @@ MODELS["teacher"] = Teacher
 
 
 class PulseFlags(Model):
+    theme: Literal["classic", "forest", "ocean", "graphite"] = "classic"
+    accent: str = Field(default="", pattern=r"^(?:#[0-9a-fA-F]{6})?$")
+    text_size: Literal["normal", "large"] = "normal"
+    stats_days: Literal[7, 28, 90] = 28
     workload_lab: bool = False
     compact: bool = False
     reduced_motion: bool = False
