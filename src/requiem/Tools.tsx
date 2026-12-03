@@ -1,3 +1,4 @@
+import { CommuteSettings, DirectJourney, commute } from './Commute';
 import { Choice, strategies } from './Choice';
 import { DatePicker } from '../ui/DatePicker';
 import { dayPresets, trainPresets } from './studyInsights';
@@ -266,7 +267,7 @@ export function Simulator({
           )}
           {trains.length > 0 && (
             <details class="scenario-detail">
-              <summary>Подобрать уроки под электричку</summary>
+              <summary>Подобрать занятия под расписание транспорта</summary>
               {trains.map((t) => (
                 <button class="line" key={t.id} onClick={() => set(t.starts)}>
                   {hm(t.departure)} · № {t.number}
@@ -496,6 +497,11 @@ export function Transit({
   run: Runner;
   reload: () => Promise<void>;
 }) {
+  return <><CommuteSettings d={d} reload={reload}/>{commute(d).scheduled ?
+    <ScheduledTransit d={d} edit={edit} run={run} reload={reload}/> :
+    <section class="rq-card"><h2>Дорога до учёбы и домой</h2><DirectJourney d={d} interactive/></section>}</>;
+}
+function ScheduledTransit({d,edit,run,reload}: {d:Desk;edit:Edit;run:Runner;reload:()=>Promise<void>}) {
   const [source, setSource] = useState<{
     enabled: boolean;
     updated: string | null;
@@ -538,13 +544,13 @@ export function Transit({
         <div class="inline">
           <input
             type="time"
-            aria-label="Выход из колледжа"
+            aria-label="Выход с учёбы"
             value={release}
             onChange={(e) => {
               if (e.currentTarget.value) set(e.currentTarget.value);
             }}
           />
-          <button onClick={() => edit('travel', 'default')}>
+          <button onClick={() => edit('travel', 'default', {metro:0,walk:0,cushion:0,boarding:0,station:'Остановка у места учёбы',destination:'Остановка у дома'})}>
             Настроить дорогу
           </button>
         </div>
@@ -552,7 +558,7 @@ export function Transit({
           <>
             <p class="rq-big">{hm(result.train.dep)}</p>
             <p>
-              Рейс {result.train.number} · на станции {hm(result.train.arr)} ·
+              Рейс {result.train.number} · в месте высадки {hm(result.train.arr)} ·
               дома {hm(result.train.home)}
             </p>
             <p>
@@ -566,7 +572,7 @@ export function Transit({
                 {result.fallback ? (
                   <p>
                     При выходе с {hm(result.cutoff + 1)} следующий рейс в{' '}
-                    {hm(result.fallback.dep)}. На станции в{' '}
+                    {hm(result.fallback.dep)}. Прибытие в{' '}
                     {hm(result.fallback.arr)}
                     {result.after_cutoff !== null && result.after_cutoff > 0
                       ? ' · на ' + result.after_cutoff + ' мин позже'
@@ -591,12 +597,12 @@ export function Transit({
           <h2>К первому уроку</h2>
           <p class="rq-big">{hm(result.inbound.dep)}</p>
           <p>
-            Рейс {result.inbound.number} · прибытие на вокзал{' '}
-            {hm(result.inbound.arr)} · в колледже {hm(result.inbound.college)}.
+            Рейс {result.inbound.number} · прибытие к месту высадки{' '}
+            {hm(result.inbound.arr)} · на учёбе {hm(result.inbound.college)}.
           </p>
           <small>
             {result.inbound.leave === null
-              ? 'Время выхода из дома появится после ввода пути до станции.'
+              ? 'Время выхода из дома появится после ввода пути до посадки.'
               : 'Комфортный выход из дома в ' + hm(result.inbound.leave)}
           </small>
         </section>

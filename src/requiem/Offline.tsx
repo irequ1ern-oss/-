@@ -45,7 +45,7 @@ export function Offline({
   const own = snap && (!u || snap.user === u.username);
   return (
     <section class="rq-card">
-      <h2>В электричке</h2>
+      <h2>Офлайн-доступ</h2>
       {!snap && (
         <form
           onSubmit={(e) => {
@@ -69,7 +69,7 @@ export function Offline({
           }}
         >
           <p>
-            Расписание выбранного дня, задачи и рейсы можно сохранить на этом
+            Расписание и задачи выбранного дня можно сохранить на этом
             устройстве с отдельной фразой для офлайн-доступа.
           </p>
           <label>
@@ -84,7 +84,7 @@ export function Offline({
             />
           </label>
           <button disabled={busy}>
-            {hasVault() ? 'Открыть сохранённую копию' : 'Сохранить для дороги'}
+            {hasVault() ? 'Открыть сохранённую копию' : 'Сохранить на устройстве'}
           </button>
         </form>
       )}
@@ -95,7 +95,7 @@ export function Offline({
             {new Date(snap.at).toLocaleString('ru-RU')}
           </p>
           <details open={!u}>
-            <summary>Уроки, рейсы и задачи</summary>
+            <summary>Сохранённые данные</summary>
             {snap.lessons.map((l) => (
               <p>
                 {l.start} – {l.end} · {l.title}

@@ -102,11 +102,13 @@ export function trainPresets(d: {
   records: Entry[];
   lessons: Lesson[];
 }) {
+  if (d.records.some(r=>r.kind==='commute' && r.data.mode==='duration')) return [];
+  const legacy = !d.records.some(r=>r.kind==="commute");
   const route = d.records.find((r) => r.kind === 'travel')?.data;
   const access =
-    Number(route?.metro ?? 28) +
-    Number(route?.walk ?? 12) +
-    Number(route?.cushion ?? 20);
+    Number(route?.metro ?? (legacy?28:0)) +
+    Number(route?.walk ?? (legacy?12:0)) +
+    Number(route?.cushion ?? (legacy?20:0));
   return d.records
     .filter(
       (r) =>

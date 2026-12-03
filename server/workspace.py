@@ -84,7 +84,7 @@ def save_change(db, uid, change):
             + " · "
             + e.errors()[0]["msg"]
         )
-    if kind in {"layout", "travel", "chat_settings", "workshop"} and key != "default":
+    if kind in {"layout", "commute", "travel", "chat_settings", "workshop"} and key != "default":
         reject("Используй основную запись профиля")
     if "subject" in data and data["subject"] and data["subject"] not in subjects(db):
         reject("Неизвестный предмет")

@@ -52,6 +52,8 @@ export interface Train {
   wait: number;
 }
 export interface Plan {
+  home_at?: number | null;
+  leave_home?: number | null;
   skip: string[];
   first: number | null;
   end: number | null;
@@ -210,14 +212,14 @@ export const labels: Record<string, string> = {
   portable: 'Можно сделать в дороге',
   depends: 'Предыдущая задача',
   link: 'Ссылка',
-  station: 'Вокзал у колледжа',
-  destination: 'Станция у дома',
-  metro: 'Метро, мин',
-  walk: 'Пешком до вокзала, мин',
+  station: 'Место посадки по дороге домой',
+  destination: 'Место высадки по дороге домой',
+  metro: 'До посадки на транспорте, мин',
+  walk: 'До посадки пешком, мин',
   cushion: 'Комфортный запас, мин',
   boarding: 'До начала посадки, мин',
-  last_mile: 'От станции до дома, мин',
-  number: 'Номер рейса',
+  last_mile: 'От высадки до дома, мин',
+  number: 'Название или номер',
   direction: 'Направление',
   departure: 'Отправление',
   arrival: 'Прибытие',
@@ -288,8 +290,8 @@ export const words: Record<string, string> = {
   personal: 'Личное',
   reminder: 'Напоминание',
   homework: 'Домашняя работа',
-  out: 'Из колледжа',
-  in: 'В колледж',
+  out: 'Домой',
+  in: 'На учёбу',
   sleep: 'Сон',
   class: 'Занятия',
   travel: 'Дорога',

@@ -165,6 +165,15 @@ def check(page, context, origin, database, code):
     ]:
         nav.get_by_role("button", name=name, exact=True).click()
         expect(page.locator(".rq-top strong")).to_have_text(name)
+    nav.get_by_role("button", name="Дорога", exact=True).click()
+    expect(page.get_by_role("heading", name="Импорт рейсов")).to_have_count(0)
+    page.get_by_label("До учёбы, мин").fill("24")
+    page.get_by_label("Домой, мин").fill("33")
+    page.get_by_role("button", name="Сохранить маршрут").click()
+    expect(page.get_by_text("Маршрут сохранён")).to_be_visible()
+    page.get_by_label("Время выхода домой").fill("16:00")
+    expect(page.get_by_text("16:33", exact=True)).to_be_visible()
+    nav.get_by_role("button", name="Настройки", exact=True).click()
     page.get_by_role("button", name="Хвоя", exact=True).click()
     page.get_by_label("Период статистики по умолчанию").select_option("7")
     page.get_by_role("button", name="Сохранить настройки").click()
@@ -177,7 +186,7 @@ def check(page, context, origin, database, code):
     expect(page.get_by_text("Оценки за период", exact=False)).to_be_visible()
     nav.get_by_role("button", name="Настройки", exact=True).click()
     page.get_by_label("Фраза офлайн-доступа").fill(phrase)
-    page.get_by_role("button", name="Сохранить для дороги").click()
+    page.get_by_role("button", name="Сохранить на устройстве").click()
     expect(page.get_by_text("Черновиков на устройстве · 0")).to_be_visible()
     page.wait_for_function(
         "navigator.serviceWorker.controller?.scriptURL.endsWith('/account/worker.js')"
