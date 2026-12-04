@@ -22,6 +22,8 @@ PRESETS = {
 def group(rows):
     groups = defaultdict(list)
     for row in rows:
+        if row.get("schedule_conflict"):
+            continue
         groups[row["kind"]].append(dict(row["data"], _id=row["id"]))
     return groups
 

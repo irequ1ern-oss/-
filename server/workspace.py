@@ -7,8 +7,8 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field, ValidationError
 
-from .auth import owner, admin
-from .calendar import subjects, lessons, minute, school_now, day_range
+from .auth import current, schedule_editor, catalog_editor
+from .calendar import subjects, lessons, minute, school_now, day_range, base_day
 from .db import transaction, records, now, audit
 from .engine import (
     group,
@@ -120,7 +120,7 @@ def save_change(db, uid, change):
             data["teacher"] = (
                 json.loads(row[0])["teacher"]
                 if row
-                else subjects(db)[data["subject"]].get("teacher", "")
+                else match.get("teacher", "")
             )
         else:
             data["teacher"] = prior["teacher"]
@@ -184,7 +184,7 @@ def save_change(db, uid, change):
 
 
 @router.post("/changes")
-def changes(form: Batch, user=Depends(owner)):
+def changes(form: Batch, user=Depends(current)):
     with transaction(True) as db:
         for change in form.changes:
             save_change(db, user["id"], change)
@@ -192,7 +192,7 @@ def changes(form: Batch, user=Depends(owner)):
 
 
 @router.get("/workspace")
-def workspace(day: date | None = None, user=Depends(owner)):
+def workspace(day: date | None = None, user=Depends(current)):
     today = school_now().date()
     day = day or today
     with transaction() as db:
@@ -244,13 +244,13 @@ def analyze(db, uid, form):
 
 
 @router.post("/simulate")
-def scenario(form: Simulation, user=Depends(owner)):
+def scenario(form: Simulation, user=Depends(current)):
     with transaction() as db:
         return analyze(db, user["id"], form)
 
 
 @router.post("/decide")
-def decide(form: Simulation, user=Depends(owner)):
+def decide(form: Simulation, user=Depends(current)):
     with transaction(True) as db:
         plan = analyze(db, user["id"], form)
         if plan["blocked"]:
@@ -286,7 +286,7 @@ def decide(form: Simulation, user=Depends(owner)):
 
 
 @router.get("/horizon")
-def horizon(start: date, days: int = 7, user=Depends(owner)):
+def horizon(start: date, days: int = 7, user=Depends(current)):
     if not 1 <= days <= 366:
         reject("Период от 1 до 366 дней")
     with transaction() as db:
@@ -313,7 +313,7 @@ def horizon(start: date, days: int = 7, user=Depends(owner)):
 
 
 @router.get("/report")
-def report(start: date, end: date, user=Depends(owner)):
+def report(start: date, end: date, user=Depends(current)):
     if end < start or (end - start).days > 730:
         reject("Проверь границы периода")
     with transaction() as db:
@@ -337,7 +337,7 @@ def report(start: date, end: date, user=Depends(owner)):
 
 
 @router.get("/audit")
-def history(user=Depends(owner)):
+def history(user=Depends(current)):
     with transaction() as db:
         return [
             dict(r, detail=json.loads(r["detail"]))
@@ -352,18 +352,20 @@ class Interval(Model):
     start: Clock
     end: Clock
     subjectId: str
+    teacher: str = Field(default="", max_length=120)
     room: str = Field(default="", max_length=100)
     rooms: list[str] = Field(default_factory=list, max_length=8)
 
 
 class CalendarDay(Model):
+    reason: str = Field(default="", max_length=300)
     day: date
     version: int = Field(ge=0)
     lessons: list[Interval] | None = Field(max_length=32)
 
 
 @router.get("/calendar")
-def calendar_changes():
+def calendar_changes(user=Depends(current)):
     with transaction() as db:
         return [
             dict(date=r["date"], version=r["version"], lessons=json.loads(r["body"]))
@@ -372,7 +374,7 @@ def calendar_changes():
 
 
 @router.post("/calendar")
-def change_calendar(form: CalendarDay, user=Depends(admin)):
+def change_calendar(form: CalendarDay, user=Depends(schedule_editor)):
     with transaction() as db:
         catalog = subjects(db)
     previous = ""
@@ -386,25 +388,11 @@ def change_calendar(form: CalendarDay, user=Depends(admin)):
         ).fetchone()
         if (old["version"] if old else 0) != form.version:
             raise HTTPException(409, "Расписание изменилось")
-        audit(
-            db,
-            user["id"],
-            "calendar",
-            dict(day=str(form.day), previous=json.loads(old["body"]) if old else None),
-        )
-        if form.lessons is None:
-            db.execute("DELETE FROM public_calendar WHERE date=?", (str(form.day),))
-        else:
-            data = [l.model_dump(exclude_defaults=True) for l in form.lessons]
-            db.execute(
-                "INSERT OR REPLACE INTO public_calendar VALUES(?,?,?,?)",
-                (
-                    str(form.day),
-                    form.version + 1,
-                    json.dumps(data, ensure_ascii=False),
-                    now(),
-                ),
-            )
+        data = [l.model_dump(exclude_defaults=True) for l in form.lessons] if form.lessons is not None else None
+        audit(db, user["id"], "calendar", dict(day=str(form.day), version=form.version+1,
+              previous=json.loads(old["body"]) if old else None, lessons=data, reason=form.reason))
+        db.execute("INSERT OR REPLACE INTO public_calendar VALUES(?,?,?,?)",
+                   (str(form.day), form.version+1, json.dumps(data, ensure_ascii=False), now()))
     return {"saved": True}
 
 
@@ -413,27 +401,33 @@ from .calendar import SCHEDULE
 
 
 @router.get("/admin/day")
-def admin_day(day: date, user=Depends(admin)):
+def admin_day(day: date, user=Depends(schedule_editor)):
     with transaction() as db:
         row = db.execute(
             "SELECT version,body FROM public_calendar WHERE date=?", (str(day),)
         ).fetchone()
-        key = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"][day.weekday()]
-        return dict(
-            version=row["version"] if row else 0,
-            lessons=json.loads(row["body"]) if row else SCHEDULE["week"].get(key, []),
-        )
+        raw = json.loads(row["body"]) if row else None
+        return dict(version=row["version"] if row else 0,
+                    lessons=base_day(day) if raw is None else raw, original=base_day(day))
+
+
+@router.get("/schedule/changes")
+def schedule_history(day: date, user=Depends(current)):
+    with transaction() as db:
+        return [dict(at=r["at"], author=r["username"], **json.loads(r["detail"])) for r in db.execute(
+            """SELECT a.at,a.detail,u.username FROM audit a JOIN users u ON u.id=a.user_id
+               WHERE action='calendar' AND json_extract(detail,'$.day')=? ORDER BY a.id DESC LIMIT 100""", (str(day),))]
 
 
 @router.get("/transit")
-def transit(day: date, release: Clock, user=Depends(owner)):
+def transit(day: date, release: Clock, user=Depends(current)):
     with transaction() as db:
         g = group(records(db, user["id"]))
         return connections(g, day, minute(release), lessons(db, day))
 
 
 @router.get("/last-pair")
-def compare_departure(day: date, strategy: str = "Balance", user=Depends(owner)):
+def compare_departure(day: date, strategy: str = "Balance", user=Depends(current)):
     with transaction() as db:
         g = group(records(db, user["id"]))
         return last_pair_options(g, day, lessons(db, day), strategy_for(g, strategy))
@@ -445,7 +439,7 @@ class ImportTrips(Model):
 
 
 @router.post("/trips/import")
-def import_trips(form: ImportTrips, user=Depends(owner)):
+def import_trips(form: ImportTrips, user=Depends(current)):
     with transaction(True) as db:
         all_rows = records(db, user["id"])
         if form.route:
@@ -483,7 +477,7 @@ def import_trips(form: ImportTrips, user=Depends(owner)):
 
 
 @router.get("/optimize")
-def period_plan(start: date, days: int = 7, user=Depends(owner)):
+def period_plan(start: date, days: int = 7, user=Depends(current)):
     from .engine import optimize_period
 
     if not 1 <= days <= 366:
@@ -500,7 +494,7 @@ class OfflineBatch(Batch):
 
 
 @router.post("/offline/sync")
-def sync(form: OfflineBatch, user=Depends(owner)):
+def sync(form: OfflineBatch, user=Depends(current)):
     if form.username is not None and form.username != user["username"]:
         raise HTTPException(409, "Офлайн-копия принадлежит другому аккаунту")
     # Drafts are immutable inserts. Retrying after losing the response is safe.
@@ -528,7 +522,7 @@ class Restore(Model):
 
 
 @router.post("/restore")
-def restore(form: Restore, user=Depends(owner)):
+def restore(form: Restore, user=Depends(current)):
     # Merge missing records. A differing existing record blocks the whole import.
     with transaction(True) as db:
         existing = {(r["kind"], r["id"]): r for r in records(db, user["id"])}
@@ -582,13 +576,13 @@ class PublicSubject(Model):
 
 
 @router.get("/catalog")
-def public_catalog():
+def public_catalog(user=Depends(current)):
     with transaction() as db:
         return list(subjects(db).values())
 
 
 @router.post("/catalog")
-def update_subject(form: PublicSubject, user=Depends(admin)):
+def update_subject(form: PublicSubject, user=Depends(catalog_editor)):
     with transaction(True) as db:
         before = subjects(db).get(form.id)
         if (before or {}).get("version", 0) != form.version:

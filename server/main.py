@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.exceptions import RequestValidationError
 
-from . import auth, workspace, assistant, feed, oracle, push, resources, extras, claim
+from . import auth, workspace, assistant, feed, oracle, push, resources, extras, accounts
 from .db import migrate, ROOT
 
 
@@ -26,6 +26,7 @@ async def lifespan(app):
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(auth.router)
+app.include_router(accounts.router)
 app.include_router(workspace.router)
 app.include_router(assistant.router)
 app.include_router(feed.router)
@@ -33,7 +34,7 @@ app.include_router(oracle.router)
 app.include_router(push.router)
 app.include_router(resources.router)
 app.include_router(extras.router)
-app.include_router(claim.router)
+
 
 
 @app.exception_handler(RequestValidationError)
@@ -71,11 +72,6 @@ async def boundary(request: Request, call_next):
     result.headers["X-Frame-Options"] = "DENY"
     if api or request.url.path.startswith("/account"):
         result.headers["Cache-Control"] = "no-store"
-    if (
-        request.url.path in {"/api/calendar", "/api/catalog"}
-        and request.method == "GET"
-    ):
-        result.headers["Access-Control-Allow-Origin"] = "*"
     if request.url.path.startswith("/account"):
         result.headers["Content-Security-Policy"] = (
             "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
@@ -88,6 +84,11 @@ def health():
     return {"ok": True}
 
 
+@app.get("/")
+@app.get("/index.html")
+@app.get("/preview/")
+@app.get("/preview/app.html")
+@app.get("/preview/index.html")
 @app.get("/account")
 def account():
     return RedirectResponse("/account/")

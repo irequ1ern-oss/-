@@ -164,6 +164,8 @@ class ServerTests(unittest.TestCase):
                     (name, self.pwd, o, a),
                 )
 
+            db.execute("UPDATE users SET ai_allowed=0 WHERE username='staff'")
+
     def login(self, name="one"):
         r = self.client.post("/api/login", json=dict(username=name, password=SECRET))
         self.assertEqual(r.status_code, 200, r.text)
@@ -185,7 +187,7 @@ class ServerTests(unittest.TestCase):
         self.login()
         self.assertEqual(self.client.post(path, json=payload).status_code, 201)
         self.assertEqual(self.client.post(path, json=payload).status_code, 409)
-        self.assertFalse(self.login("friend").json()["admin"])
+        self.assertEqual(self.login("friend").json()["role"], "Member")
         self.assertEqual(self.client.get("/api/workspace").json()["records"], [])
         self.assertEqual(self.client.post(path, json=payload).status_code, 403)
 
@@ -208,7 +210,7 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.client.post("/api/logout", json={}).status_code, 200)
         self.assertEqual(self.client.get("/api/workspace").status_code, 401)
         self.login("staff")
-        self.assertEqual(self.client.get("/api/workspace").status_code, 403)
+        self.assertEqual(self.client.get("/api/workspace").status_code, 200)
         self.assertEqual(self.client.get("/api/ai/history").status_code, 403)
         self.login("two")
         self.assertEqual(self.client.get("/api/admin/day?day=" + DAY).status_code, 403)

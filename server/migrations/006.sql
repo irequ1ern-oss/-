@@ -1,0 +1,7 @@
+ALTER TABLE users ADD COLUMN blocked INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN ai_allowed INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE users ADD COLUMN token_limit INTEGER CHECK(token_limit IS NULL OR token_limit >= 0);
+ALTER TABLE users ADD COLUMN schedule_grant INTEGER;
+ALTER TABLE users ADD COLUMN catalog_grant INTEGER;
+UPDATE users SET ai_allowed=0 WHERE admin=1 AND owner=0;
+ALTER TABLE users ADD COLUMN must_change INTEGER NOT NULL DEFAULT 0;

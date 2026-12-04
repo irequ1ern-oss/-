@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, apiResponse, hm } from './client';
 import { readEvents } from './stream';
+import { Core } from './Core';
 import type { Edit } from './Desk';
 interface Call {
   name: string;
@@ -123,9 +124,10 @@ export function Shay({
     }
   }
   return (
-    <section class="rq-card">
+    <section class={"rq-card assistant-view"+(items.length||busy?" conversation":"")}>
+      <div class="assistant-orb"><Core state={error?"error":busy?(partial?"generating":actions.length?"tool":"thinking"):"idle"}/></div>
       <header>
-        <h2>ИИ-ассистент</h2>
+        <h2>{items.length||busy?"Ассистент":"Чем помочь с учёбой?"}</h2>
         <button onClick={() => edit('chat_settings', 'default')}>
           Модель и стиль
         </button>
@@ -224,7 +226,7 @@ export function Shay({
             onInput={(e) => write(e.currentTarget.value)}
           />
         </label>
-        <label class="check">
+        <details class="context-settings"><summary>Контекст и вложения</summary><label class="check">
           <input
             type="checkbox"
             checked={useHistory}
@@ -256,7 +258,7 @@ export function Shay({
           Запрос, выбранный контекст и результаты инструментов передаются
           провайдеру модели.
         </small>
-        <div class="inline">
+        </details><div class="inline">
           <button class="primary" disabled={busy || !text.trim()}>
             Спросить
           </button>

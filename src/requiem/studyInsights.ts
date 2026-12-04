@@ -19,8 +19,8 @@ function aggregate(records: Entry[], start: string, end: string) {
   const loggedDates = Array.from({ length: 7 }, () => new Set<string>());
   const missedDates = Array.from({ length: 7 }, () => new Set<string>());
   let missedMinutes = 0;
-  for (const { kind, data } of records) {
-    if (kind !== 'attendance') continue;
+  for (const { kind, data, schedule_conflict } of records) {
+    if (kind !== 'attendance' || schedule_conflict) continue;
     const day = String(data.date),
       status = String(data.status);
     if (day < start || day > end || !Object.hasOwn(total, status)) continue;

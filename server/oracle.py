@@ -4,7 +4,7 @@ import asyncio
 import logging
 from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException
-from .auth import owner
+from .auth import current
 from .calendar import lessons, school_now, minute
 from .engine import group, train_after
 from .db import transaction, records, now, audit
@@ -66,7 +66,7 @@ def evaluate(rule, g, ls, stamp):
 def process(stamp):
     with transaction(True) as db:
         uids = db.execute(
-            "SELECT DISTINCT e.user_id FROM entries e JOIN users u ON u.id=e.user_id WHERE e.kind='rule' AND u.owner=1"
+            "SELECT DISTINCT e.user_id FROM entries e JOIN users u ON u.id=e.user_id WHERE e.kind='rule' AND u.blocked=0"
         ).fetchall()
         for row in uids:
             uid = row[0]
@@ -103,7 +103,7 @@ async def scheduler():
 
 
 @router.get("/notices")
-def notices(user=Depends(owner)):
+def notices(user=Depends(current)):
     with transaction() as db:
         return [
             dict(r)
@@ -120,7 +120,7 @@ class Probe(Model):
 
 
 @router.post("/test")
-def test_rule(form: Probe, user=Depends(owner)):
+def test_rule(form: Probe, user=Depends(current)):
     from datetime import datetime
 
     try:

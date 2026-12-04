@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from .ai_stream import completion_events
 from pydantic import Field, ValidationError
-from .auth import owner, throttle
+from .auth import ai_user, throttle
 from .calendar import school_now, lessons, minute, subjects
 from .db import transaction, records, audit, now
 from .models import Model, Title, Clock
@@ -355,6 +355,11 @@ def config(uid):
 
 def reserve(uid, month, amount, limit):
     with transaction(True) as db:
+        user = db.execute("SELECT blocked,ai_allowed,token_limit,admin,owner FROM users WHERE id=?", (uid,)).fetchone()
+        if not user or user["blocked"] or not (user["ai_allowed"] or user["owner"] and user["admin"]):
+            raise HTTPException(403, "Доступ к ИИ отозван")
+        if user["token_limit"] is not None:
+            limit = min(limit, user["token_limit"])
         db.execute("INSERT OR IGNORE INTO ai_usage VALUES(?,?,0)", (uid, month))
         if not db.execute(
             "UPDATE ai_usage SET tokens=tokens+? WHERE user_id=? AND month=? AND tokens+?<=?",
@@ -364,7 +369,7 @@ def reserve(uid, month, amount, limit):
 
 
 @router.get("/history")
-def history(user=Depends(owner)):
+def history(user=Depends(ai_user)):
     with transaction() as db:
         return [
             dict(r, tools=json.loads(r["tools"]))
@@ -378,7 +383,7 @@ def history(user=Depends(owner)):
 
 
 @router.post("/apply")
-def apply(form: Key, user=Depends(owner)):
+def apply(form: Key, user=Depends(ai_user)):
     with transaction(True) as db:
         row = db.execute(
             "SELECT body FROM proposals WHERE id=? AND user_id=? AND expires>?",
@@ -393,7 +398,7 @@ def apply(form: Key, user=Depends(owner)):
 
 
 @router.post("/ask")
-async def ask(form: Ask, user=Depends(owner)):
+async def ask(form: Ask, user=Depends(ai_user)):
     uid = user["id"]
     provider, model, key, conf = config(uid)
     throttle("ai:" + str(uid), 12, 300)

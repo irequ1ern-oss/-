@@ -4,7 +4,7 @@ from urllib.parse import quote
 from uuid import uuid4
 from fastapi import APIRouter, Depends, Response, HTTPException
 from pydantic import Field
-from .auth import owner
+from .auth import current
 from .db import transaction, audit, records
 from .models import Model, Title
 from .workspace import Change, save_change, reject
@@ -23,7 +23,7 @@ class Ref(Model):
 
 
 @router.get("/files")
-def files(task: str, user=Depends(owner)):
+def files(task: str, user=Depends(current)):
     with transaction() as db:
         return [
             dict(r)
@@ -35,7 +35,7 @@ def files(task: str, user=Depends(owner)):
 
 
 @router.post("/files/add")
-def attach(form: Attachment, user=Depends(owner)):
+def attach(form: Attachment, user=Depends(current)):
     try:
         data = base64.b64decode(form.content, validate=True)
     except ValueError:
@@ -70,7 +70,7 @@ def attach(form: Attachment, user=Depends(owner)):
 
 
 @router.get("/files/{key}")
-def download_file(key: str, user=Depends(owner)):
+def download_file(key: str, user=Depends(current)):
     with transaction() as db:
         r = db.execute(
             "SELECT name,body FROM attachments WHERE user_id=? AND id=?",
@@ -90,7 +90,7 @@ def download_file(key: str, user=Depends(owner)):
 
 
 @router.post("/files/remove")
-def remove_file(form: Ref, user=Depends(owner)):
+def remove_file(form: Ref, user=Depends(current)):
     with transaction(True) as db:
         if not db.execute(
             "DELETE FROM attachments WHERE user_id=? AND id=?", (user["id"], form.id)
@@ -101,7 +101,7 @@ def remove_file(form: Ref, user=Depends(owner)):
 
 
 @router.get("/memory/review")
-def review(user=Depends(owner)):
+def review(user=Depends(current)):
     with transaction() as db:
         rows = [
             r
@@ -145,7 +145,7 @@ class Merge(Model):
 
 
 @router.post("/memory/merge")
-def merge(form: Merge, user=Depends(owner)):
+def merge(form: Merge, user=Depends(current)):
     with transaction(True) as db:
         rows = {r["id"]: r for r in records(db, user["id"]) if r["kind"] == "memory"}
         keep, old = rows.get(form.keep), rows.get(form.retire)

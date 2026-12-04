@@ -78,32 +78,49 @@ def current(request: Request):
     with transaction() as db:
         row = db.execute(
             """SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id
-                            WHERE s.token=? AND s.expires>?""",
+                            WHERE s.token=? AND s.expires>? AND u.blocked=0""",
             (digest(token), int(time.time())),
         ).fetchone()
     if not row:
         raise HTTPException(401, "Нужен вход в аккаунт")
+    if row["must_change"] and request.url.path not in {"/api/session", "/api/password"}:
+        raise HTTPException(403, "Сначала смени временный пароль")
     return dict(row)
 
 
-def owner(user=Depends(current)):
-    if not user["owner"]:
-        raise HTTPException(403, "Нужна роль владельца")
-    return user
+def role(user):
+    if user["admin"]:
+        return "Owner" if user["owner"] else "Admin"
+    return "Member"
 
 
-def admin(user=Depends(current)):
-    if not user["admin"]:
-        raise HTTPException(403, "Нужна роль администратора")
-    return user
+def permissions(user):
+    privileged = role(user) == "Owner"
+    staff = role(user) == "Admin"
+    return {
+        "accounts": privileged,
+        "schedule": privileged or staff and user["schedule_grant"] != 0,
+        "catalog": privileged or staff and user["catalog_grant"] != 0,
+        "ai": privileged or bool(user["ai_allowed"]),
+    }
+
+
+def require(permission):
+    def check(user=Depends(current)):
+        if not permissions(user)[permission]:
+            raise HTTPException(403, "Недостаточно прав")
+        return user
+    return check
+
+
+account_manager = require("accounts")
+schedule_editor = require("schedule")
+catalog_editor = require("catalog")
+ai_user = require("ai")
 
 
 def identity(user):
-    return {
-        "username": user["username"],
-        "owner": bool(user["owner"]),
-        "admin": bool(user["admin"]),
-    }
+    return {"username": user["username"], "role": role(user), "must_change": bool(user["must_change"]), "permissions": permissions(user)}
 
 
 def new_session(db, user, response):
@@ -129,13 +146,12 @@ class Credentials(BaseModel):
 
 
 class WorkspaceAccount(Credentials):
+    temporary: bool = False
     password: str = Field(min_length=12, max_length=128)
 
 
 @router.post("/admin/accounts", status_code=201)
-def create_workspace_account(form: WorkspaceAccount, actor=Depends(admin)):
-    if not actor["owner"]:
-        raise HTTPException(403, "Требуются права владельца и администратора")
+def create_workspace_account(form: WorkspaceAccount, actor=Depends(account_manager)):
     username = form.username.strip()
     if not username:
         raise HTTPException(422, "Укажи логин")
@@ -143,9 +159,9 @@ def create_workspace_account(form: WorkspaceAccount, actor=Depends(admin)):
     encoded = hash_password(form.password)
     with transaction(True) as db:
         row = db.execute(
-            "INSERT INTO users(username,password,owner,admin) VALUES(?,?,1,0) "
+            "INSERT INTO users(username,password,owner,admin,must_change) VALUES(?,?,1,0,?) "
             "ON CONFLICT(username) DO NOTHING RETURNING id",
-            (username, encoded),
+            (username, encoded, form.temporary),
         ).fetchone()
         if row is None:
             raise HTTPException(409, "Логин уже занят")
@@ -170,19 +186,15 @@ def login(form: Credentials, request: Request, response: Response):
             "SELECT * FROM users WHERE username=?", (form.username.strip(),)
         ).fetchone()
     encoded = user["password"] if user else "00" * 16 + "." + "00" * 64
-    if not matches(form.password, encoded) or not user:
+    if not matches(form.password, encoded) or not user or user["blocked"]:
         raise HTTPException(401, "Проверь логин и пароль")
     with transaction(True) as db:
-        if (
-            db.execute("SELECT epoch FROM users WHERE id=?", (user["id"],)).fetchone()[
-                0
-            ]
-            != user["epoch"]
-        ):
+        live = db.execute("SELECT * FROM users WHERE id=?", (user["id"],)).fetchone()
+        if not live or live["blocked"] or live["epoch"] != user["epoch"]:
             raise HTTPException(401, "Повтори вход")
         new_session(db, user["id"], response)
         audit(db, user["id"], "login", {})
-    return identity(user)
+    return identity(live)
 
 
 @router.get("/session")
@@ -212,10 +224,12 @@ def password(form: Password, response: Response, user=Depends(current)):
     throttle("password:" + str(user["id"]), 8, 900)
     if not matches(form.current, user["password"]):
         raise HTTPException(400, "Проверь текущий пароль")
+    if user["must_change"] and form.current == form.replacement:
+        raise HTTPException(422, "Выбери пароль, отличный от временного")
     encoded = hash_password(form.replacement)
     with transaction(True) as db:
         if not db.execute(
-            "UPDATE users SET password=?,epoch=epoch+1 WHERE id=? AND epoch=?",
+            "UPDATE users SET password=?,must_change=0,epoch=epoch+1 WHERE id=? AND epoch=?",
             (encoded, user["id"], user["epoch"]),
         ).rowcount:
             raise HTTPException(409, "Сессия изменилась. Повтори вход")

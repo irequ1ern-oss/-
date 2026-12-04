@@ -7,7 +7,7 @@ from pathlib import PurePosixPath
 from urllib.parse import quote
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
-from .auth import owner, throttle
+from .auth import current, throttle
 
 router = APIRouter(prefix="/api/resources")
 
@@ -41,7 +41,7 @@ async def github(user, path, params=None):
 
 
 @router.get("/config")
-def config(user=Depends(owner)):
+def config(user=Depends(current)):
     return {"enabled": enabled(user)}
 
 
@@ -56,7 +56,7 @@ def allowed_path(path):
 
 
 @router.get("/search")
-async def search(q: str = "", user=Depends(owner)):
+async def search(q: str = "", user=Depends(current)):
     if len(q) > 150:
         raise HTTPException(422, "Слишком длинный запрос")
     ref = quote(os.getenv("OBSIDIAN_REF", "HEAD"), safe="")
@@ -77,7 +77,7 @@ async def search(q: str = "", user=Depends(owner)):
 
 
 @router.get("/read")
-async def read(path: str, user=Depends(owner)):
+async def read(path: str, user=Depends(current)):
     if not allowed_path(path) or len(path) > 600:
         raise HTTPException(422, "Нужна заметка Markdown в разрешённой папке")
     # Resolve the tree entry rather than following a symlink through Contents.

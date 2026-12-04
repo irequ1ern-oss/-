@@ -1,12 +1,13 @@
 // Build an allowlist from the real account dependency graph. Only immutable code and the generic shell can be cached.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, copyFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 export function buildAccountWorker(outDir) {
   const manifest = JSON.parse(
     readFileSync(resolve(outDir, '.vite/manifest.json'), 'utf8'),
   );
-  const files = new Set(['/account/']),
+  for (const name of ['symbol.svg','manifest.webmanifest']) copyFileSync(resolve('account', name), resolve(outDir, 'account', name));
+  const files = new Set(['/account/', '/account/symbol.svg', '/account/manifest.webmanifest']),
     seen = new Set();
   function visit(key) {
     if (seen.has(key)) return;
@@ -38,7 +39,7 @@ self.addEventListener('fetch',e=>{
 });
 self.addEventListener('push',e=>{
  let title='Уведомление Requiem';let id='oracle';try{const data=e.data.json();title=data.title;id=String(data.id);}catch{}
- e.waitUntil(self.registration.showNotification(title,{tag:id,body:'Открыть Oracle'}));
+ e.waitUntil(self.registration.showNotification(title,{tag:id,body:'Открыть уведомления'}));
 });
 self.addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(self.clients.openWindow('/account/#oracle'));});
 `;

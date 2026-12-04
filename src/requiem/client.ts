@@ -1,11 +1,13 @@
 export interface Identity {
   username: string;
-  owner: boolean;
-  admin: boolean;
+  role: 'Owner' | 'Admin' | 'Member';
+  permissions: {accounts:boolean; schedule:boolean; catalog:boolean; ai:boolean};
+  must_change: boolean;
 }
 export type Value = string | number | boolean | null | string[];
 export type Fields = Record<string, Value>;
 export interface Entry {
+  schedule_conflict?: boolean;
   kind: string;
   id: string;
   version: number;
@@ -34,6 +36,7 @@ export interface Schema {
   required?: string[];
 }
 export interface Lesson {
+  teacher?: string;
   date: string;
   start: string;
   end: string;
@@ -107,6 +110,9 @@ export interface Desk {
   strategies: string[];
   schemas: Record<string, Schema>;
 }
+export class ApiError extends Error {
+  constructor(readonly status:number, message:string) {super(message);}
+}
 export async function apiResponse(
   path: string,
   body?: unknown,
@@ -132,7 +138,7 @@ export async function apiResponse(
     const payload = await r.json().catch(() => null);
     if (r.status === 401 && !['session', 'login'].includes(path))
       window.dispatchEvent(new Event('session-ended'));
-    throw new Error(
+    throw new ApiError(r.status,
       typeof payload?.detail === 'string'
         ? payload.detail
         : 'Сервер не смог обработать запрос',
