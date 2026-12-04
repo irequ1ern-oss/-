@@ -37,7 +37,10 @@ def intervals(raw):
 def lessons(db, day):
     row = db.execute("SELECT body FROM public_calendar WHERE date=?", (str(day),)).fetchone()
     raw = json.loads(row[0]) if row else None
-    catalog = subjects(db)
+    return resolved_lessons(day, raw, subjects(db))
+
+
+def resolved_lessons(day, raw, catalog):
     return [dict(date=str(day), start=a, end=b, subject=item["subjectId"],
                  title=catalog[item["subjectId"]]["short"],
                  room=item.get("room") or " / ".join(item.get("rooms", [])),

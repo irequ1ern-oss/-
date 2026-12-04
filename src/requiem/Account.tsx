@@ -32,6 +32,7 @@ import { Shay } from './Shay';
 import { DatePicker } from '../ui/DatePicker';
 import { Dock, Launcher, Search, sections } from './Navigation';
 import { ScheduleEditor } from './ScheduleEditor';
+import { StudyCalendar } from './StudyCalendar';
 import { Accounts } from './Accounts';
 import { LessonTimer } from './LessonTimer';
 import { Statistics } from './Statistics';
@@ -57,7 +58,9 @@ export default function Account({
       initial?: Fields;
     } | null>(null),
     [menu, showMenu] = useState<'search' | null>(null),
-    [study, setStudy] = useState<'journal' | 'subjects'>('journal'),
+    [study, setStudy] = useState<'journal' | 'subjects' | 'calendar'>(
+      'journal',
+    ),
     [focus, filter] = useState(false);
   const [restore, stage] = useState<{
     format: number;
@@ -266,6 +269,7 @@ export default function Account({
                   {(
                     [
                       ['journal', 'Журнал'],
+                      ['calendar', 'Календарь'],
                       ['subjects', 'Дисциплины'],
                     ] as const
                   ).map(([key, name]) => (
@@ -278,6 +282,16 @@ export default function Account({
                     </button>
                   ))}
                 </div>
+                {study === 'calendar' && (
+                  <StudyCalendar
+                    date={d.date}
+                    today={d.today}
+                    openDay={(chosen) => {
+                      date(chosen);
+                      setStudy('journal');
+                    }}
+                  />
+                )}
                 {study === 'journal' && <Attendance key={d.date} {...props} />}
                 <div class="study-links">
                   <button onClick={() => navigate('tasks')}>Задачи</button>
