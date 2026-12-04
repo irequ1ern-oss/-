@@ -93,6 +93,44 @@ class ClosedAccessTests(unittest.TestCase):
         self.assertEqual(sum(s['total'] for s in view['stats']),1)
         self.assertEqual(len(self.client.get('/api/schedule/changes?day='+DAY).json()),2)
 
+    def test_partial_makeup_and_transfer_after_cancellation(self):
+        self.login("operator")
+        def desk():
+            return self.client.get("/api/workspace?day=" + DAY).json()
+        def save(kind, key, data, version=0):
+            return self.client.post("/api/changes", json={"changes": [
+                dict(kind=kind, id=key, data=data, version=version)
+            ]})
+        first = desk()["lessons"][0]
+        subject = first["subject"]
+        key = DAY + "." + first["start"]
+        fields = {k:first[k] for k in ("date", "subject", "start", "end")}
+        partial = {**fields, "status": "partial", "minutes_present": 15}
+        for invalid in (0, 999, None):
+            self.assertEqual(save("attendance", key, {**partial, "minutes_present": invalid}).status_code, 422)
+        self.assertEqual(save("attendance", key, partial).status_code, 200)
+        self.assertEqual(save("subject", subject, dict(subject=subject, unit="minute")).status_code, 200)
+        stats = lambda: next(s for s in desk()["stats"] if s["subject"] == subject)
+        self.assertEqual(stats()["attended"], 15)
+        self.assertEqual(stats()["partial"], 1)
+        self.assertEqual(save("attendance", key, {**fields, "status": "absent"}, 1).status_code, 200)
+        fact = dict(subject=subject, lesson_date=DAY, start=first["start"], date=DAY, minutes=25)
+        self.assertEqual(save("makeup", key, {**fact, "date": "1990-01-01"}).status_code, 422)
+        self.assertEqual(save("makeup", key, fact).status_code, 200)
+        self.assertEqual(stats()["percent"], 0)
+        self.assertEqual(stats()["makeups"], 1)
+        backup = desk()["records"]
+        self.assertEqual(self.client.post("/api/calendar", json=dict(day=DAY, version=0, lessons=[], reason="fixture")).status_code, 200)
+        self.login("participant")
+        self.assertFalse(desk()["records"])
+        archive = {"format":1, "records":backup}
+        self.assertEqual(self.client.post("/api/restore", json=archive).status_code, 200)
+        self.assertEqual(self.client.post("/api/restore", json=archive).json()["saved"], 0)
+        imported = desk()
+        self.assertTrue(next(r for r in imported["records"] if r["kind"]=="attendance")["schedule_conflict"])
+        self.assertEqual(stats()["total"], 0)
+        self.assertEqual(stats()["makeups"], 1)
+
     def test_calendar_period_counts_ended_lessons_and_only_own_marks(self):
         url = "/api/study/calendar?start=" + DAY + "&end=" + DAY
         self.assertEqual(self.client.get(url).status_code, 401)

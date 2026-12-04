@@ -56,7 +56,9 @@ export function Editor({
       entry?.id ??
       (single
         ? 'default'
-        : kind === 'subject'
+        : kind === 'makeup'
+          ? String(data.lesson_date) + '.' + String(data.start)
+          : kind === 'subject'
           ? String(data.subject)
           : crypto.randomUUID());
     const prior =
@@ -119,7 +121,7 @@ export function Editor({
                     required={required}
                     onChange={(e) => setField(k, e.currentTarget.value)}
                   >
-                    <option value="">Выбрать</option>
+                    {(!spec.enum || required || p.anyOf?.some(x=>x.type === 'null')) && <option value="">Выбрать</option>}
                     {opts.map((v) => (
                       <option key={v} value={v}>
                         {k === 'subject'

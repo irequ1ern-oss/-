@@ -31,15 +31,17 @@ function Breakdown({ title, c }: { title: string; c: Counts }) {
         aria-label={'Посещаемость · ' + title}
       />
       <small>
-        Посещено {c.present + c.late} из {counted(c)} · пропуски {c.absent} ·
-        опоздания {c.late}
+        Посещено {c.present + c.late + c.partial} из {counted(c)} · пропуски{' '}
+        {c.absent} · опоздания {c.late}
         {c.excused ? ' · уважительные ' + c.excused : ''}
       </small>
     </li>
   );
 }
 export function Statistics({ d, journal }: { d: Desk; journal: () => void }) {
-  const [length, choose] = useState(Number(d.records.find(r=>r.kind==="workshop")?.data.stats_days ?? 28));
+  const [length, choose] = useState(
+    Number(d.records.find((r) => r.kind === 'workshop')?.data.stats_days ?? 28),
+  );
   const [group, by] = useState<'subject' | 'day'>('subject');
   const end = d.date < d.today ? d.date : d.today;
   const { start, current, previous } = useMemo(
@@ -67,7 +69,19 @@ export function Statistics({ d, journal }: { d: Desk; journal: () => void }) {
       <p class="subtle">
         {dateLabel(start)} — {dateLabel(end)}
       </p>
-      <GradeSummary records={d.records} subjects={d.subjects} start={start} end={end}/>
+      <GradeSummary
+        records={d.records}
+        subjects={d.subjects}
+        start={start}
+        end={end}
+      />
+      {current.makeupCount > 0 && (
+        <p>
+          Закрыто отработок за период · {current.makeupCount}
+          {current.makeupMinutes > 0 &&
+            ' · записано ' + current.makeupMinutes + ' мин'}
+        </p>
+      )}
       {!current.days ? (
         <div class="study-empty">
           <h3>За эти дни нет отметок</h3>
@@ -79,7 +93,8 @@ export function Statistics({ d, journal }: { d: Desk; journal: () => void }) {
           <div class="study-rate">
             <strong>{pct(rate)}</strong>
             <span>
-              Посещено {total.present + total.late} из {counted(total)} уроков
+              Посещено {total.present + total.late + total.partial} из{' '}
+              {counted(total)} уроков
             </span>
           </div>
           <small>
@@ -99,7 +114,19 @@ export function Statistics({ d, journal }: { d: Desk; journal: () => void }) {
             {[
               ['Дней с отметками', current.days],
               ['Пропущено уроков', total.absent],
-              ['Минут пропущено', current.missedMinutes],
+              [
+                'Известно пропущенных минут',
+                total.present + total.absent + total.partial
+                  ? current.missedMinutes
+                  : '—',
+              ],
+              ['Частично посещено', total.partial],
+              [
+                'Минут присутствия с известной длительностью',
+                total.present + total.absent + total.partial
+                  ? current.knownMinutes
+                  : '—',
+              ],
               ['Опозданий', total.late],
               ['По уважительной', total.excused],
               ['Предметов', subjects.length],
@@ -170,25 +197,67 @@ export function Statistics({ d, journal }: { d: Desk; journal: () => void }) {
         </>
       )}
       <small>
-        Расчёт по отмеченным урокам. Опоздание считается посещением.
-        Уважительные и незаполненные уроки исключены из процента.
+        Расчёт по отмеченным урокам. Опоздание и частичное присутствие
+        засчитывают урок. Для опоздания фактическое число минут неизвестно.
+        Уважительные и незаполненные уроки исключены из этого показателя. В бюджете дисциплины действуют выбранные для неё правила.
       </small>
     </section>
   );
 }
 
-function GradeSummary({records,subjects,start,end}:{records:Desk['records'];subjects:Desk['subjects'];start:string;end:string}) {
-  const grades=records.filter(r=>r.kind==='grade' && String(r.data.date)>=start && String(r.data.date)<=end);
-  const groups=new Map<string,number[]>();
-  for(const r of grades){
-    const key=String(r.data.subject);
-    const values=groups.get(key)??[];
-    values.push(Number(r.data.grade));groups.set(key,values);
+function GradeSummary({
+  records,
+  subjects,
+  start,
+  end,
+}: {
+  records: Desk['records'];
+  subjects: Desk['subjects'];
+  start: string;
+  end: string;
+}) {
+  const grades = records.filter(
+    (r) =>
+      r.kind === 'grade' &&
+      String(r.data.date) >= start &&
+      String(r.data.date) <= end,
+  );
+  const groups = new Map<string, number[]>();
+  for (const r of grades) {
+    const key = String(r.data.subject);
+    const values = groups.get(key) ?? [];
+    values.push(Number(r.data.grade));
+    groups.set(key, values);
   }
-  const mean=(values:number[])=>fmt(values.reduce((a,b)=>a+b,0)/values.length);
-  return <details class="grade-breakdown"><summary>Оценки за период · {grades.length}</summary>
-    {grades.length ? <><p>Средний балл <b>{mean(grades.map(r=>Number(r.data.grade)))}</b></p>
-    <div class="grade-counts">{[5,4,3,2].map(n=><span key={n}>«{n}» × {grades.filter(r=>r.data.grade===n).length}</span>)}</div>
-    <ul>{[...groups].map(([key,values])=><li key={key}>{subjects[key]?.short??key} · {mean(values)} <small>({values.length} оц.)</small></li>)}</ul></>:
-    <p>За выбранный период оценок пока нет.</p>}</details>;
+  const mean = (values: number[]) =>
+    fmt(values.reduce((a, b) => a + b, 0) / values.length);
+  return (
+    <details class="grade-breakdown">
+      <summary>Оценки за период · {grades.length}</summary>
+      {grades.length ? (
+        <>
+          <p>
+            Средний балл <b>{mean(grades.map((r) => Number(r.data.grade)))}</b>
+          </p>
+          <div class="grade-counts">
+            {[5, 4, 3, 2].map((n) => (
+              <span key={n}>
+                «{n}» × {grades.filter((r) => r.data.grade === n).length}
+              </span>
+            ))}
+          </div>
+          <ul>
+            {[...groups].map(([key, values]) => (
+              <li key={key}>
+                {subjects[key]?.short ?? key} · {mean(values)}{' '}
+                <small>({values.length} оц.)</small>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p>За выбранный период оценок пока нет.</p>
+      )}
+    </details>
+  );
 }

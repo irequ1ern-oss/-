@@ -6,7 +6,7 @@ from math import ceil
 from .calendar import minute
 from .models import Travel, Strategy
 
-VERSION = "chronos-2"
+VERSION = "chronos-3"
 PRESETS = {
     k: Strategy(title=k, time_weight=t, risk_weight=r, recovery_weight=c).model_dump()
     for k, t, r, c in [
@@ -30,7 +30,7 @@ def group(rows):
 
 def budget(attended, total, remaining, target, reserve):
     pct = round(100 * attended / total, 1) if total else None
-    if remaining is None:
+    if remaining is None or total + remaining == 0:
         return dict(percent=pct, required=None, reserve=None, attainable=None)
     needed = max(0, ceil((total + remaining) * target / 100) - attended)
     return dict(
@@ -39,6 +39,22 @@ def budget(attended, total, remaining, target, reserve):
         reserve=max(0, remaining - needed - reserve),
         attainable=needed <= remaining,
     )
+
+
+def attendance_units(mark, profile):
+    """Return credited and possible units under this subject's personal rules."""
+    by_minute = profile.get("unit") == "minute"
+    duration = minute(mark["end"]) - minute(mark["start"])
+    units = duration if by_minute else 1
+    status = mark["status"]
+    defaults = {"present": "credit", "absent": "miss", "late": "credit",
+                "excused": "omit", "partial": "recorded"}
+    rule = profile.get(status + "_rule", defaults[status])
+    if rule == "omit":
+        return 0, 0
+    if rule == "recorded":
+        return (mark["minutes_present"] if by_minute else 1), units
+    return (units if rule == "credit" else 0), units
 
 
 def academic(g, subject, until, strategy):
@@ -51,14 +67,16 @@ def academic(g, subject, until, strategy):
         ),
         key=lambda a: (a["date"], a["start"]),
     )
-    counted = [a for a in logs if a["status"] != "excused"]
     by_minute = profile.get("unit") == "minute"
-
-    def weight(a):
-        return minute(a["end"]) - minute(a["start"]) if by_minute else 1
-
-    total = sum(map(weight, counted))
-    attended = sum(weight(a) for a in counted if a["status"] in {"present", "late"})
+    cutoff = str(until - timedelta(days=28))
+    total = attended = recent_total = recent_attended = 0
+    for mark in logs:
+        earned, possible = attendance_units(mark, profile)
+        attended += earned
+        total += possible
+        if mark["date"] >= cutoff:
+            recent_total += possible
+            recent_attended += earned
     streak = 0
     for a in reversed(logs):
         if a["status"] != "absent":
@@ -66,11 +84,6 @@ def academic(g, subject, until, strategy):
         streak += 1
     target = profile.get("target", strategy["target"])
     reserve = profile.get("reserve", strategy["reserve"])
-    recent = [a for a in counted if a["date"] >= str(until - timedelta(days=28))]
-    recent_total = sum(map(weight, recent))
-    recent_attended = sum(
-        weight(a) for a in recent if a["status"] in {"present", "late"}
-    )
     remaining = profile.get("remaining")
     projected = (
         round(100 * (attended + remaining) / (total + remaining), 1)
@@ -88,6 +101,8 @@ def academic(g, subject, until, strategy):
         target=target,
         safety=reserve,
         late=sum(a["status"] == "late" for a in logs),
+        partial=sum(a["status"] == "partial" for a in logs),
+        makeups=sum(m["subject"] == subject and m["date"] < str(until) for m in g["makeup"]),
         streak=streak,
         profile=profile,
         **budget(attended, total, profile.get("remaining"), target, reserve),

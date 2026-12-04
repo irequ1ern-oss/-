@@ -45,7 +45,7 @@ def reject(msg):
     raise HTTPException(422, msg)
 
 
-def save_change(db, uid, change):
+def save_change(db, uid, change, *, restore_history=False):
     kind, key, version = change.kind, change.id, change.version
     cls = MODELS.get(kind)
     if not cls:
@@ -108,11 +108,13 @@ def save_change(db, uid, change):
             None,
         )
         prior = json.loads(old["body"]) if old else None
-        if not match and not prior:
+        if not match and not prior and not restore_history:
             reject("На это время нет урока")
-        source = prior or match
+        source = data if restore_history and not old else prior or match
         data.update(subject=source["subject"], end=source["end"])
-        if not prior:
+        if prior:
+            data["teacher"] = prior["teacher"]
+        elif not restore_history:
             row = db.execute(
                 "SELECT body FROM entries WHERE kind='subject' AND id=? AND user_id=?",
                 (data["subject"], uid),
@@ -122,8 +124,36 @@ def save_change(db, uid, change):
                 if row
                 else match.get("teacher", "")
             )
+        duration = minute(data["end"]) - minute(data["start"])
+        if duration <= 0:
+            reject("Окончание урока должно быть позже начала")
+        elapsed = minute(today.strftime("%H:%M")) - minute(data["start"]) if data["date"] == today.date().isoformat() else duration
+        if data["status"] == "partial":
+            if data["minutes_present"] is None or not 0 < data["minutes_present"] <= min(duration - 1, elapsed):
+                reject("Укажи фактически посещённые минуты в пределах урока")
+        elif data.pop("minutes_present", None) is not None:
+            reject("Минуты присутствия указываются для частичной отметки")
+    if kind == "makeup":
+        lesson_day = date.fromisoformat(data["lesson_date"])
+        today = school_now()
+        if key != data["lesson_date"] + "." + data["start"]:
+            reject("Проверь ссылку на исходный урок")
+        if not lesson_day <= date.fromisoformat(data["date"]) <= today.date():
+            reject("Дата отработки должна быть между датой урока и сегодняшним днём")
+        if lesson_day == today.date() and data["start"] > today.strftime("%H:%M"):
+            reject("Урок ещё не начался")
+        existing_mark = db.execute(
+            "SELECT body FROM entries WHERE user_id=? AND kind='attendance' AND id=?",
+            (uid, key),
+        ).fetchone()
+        if existing_mark:
+            reference = json.loads(existing_mark["body"])
+        elif old:
+            reference = json.loads(old["body"])
         else:
-            data["teacher"] = prior["teacher"]
+            reference = next((l for l in lessons(db, lesson_day) if l["start"] == data["start"]), None)
+        if not restore_history and (not reference or reference["subject"] != data["subject"]):
+            reject("Исходный урок не найден")
     if (
         kind == "ledger"
         and db.execute(
@@ -539,7 +569,7 @@ def restore(form: Restore, user=Depends(current)):
                 body = MODELS[c.kind].model_validate(c.data).model_dump(mode="json")
             except ValidationError:
                 reject("Неверные поля архивной записи")
-            if key in existing and existing[key]["data"] != body:
+            if key in existing and MODELS[c.kind].model_validate(existing[key]["data"]).model_dump(mode="json") != body:
                 raise HTTPException(
                     409, "В архиве и базе есть разные версии одной записи"
                 )
@@ -548,7 +578,7 @@ def restore(form: Restore, user=Depends(current)):
             if key not in existing:
                 batch[key] = c
         saved = 0
-        ordered = sorted(batch, key=lambda key: key[0] != "subject")
+        ordered = sorted(batch, key=lambda key: (key[0] != "subject", key[0] == "makeup"))
         while ordered:
             pending = []
             for key in ordered:
@@ -557,7 +587,7 @@ def restore(form: Restore, user=Depends(current)):
                 if dep and ("task", dep) not in existing:
                     pending.append(key)
                     continue
-                save_change(db, user["id"], c)
+                save_change(db, user["id"], c, restore_history=True)
                 existing[key] = {"data": c.data}
                 saved += 1
             if len(pending) == len(ordered):
