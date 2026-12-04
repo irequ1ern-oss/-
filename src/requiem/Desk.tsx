@@ -1,5 +1,6 @@
 import { DirectJourney, commute } from './Commute';
 import { Choice, contexts } from './Choice';
+import { AttendanceFacts } from './AttendanceFacts';
 import { LessonTimer } from './LessonTimer';
 import { pairsFor } from './lessonClock';
 import { SwipeRow } from '../ui/SwipeRow';
@@ -72,7 +73,11 @@ export function Summary({
           Чистая экономия <b>{mins(p.net)}</b>
         </span>
       </div>
-      {p.home_at != null && <p>Выход из дома в {hm(p.leave_home)} · дома около {hm(p.home_at)}</p>}
+      {p.home_at != null && (
+        <p>
+          Выход из дома в {hm(p.leave_home)} · дома около {hm(p.home_at)}
+        </p>
+      )}
       {p.train && (
         <p>
           Рейс {p.train.number} в {hm(p.train.dep)} · в месте высадки в{' '}
@@ -218,20 +223,22 @@ export function Dashboard({
   return (
     <>
       <div class="rq-cover">
-        {onDate && <LessonTimer lessons={d.lessons} date={d.date}/>}
+        {onDate && <LessonTimer lessons={d.lessons} date={d.date} />}
         <p>
-          {onDate ? contexts.find((c) => c.id === context)?.label+' · ' : ''}
+          {onDate ? contexts.find((c) => c.id === context)?.label + ' · ' : ''}
           {d.date.split('-').reverse().join('.')}
         </p>
         <h1>
-          {!onDate ? 'План дня' : !d.lessons.length ? 'День без занятий' :
-            {
-              Dawn: 'Перед дорогой',
-              Execution: 'Учебный день',
-              Departure: 'Пора домой',
-              Nocturne: 'Вечерний обзор',
-            }[context]
-          }
+          {!onDate
+            ? 'План дня'
+            : !d.lessons.length
+              ? 'День без занятий'
+              : {
+                  Dawn: 'Перед дорогой',
+                  Execution: 'Учебный день',
+                  Departure: 'Пора домой',
+                  Nocturne: 'Вечерний обзор',
+                }[context]}
         </h1>
         <div class="inline">
           <Choice
@@ -257,14 +264,36 @@ export function Dashboard({
         <section class="rq-card">
           <h2>Компоновка</h2>
           <p>Выбери готовый набор карточек или настрой порядок вручную.</p>
-          <div class="rq-presets">{[
-            {name:'Все карточки',keys:defaultLayout.order},
-            {name:'Учёба и дедлайны',keys:['bells','tasks','risks','tomorrow']},
-            {name:'День с поездкой',keys:['travel','bells','plan','tomorrow']},
-          ].map(({name,keys})=><button key={name} onClick={()=>update({
-            order:[...keys,...defaultLayout.order.filter(k=>!keys.includes(k))],
-            hidden:defaultLayout.order.filter(k=>!keys.includes(k)),
-          })}>{name}</button>)}</div>
+          <div class="rq-presets">
+            {[
+              { name: 'Все карточки', keys: defaultLayout.order },
+              {
+                name: 'Учёба и дедлайны',
+                keys: ['bells', 'tasks', 'risks', 'tomorrow'],
+              },
+              {
+                name: 'День с поездкой',
+                keys: ['travel', 'bells', 'plan', 'tomorrow'],
+              },
+            ].map(({ name, keys }) => (
+              <button
+                key={name}
+                onClick={() =>
+                  update({
+                    order: [
+                      ...keys,
+                      ...defaultLayout.order.filter((k) => !keys.includes(k)),
+                    ],
+                    hidden: defaultLayout.order.filter(
+                      (k) => !keys.includes(k),
+                    ),
+                  })
+                }
+              >
+                {name}
+              </button>
+            ))}
+          </div>
           {ordered.map((k, i) => (
             <div class="line">
               <span>{panels[k as keyof typeof panels]}</span>
@@ -335,12 +364,14 @@ export function TravelCard({
   clock: number;
   edit: Edit;
 }) {
-  if (!commute(d).scheduled) return <DirectJourney key={d.date} d={d}/>;
+  if (!commute(d).scheduled) return <DirectJourney key={d.date} d={d} />;
   const p = d.records.find((e) => e.kind === 'travel')?.data ?? {};
   const legacy = !commute(d).entry;
-  const access = Number(p.metro ?? (legacy?28:0)) + Number(p.walk ?? (legacy?12:0)),
-    ideal = Number(p.cushion ?? (legacy?20:0)),
-    boarding = Number(p.boarding ?? (legacy?15:0));
+  const access =
+      Number(p.metro ?? (legacy ? 28 : 0)) +
+      Number(p.walk ?? (legacy ? 12 : 0)),
+    ideal = Number(p.cushion ?? (legacy ? 20 : 0)),
+    boarding = Number(p.boarding ?? (legacy ? 15 : 0));
   const train = d.records
     .filter(
       (e) =>
@@ -409,19 +440,39 @@ export function Attendance({ d, run, reload }: Props) {
       .map((r) => [String(r.data.start), r]),
   );
   const allowed = (start: string) =>
-    !marks.get(start)?.schedule_conflict && (d.date < now.date ||
-    (d.date === now.date && toMinutes(start) <= now.minutes));
+    !marks.get(start)?.schedule_conflict &&
+    (d.date < now.date ||
+      (d.date === now.date && toMinutes(start) <= now.minutes));
   const remaining = d.lessons.filter(
     (l) => allowed(l.start) && !marks.has(l.start),
   );
-  const lesson = d.lessons.find((l) => l.start === active);
-  const [undo, setUndo] = useState<Change[]|null>(null);
-  async function revert() {
-    if(!undo || lock.current) return;
-    lock.current=true;setBusy(true);
-    await run(async()=>{try{await api('changes',{changes:undo});setUndo(null);await reload();}finally{lock.current=false;setBusy(false);}});
+  const makeups = new Map(
+    d.records
+      .filter((r) => r.kind === 'makeup' && r.data.lesson_date === d.date)
+      .map((r) => [r.id, r]),
+  );
+  function makeupFor(l: (typeof d.lessons)[number]) {
+    const value = makeups.get(d.date + '.' + l.start);
+    return value?.data.subject === l.subject ? value : undefined;
   }
-  function mark(starts: string[], status: string) {
+  const lesson = d.lessons.find((l) => l.start === active);
+  const [undo, setUndo] = useState<Change[] | null>(null);
+  async function revert() {
+    if (!undo || lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    await run(async () => {
+      try {
+        await api('changes', { changes: undo });
+        setUndo(null);
+        await reload();
+      } finally {
+        lock.current = false;
+        setBusy(false);
+      }
+    });
+  }
+  function mark(starts: string[], status: string, minutes?: number) {
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
@@ -440,11 +491,18 @@ export function Attendance({ d, run, reload }: Props) {
               end: l.end,
               subject: l.subject,
               status,
+              ...(minutes === undefined ? {} : { minutes_present: minutes }),
             },
           }));
         if (changes.length) {
           await api('changes', { changes });
-          setUndo(changes.map(c=>({...c,version:c.version+1,data:marks.get(String(c.data?.start))?.data??null})));
+          setUndo(
+            changes.map((c) => ({
+              ...c,
+              version: c.version + 1,
+              data: marks.get(String(c.data?.start))?.data ?? null,
+            })),
+          );
           await reload();
         }
       } finally {
@@ -456,13 +514,37 @@ export function Attendance({ d, run, reload }: Props) {
   return (
     <section class="rq-card rq-journal">
       <h2>Журнал уроков</h2>
-      {d.records.filter(r=>r.schedule_conflict&&r.data.date===d.date).map(r=><p key={r.id} role="status">Отметка {String(r.data.start)} · {words[String(r.data.status)]} сохранена в истории. Расписание изменилось, поэтому отметка исключена из расчётов. При восстановлении урока она снова будет учтена.</p>)}
-      {undo && <div role="status">Обновлено уроков · {undo.length} <button disabled={busy} onClick={revert}>Отменить отметку</button></div>}
+      {d.records
+        .filter((r) => r.schedule_conflict && r.data.date === d.date)
+        .map((r) => (
+          <p key={r.id} role="status">
+            Отметка {String(r.data.start)} · {words[String(r.data.status)]}{' '}
+            сохранена в истории. Расписание изменилось, поэтому отметка
+            исключена из расчётов. При восстановлении урока она снова будет
+            учтена.
+          </p>
+        ))}
+      {undo && (
+        <div role="status">
+          Обновлено записей · {undo.length}{' '}
+          <button disabled={busy} onClick={revert}>
+            {undo[0]?.kind === 'makeup'
+              ? 'Отменить изменение отработки'
+              : 'Отменить отметку'}
+          </button>
+        </div>
+      )}
       {d.lessons.length ? (
         <>
           <p>
-            Отмечено {d.lessons.filter((l) => marks.has(l.start) && !marks.get(l.start)?.schedule_conflict).length} из{' '}
-            {d.lessons.length} · {d.date.split('-').reverse().join('.')}
+            Отмечено{' '}
+            {
+              d.lessons.filter(
+                (l) =>
+                  marks.has(l.start) && !marks.get(l.start)?.schedule_conflict,
+              ).length
+            }{' '}
+            из {d.lessons.length} · {d.date.split('-').reverse().join('.')}
           </p>
           {remaining.length > 0 && (
             <button
@@ -479,55 +561,147 @@ export function Attendance({ d, run, reload }: Props) {
               {remaining.length}
             </button>
           )}
-          {pairsFor(d.lessons).map((pair,pi)=><details class="lesson-pair" key={pair.lessons[0].start} open={pi===0}>
-            <summary><strong>{pair.number?'Пара '+pair.number:'Занятие'} · {[...new Set(pair.lessons.map(l=>l.title))].join(' / ')}</strong><small>{pair.lessons[0].start}–{pair.lessons.at(-1)?.end} · уроков {pair.lessons.length}</small></summary>
-            {pair.lessons.length>1 && pair.lessons.every(l=>allowed(l.start)) && <button disabled={busy} onClick={()=>mark(pair.lessons.map(l=>l.start),'present')}>Был на всей паре</button>}
-            {pair.lessons.map((l,i) => {
-            const conflict = marks.get(l.start)?.schedule_conflict;
-            const status = conflict ? '' : String(marks.get(l.start)?.data.status ?? '');
-            return (
-              <Fragment key={l.start}>{i>0&&<small class="break-line">Перемена · {toMinutes(l.start)-toMinutes(pair.lessons[i-1].end)} мин</small>}
-              <SwipeRow label={l.title} leading={!busy&&allowed(l.start)?{id:'present',label:'Был',tone:'success',icon:'check',onAction:()=>mark([l.start],'present')}:undefined}
-              trailing={!busy&&allowed(l.start)?[{id:'absent',label:'Пропуск',tone:'warning',icon:'calendar-x',onAction:()=>mark([l.start],'absent')}]:[]}>
-              <div class="journal-row" onContextMenu={e=>{if(allowed(l.start)){e.preventDefault();choose(l.start)}}}>
-                <div>
-                  <small>
-                    {l.start} – {l.end}
-                    {l.room && ' · ' + l.room}{l.teacher && ' · '+l.teacher}
-                  </small>
-                  <strong>{l.title}</strong>
-                </div>
-                <div class="mark-actions">
-                  {!status && allowed(l.start) && (
-                    <button
-                      disabled={busy}
-                      aria-label={'Был в ' + l.start}
-                      onClick={() => mark([l.start], 'present')}
-                    >
-                      Был
-                    </button>
-                  )}
+          {pairsFor(d.lessons).map((pair, pi) => (
+            <details
+              class="lesson-pair"
+              key={pair.lessons[0].start}
+              open={pi === 0}
+            >
+              <summary>
+                <strong>
+                  {pair.number ? 'Пара ' + pair.number : 'Занятие'} ·{' '}
+                  {[...new Set(pair.lessons.map((l) => l.title))].join(' / ')}
+                </strong>
+                <small>
+                  {pair.lessons[0].start}–{pair.lessons.at(-1)?.end} · уроков{' '}
+                  {pair.lessons.length}
+                </small>
+              </summary>
+              {pair.lessons.length > 1 &&
+                pair.lessons.every((l) => allowed(l.start)) && (
                   <button
-                    data-status={status}
-                    disabled={busy || !allowed(l.start)}
-                    aria-label={
-                      'Отметка в ' +
-                      l.start +
-                      (status ? ' · ' + words[status] : '')
+                    disabled={busy}
+                    onClick={() =>
+                      mark(
+                        pair.lessons.map((l) => l.start),
+                        'present',
+                      )
                     }
-                    onClick={() => choose(l.start)}
                   >
-                    {status
-                      ? words[status]
-                      : allowed(l.start)
-                        ? 'Другая'
-                        : conflict ? 'Изменён' : 'Позже'}
+                    Был на всей паре
                   </button>
-                </div>
-              </div></SwipeRow></Fragment>
-            );
-          })}
-          </details>)}
+                )}
+              {pair.lessons.map((l, i) => {
+                const conflict = marks.get(l.start)?.schedule_conflict;
+                const status = conflict
+                  ? ''
+                  : String(marks.get(l.start)?.data.status ?? '');
+                return (
+                  <Fragment key={l.start}>
+                    {i > 0 && (
+                      <small class="break-line">
+                        Перемена ·{' '}
+                        {toMinutes(l.start) -
+                          toMinutes(pair.lessons[i - 1].end)}{' '}
+                        мин
+                      </small>
+                    )}
+                    <SwipeRow
+                      label={l.title}
+                      leading={
+                        !busy && allowed(l.start)
+                          ? {
+                              id: 'present',
+                              label: 'Был',
+                              tone: 'success',
+                              icon: 'check',
+                              onAction: () => mark([l.start], 'present'),
+                            }
+                          : undefined
+                      }
+                      trailing={
+                        !busy && allowed(l.start)
+                          ? [
+                              {
+                                id: 'absent',
+                                label: 'Пропуск',
+                                tone: 'warning',
+                                icon: 'calendar-x',
+                                onAction: () => mark([l.start], 'absent'),
+                              },
+                            ]
+                          : []
+                      }
+                    >
+                      <div
+                        class="journal-row"
+                        onContextMenu={(e) => {
+                          if (allowed(l.start)) {
+                            e.preventDefault();
+                            choose(l.start);
+                          }
+                        }}
+                      >
+                        <div>
+                          <small>
+                            {l.start} – {l.end}
+                            {l.room && ' · ' + l.room}
+                            {l.teacher && ' · ' + l.teacher}
+                          </small>
+                          <strong>{l.title}</strong>
+                          {status === 'partial' && (
+                            <small>
+                              На уроке{' '}
+                              {String(marks.get(l.start)?.data.minutes_present)}{' '}
+                              мин
+                            </small>
+                          )}
+                          {makeupFor(l) && (
+                            <small>
+                              Отработано ·{' '}
+                              {String(makeupFor(l)?.data.date)
+                                .split('-')
+                                .reverse()
+                                .join('.')}
+                            </small>
+                          )}
+                        </div>
+                        <div class="mark-actions">
+                          {!status && allowed(l.start) && (
+                            <button
+                              disabled={busy}
+                              aria-label={'Был в ' + l.start}
+                              onClick={() => mark([l.start], 'present')}
+                            >
+                              Был
+                            </button>
+                          )}
+                          <button
+                            data-status={status}
+                            disabled={busy || !allowed(l.start)}
+                            aria-label={
+                              'Отметка в ' +
+                              l.start +
+                              (status ? ' · ' + words[status] : '')
+                            }
+                            onClick={() => choose(l.start)}
+                          >
+                            {status
+                              ? words[status]
+                              : allowed(l.start)
+                                ? 'Другая'
+                                : conflict
+                                  ? 'Изменён'
+                                  : 'Позже'}
+                          </button>
+                        </div>
+                      </div>
+                    </SwipeRow>
+                  </Fragment>
+                );
+              })}
+            </details>
+          ))}
         </>
       ) : (
         <p>В расписании на этот день нет уроков.</p>
@@ -546,6 +720,35 @@ export function Attendance({ d, run, reload }: Props) {
               </button>
             ))}
           </div>
+          <AttendanceFacts
+            key={lesson.date + lesson.start}
+            lesson={lesson}
+            mark={marks.get(lesson.start)}
+            makeup={makeupFor(lesson)}
+            partial={(m) => mark([lesson.start], 'partial', m)}
+            saveMakeup={async (data) => {
+              const id = d.date + '.' + lesson.start;
+              const prior = makeups.get(id);
+              if (prior && prior.data.subject !== lesson.subject)
+                throw Error(
+                  'На это время записана отработка по прежней дисциплине',
+                );
+              const version = prior?.version ?? 0;
+              await api('changes', {
+                changes: [{ kind: 'makeup', id, version, data }],
+              });
+              setUndo([
+                {
+                  kind: 'makeup',
+                  id,
+                  version: data ? version + 1 : 0,
+                  data: prior?.data ?? null,
+                },
+              ]);
+              choose(null);
+              await reload();
+            }}
+          />
         </Sheet>
       )}
     </section>

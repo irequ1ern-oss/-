@@ -55,6 +55,7 @@ def trip(n, dep, arr, **kwargs):
 class EngineTests(unittest.TestCase):
     def test_budget_bounds(self):
         self.assertIsNone(budget(0, 0, None, 80, 1)["percent"])
+        self.assertIsNone(budget(0, 0, 0, 80, 1)["attainable"])
         self.assertEqual(
             budget(8, 10, 10, 80, 1),
             dict(percent=80.0, required=8, reserve=1, attainable=True),
@@ -63,6 +64,28 @@ class EngineTests(unittest.TestCase):
         self.assertFalse(budget(5, 10, 2, 80, 0)["attainable"])
         self.assertEqual(budget(60, 75, 45, 80, 10)["reserve"], 0)
         self.assertEqual(budget(0, 0, 7, 0, 2)["reserve"], 5)
+
+    def test_subject_rules_apply_to_current_and_recent_budget(self):
+        g = group([])
+        g["subject"].append(dict(subject="math", unit="minute", remaining=45))
+        for day, status in [(1,"present"),(2,"partial"),(3,"excused"),(4,"late"),(5,"absent")]:
+            g["attendance"].append(dict(
+                date=f"2026-11-{day:02}", subject="math", start="09:00", end="09:45",
+                status=status, minutes_present=17 if status=="partial" else None,
+            ))
+        def snapshot():
+            return academic(g, "math", date(2026,11,20), PRESETS["Balance"])
+        initial = snapshot()
+        self.assertEqual((initial["attended"],initial["total"]),(107,180))
+        profile = g["subject"][0]
+        profile.update(late_rule="miss", excused_rule="credit", partial_rule="omit")
+        customized = snapshot()
+        self.assertEqual((customized["attended"],customized["total"]),(90,180))
+        self.assertEqual(customized["recent"],50)
+        self.assertEqual(customized["streak"],1)
+        profile.update(unit="lesson", partial_rule="recorded", late_rule="omit")
+        self.assertEqual((snapshot()["attended"],snapshot()["total"]),(3,4))
+        self.assertEqual(g["attendance"][1]["minutes_present"],17)
 
     def test_boarding_boundaries_and_midnight(self):
         g = group([])

@@ -83,6 +83,9 @@ export interface Stat {
   projected_full: number | null;
   target: number;
   streak: number;
+  makeups?: number;
+  remaining?: number | null;
+  safety?: number;
   attainable: boolean | null;
   grades: {
     mean: number | null;
@@ -170,6 +173,7 @@ export const mins = (m: number | null) =>
 export const titles: Record<string, string> = {
   teacher: 'Профиль преподавателя',
   attendance: 'Посещаемость',
+  makeup: 'Отработка урока',
   subject: 'Профиль дисциплины',
   grade: 'Оценка',
   observation: 'Наблюдение о преподавателе',
@@ -191,6 +195,8 @@ export const titles: Record<string, string> = {
 export const labels: Record<string, string> = {
   date: 'Дата',
   start: 'Начало',
+  minutes_present: 'Минут на уроке',
+  lesson_date: 'Дата исходного урока',
   end: 'Окончание',
   subject: 'Предмет',
   teacher: 'Преподаватель',
@@ -199,6 +205,9 @@ export const labels: Record<string, string> = {
   reserve: 'Неприкосновенный запас в единицах учёта',
   remaining: 'Осталось до конца семестра в единицах учёта',
   unit: 'Единица учёта',
+  late_rule: 'Как учитывать опоздание',
+  excused_rule: 'Как учитывать уважительную причину',
+  partial_rule: 'Как учитывать частичное присутствие',
   required: 'Обязательное присутствие',
   mastery: 'Освоение, 1–5',
   importance: 'Значимость, 1–5',
@@ -280,6 +289,11 @@ export const words: Record<string, string> = {
   Analyst: 'Аналитический',
   present: 'Был',
   absent: 'Пропуск',
+  partial: 'Был частично',
+  recorded: 'Фактические минуты или один посещённый урок',
+  credit: 'Засчитать полностью',
+  miss: 'Включить как пропуск',
+  omit: 'Исключить из расчёта',
   excused: 'Уважительная',
   late: 'Опоздал',
   lesson: 'Уроки',

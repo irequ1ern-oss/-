@@ -59,7 +59,21 @@ describe('Статистика журнала', () => {
       present: 0,
       absent: 1,
       excused: 1,
+      partial: 0,
     });
+  });
+  it('считает минуты частичного присутствия и сохраняет пропуск после отработки', () => {
+    const partial = mark(date, 'partial');
+    partial.data.minutes_present = 17;
+    const absence = mark(date, 'absent', '09:55', '10:40');
+    const makeup = { ...absence, kind: 'makeup', data: { date, minutes: 30 } };
+    const { current } = studyInsights([partial, absence, makeup], date, 7);
+    expect(current.knownMinutes).toBe(17);
+    expect(current.missedMinutes).toBe(73);
+    expect(current.makeupCount).toBe(1);
+    expect(current.makeupMinutes).toBe(30);
+    expect(percentage(current.total)).toBe(50);
+    expect(current.total.absent).toBe(1);
   });
   it('считает повтор по разным пятницам, даже если в пятницу пропущено несколько уроков', () => {
     const { current } = studyInsights(

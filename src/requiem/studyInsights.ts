@@ -2,14 +2,22 @@ import bells from '../../data/bells.json';
 import { addDays, isValidTime, toMinutes, weekdayIndex } from '../core/time';
 import type { Entry, Lesson } from './client';
 
-const counts = () => ({ present: 0, absent: 0, late: 0, excused: 0 });
+const counts = () => ({
+  present: 0,
+  absent: 0,
+  late: 0,
+  excused: 0,
+  partial: 0,
+});
 export type Counts = ReturnType<typeof counts>;
 export function counted(c: Counts) {
-  return c.present + c.late + c.absent;
+  return c.present + c.late + c.partial + c.absent;
 }
 export function percentage(c: Counts) {
   const total = counted(c);
-  return total ? Math.round((1000 * (c.present + c.late)) / total) / 10 : null;
+  return total
+    ? Math.round((1000 * (c.present + c.late + c.partial)) / total) / 10
+    : null;
 }
 function aggregate(records: Entry[], start: string, end: string) {
   const total = counts(),
@@ -18,7 +26,20 @@ function aggregate(records: Entry[], start: string, end: string) {
   const weekdays = Array.from({ length: 7 }, counts);
   const loggedDates = Array.from({ length: 7 }, () => new Set<string>());
   const missedDates = Array.from({ length: 7 }, () => new Set<string>());
-  let missedMinutes = 0;
+  let missedMinutes = 0,
+    knownMinutes = 0,
+    makeupCount = 0,
+    makeupMinutes = 0;
+  for (const row of records) {
+    if (
+      row.kind !== 'makeup' ||
+      String(row.data.date) < start ||
+      String(row.data.date) > end
+    )
+      continue;
+    makeupCount++;
+    makeupMinutes += Number(row.data.minutes ?? 0);
+  }
   for (const { kind, data, schedule_conflict } of records) {
     if (kind !== 'attendance' || schedule_conflict) continue;
     const day = String(data.date),
@@ -35,8 +56,16 @@ function aggregate(records: Entry[], start: string, end: string) {
     weekdays[wd][key]++;
     if (key !== 'excused') loggedDates[wd].add(day);
     if (key === 'absent') missedDates[wd].add(day);
-    if (key === 'absent' && isValidTime(data.start) && isValidTime(data.end))
-      missedMinutes += Math.max(0, toMinutes(data.end) - toMinutes(data.start));
+    if (isValidTime(data.start) && isValidTime(data.end)) {
+      const duration = Math.max(0, toMinutes(data.end) - toMinutes(data.start));
+      if (key === 'present') knownMinutes += duration;
+      if (key === 'absent') missedMinutes += duration;
+      if (key === 'partial') {
+        const present = Number(data.minutes_present);
+        knownMinutes += present;
+        missedMinutes += duration - present;
+      }
+    }
   }
   return {
     total,
@@ -44,6 +73,9 @@ function aggregate(records: Entry[], start: string, end: string) {
     subjects,
     weekdays,
     missedMinutes,
+    knownMinutes,
+    makeupCount,
+    makeupMinutes,
     weeklyDates: loggedDates.map((dates, i) => ({
       logged: dates.size,
       missed: missedDates[i].size,
@@ -102,13 +134,14 @@ export function trainPresets(d: {
   records: Entry[];
   lessons: Lesson[];
 }) {
-  if (d.records.some(r=>r.kind==='commute' && r.data.mode==='duration')) return [];
-  const legacy = !d.records.some(r=>r.kind==="commute");
+  if (d.records.some((r) => r.kind === 'commute' && r.data.mode === 'duration'))
+    return [];
+  const legacy = !d.records.some((r) => r.kind === 'commute');
   const route = d.records.find((r) => r.kind === 'travel')?.data;
   const access =
-    Number(route?.metro ?? (legacy?28:0)) +
-    Number(route?.walk ?? (legacy?12:0)) +
-    Number(route?.cushion ?? (legacy?20:0));
+    Number(route?.metro ?? (legacy ? 28 : 0)) +
+    Number(route?.walk ?? (legacy ? 12 : 0)) +
+    Number(route?.cushion ?? (legacy ? 20 : 0));
   return d.records
     .filter(
       (r) =>

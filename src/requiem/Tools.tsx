@@ -14,6 +14,7 @@ import {
   type Plan,
 } from './client';
 import { layout, Summary, type Edit } from './Desk';
+import { AttendanceForecast } from './AttendanceForecast';
 import { LastPair } from './LastPair';
 export type Runner = (fn: () => Promise<void>) => void;
 export function ArchiveList({
@@ -160,22 +161,25 @@ export function ArchiveList({
   );
 }
 export function Twin({ d, edit }: { d: Desk; edit: Edit }) {
+  const [subject, select] = useState<string|null>(null);
+  const selected = d.stats.find(stat => stat.subject === subject);
   return (
     <section class="rq-card">
       <h2>Бюджет посещаемости</h2>
       <p>
-        Опоздание считается присутствием. Уважительные пропуски и уроки без
-        отметки исключены. Цель задаёшь ты.
+        Выбери дисциплину, чтобы проверить запас до своей цели или изменить правила учёта.
       </p>
       {d.stats.map((s) => (
         <button
           class="rq-stat"
-          onClick={() => edit('subject', s.subject, { subject: s.subject })}
+          key={s.subject}
+          onClick={() => select(s.subject)}
         >
           <span>
             <b>{d.subjects[s.subject].short}</b>
             <small>
               {s.attended} из {s.total} · цель {s.target}%
+              {!!s.makeups && <small>Отработок · {s.makeups}</small>}
               {s.grades.count > 0 && (
                 <small>
                   Средний балл {s.grades.mean} · пятёрок до цели{' '}
@@ -203,6 +207,8 @@ export function Twin({ d, edit }: { d: Desk; edit: Edit }) {
           </span>
         </button>
       ))}
+      {selected && <AttendanceForecast key={selected.subject} stat={selected} title={d.subjects[selected.subject].full}
+        close={()=>select(null)} edit={()=>{select(null);edit('subject',selected.subject,{subject:selected.subject})}}/>}
     </section>
   );
 }

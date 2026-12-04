@@ -12,7 +12,7 @@ Clock = Annotated[str, StringConstraints(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 Minute = Annotated[int, Field(ge=0, le=1440)]
 Percent = Annotated[int, Field(ge=0, le=100)]
 Level = Annotated[int, Field(ge=1, le=5)]
-Mark = Literal["present", "absent", "late", "excused"]
+Mark = Literal["present", "absent", "late", "excused", "partial"]
 
 
 class Model(BaseModel):
@@ -24,8 +24,17 @@ class Attendance(Model):
     start: Clock
     subject: Title
     status: Mark
+    minutes_present: Annotated[int, Field(gt=0, lt=1440)] | None = None
     end: Clock
     teacher: str = Field(default="", max_length=120)
+
+
+class Makeup(Model):
+    lesson_date: date
+    start: Clock
+    subject: Title
+    date: date
+    minutes: Minute | None = None
 
 
 class Subject(Model):
@@ -35,6 +44,9 @@ class Subject(Model):
     reserve: int = Field(default=1, ge=0, le=250)
     remaining: int | None = Field(default=None, ge=0, le=5000)
     unit: Literal["lesson", "minute"] = "lesson"
+    late_rule: Literal["credit", "miss", "omit"] = "credit"
+    excused_rule: Literal["credit", "miss", "omit"] = "omit"
+    partial_rule: Literal["recorded", "credit", "miss", "omit"] = "recorded"
     required: bool = False
     mastery: Level = 3
     importance: Level = 3
@@ -226,6 +238,7 @@ class ChatSettings(Model):
 
 MODELS = dict(
     attendance=Attendance,
+    makeup=Makeup,
     subject=Subject,
     grade=Grade,
     observation=Observation,
