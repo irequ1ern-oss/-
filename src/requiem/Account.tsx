@@ -50,6 +50,7 @@ export default function Account({
     [d, set] = useState<Desk | null>(null),
     [error, fail] = useState(''),
     [busy, work] = useState(false);
+  const [staleCalendar, setStaleCalendar] = useState(false);
   const rev = useRef(0);
   const [assistantPanel, showAssistant] = useState(false);
   const [editor, open] = useState<{
@@ -93,6 +94,7 @@ export default function Account({
       return;
     }
     set(data);
+    setStaleCalendar(false);
     if (opened()?.user === u.username && opened()?.drafts.length) {
       await syncDrafts(u.username);
       const fresh = await api<Desk>('workspace?day=' + day);
@@ -129,6 +131,45 @@ export default function Account({
       removeEventListener('online', online);
     };
   }, [reload, initial]);
+  useEffect(() => {
+    if (!d?.calendar_revision) return;
+    const controller = new AbortController();
+    let checking = false;
+    const check = async () => {
+      if (checking || document.hidden || controller.signal.aborted) return;
+      checking = true;
+      try {
+        const live = await api<{
+          revision: string;
+          today: string;
+          username: string;
+        }>('schedule/revision', undefined, controller.signal);
+        if (controller.signal.aborted) return;
+        if (live.username !== u.username)
+          window.dispatchEvent(new Event('session-ended'));
+        else if (live.today !== d.today && d.date === d.today) date(live.today);
+        else if (
+          live.revision !== d.calendar_revision ||
+          live.today !== d.today
+        )
+          await reload();
+        else setStaleCalendar(false);
+      } catch {
+        if (!controller.signal.aborted) setStaleCalendar(true);
+      } finally {
+        checking = false;
+      }
+    };
+    const timer = window.setInterval(check, 60000);
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [d?.calendar_revision, d?.today, d?.date, u.username, reload]);
   const edit: Edit = (kind, id, initial) => {
     showMenu(null);
     open({ kind, id, initial });
@@ -205,6 +246,12 @@ export default function Account({
         </header>
         {selected !== 'desk' && d && (
           <LessonTimer lessons={d.lessons} date={d.date} compact />
+        )}
+        {staleCalendar && (
+          <aside role="status">
+            Показано последнее загруженное расписание.{' '}
+            <button onClick={() => run(reload)}>Проверить обновления</button>
+          </aside>
         )}
         {error && (
           <aside class="rq-error" role="alert">
@@ -286,6 +333,7 @@ export default function Account({
                   <StudyCalendar
                     date={d.date}
                     today={d.today}
+                    revision={d.calendar_revision}
                     openDay={(chosen) => {
                       date(chosen);
                       setStudy('journal');

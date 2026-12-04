@@ -49,10 +49,12 @@ function dayLabel(d: Day) {
 export function StudyCalendar({
   date,
   today,
+  revision,
   openDay,
 }: {
   date: string;
   today: string;
+  revision?: string;
   openDay: (d: string) => void;
 }) {
   const [anchor, move] = useState(date);
@@ -87,7 +89,7 @@ export function StudyCalendar({
         if (!controller.signal.aborted) fail(e.message);
       });
     return () => controller.abort();
-  }, [start, end, retry]);
+  }, [start, end, retry, revision]);
   useEffect(() => {
     if (today < start || today > end) return;
     const refresh = () => {

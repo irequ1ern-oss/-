@@ -5,10 +5,16 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException
 
 from .auth import current
-from .calendar import day_range, resolved_lessons, school_now, subjects
+from .calendar import calendar_revision, day_range, resolved_lessons, school_now, subjects
 from .db import transaction
 
 router = APIRouter(prefix="/api")
+
+
+@router.get("/schedule/revision")
+def get_revision(user=Depends(current)):
+    with transaction() as db:
+        return {"revision":calendar_revision(db), "today":str(school_now().date()), "username":user["username"]}
 
 
 @router.get("/study/calendar")

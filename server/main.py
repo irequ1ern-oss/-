@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.exceptions import RequestValidationError
 
-from . import auth, workspace, assistant, feed, oracle, push, resources, extras, accounts, calendar_view
+from . import auth, workspace, assistant, feed, oracle, push, resources, extras, accounts, calendar_view, schedule_edits
 from .db import migrate, ROOT
 
 
@@ -29,6 +29,7 @@ app.include_router(auth.router)
 app.include_router(accounts.router)
 app.include_router(workspace.router)
 app.include_router(calendar_view.router)
+app.include_router(schedule_edits.router)
 app.include_router(assistant.router)
 app.include_router(feed.router)
 app.include_router(oracle.router)

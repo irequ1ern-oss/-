@@ -274,7 +274,7 @@ def tool(db, uid, name, raw):
         return dict(
             changed=bool(
                 db.execute(
-                    "SELECT 1 FROM public_calendar WHERE date=?", (str(day),)
+                    "SELECT 1 FROM public_calendar WHERE date=? AND body != 'null'", (str(day),)
                 ).fetchone()
             ),
             lessons=ls,

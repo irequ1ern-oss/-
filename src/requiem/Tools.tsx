@@ -232,11 +232,14 @@ export function Simulator({
   const saving = useRef(false);
   const [savingPlan, setSavingPlan] = useState(false);
   const [savedKey, setSavedKey] = useState('');
-  const planKey = JSON.stringify([d.date, [...skip].sort(), strategy]);
+  const planKey = JSON.stringify([d.date, d.calendar_revision, [...skip].sort(), strategy]);
   useEffect(() => {
     let active = true;
     show(null);
     report('');
+    const validStarts = new Set(d.lessons.map(l=>l.start));
+    const retained = skip.filter(start => validStarts.has(start));
+    if (retained.length !== skip.length) { set(retained); return; }
     api<Plan>('simulate', { day: d.date, skip, strategy })
       .then((s) => {
         if (active) show(s);
