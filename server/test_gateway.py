@@ -1,4 +1,5 @@
 import json
+from datetime import datetime
 import os
 import sqlite3
 import tempfile
@@ -6,6 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 from fastapi.testclient import TestClient
+from .calendar import MSK
 from .auth import hash_password
 from .db import migrate, transaction
 from .main import app
@@ -90,6 +92,30 @@ class ClosedAccessTests(unittest.TestCase):
         self.assertNotIn('schedule_conflict',view['records'][0])
         self.assertEqual(sum(s['total'] for s in view['stats']),1)
         self.assertEqual(len(self.client.get('/api/schedule/changes?day='+DAY).json()),2)
+
+    def test_calendar_period_counts_ended_lessons_and_only_own_marks(self):
+        url = "/api/study/calendar?start=" + DAY + "&end=" + DAY
+        self.assertEqual(self.client.get(url).status_code, 401)
+        self.login("operator")
+        self.assertEqual(self.client.get("/api/study/calendar?start=2026-01-01&end=2026-12-01").status_code, 422)
+        lesson = self.client.get("/api/workspace?day=" + DAY).json()["lessons"][0]
+        mark = {k: lesson[k] for k in ("date", "start", "end", "subject")}
+        change = dict(kind="attendance", id=DAY + "." + lesson["start"], version=0, data={**mark, "status": "absent"})
+        self.assertEqual(self.client.post("/api/changes", json={"changes": [change]}).status_code, 200)
+        def at(clock):
+            instant = datetime.fromisoformat(DAY + "T" + clock).replace(tzinfo=MSK)
+            with patch("server.calendar_view.school_now", return_value=instant):
+                return self.client.get(url).json()["days"][0]
+        self.assertEqual(at(lesson["start"])["completed"], 0)
+        self.assertEqual(at(lesson["end"])["marked"], 1)
+        self.assertEqual(at(lesson["end"])["completed"], 1)
+        self.login("participant")
+        self.assertEqual(at(lesson["end"])["marked"], 0)
+        self.login("operator")
+        self.assertEqual(self.client.post("/api/calendar", json=dict(day=DAY, version=0, lessons=[], reason="fixture")).status_code, 200)
+        cancelled = at("23:59")
+        self.assertTrue(cancelled["changed"])
+        self.assertEqual([cancelled[k] for k in ("lessons", "completed", "marked")], [0, 0, 0])
 
     def test_v5_migration_preserves_session_and_snapshot(self):
         other=self.db.parent/'old.sqlite3'
