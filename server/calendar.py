@@ -1,5 +1,5 @@
 import json
-from datetime import timedelta, datetime
+from datetime import timedelta, datetime, date
 from zoneinfo import ZoneInfo
 from .db import ROOT
 
@@ -18,15 +18,12 @@ def minute(clock):
     return h * 60 + m
 
 
-def lessons(db, day):
-    row = db.execute(
-        "SELECT body FROM public_calendar WHERE date=?", (str(day),)
-    ).fetchone()
-    week = SCHEDULE["week"]
-    key = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"][day.weekday()]
-    raw = json.loads(row[0]) if row else week.get(key, [])
-    result = []
-    catalog = subjects(db)
+def base_day(day):
+    key = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")[day.weekday()]
+    return SCHEDULE["week"].get(key, [])
+
+
+def intervals(raw):
     for item in raw:
         start, end = item["start"], item["end"]
         pair = next((b for b in BELLS if b["start"] == start and b["end"] == end), None)
@@ -34,17 +31,38 @@ def lessons(db, day):
             [(start, pair["pause"]), (pair["resume"], end)] if pair else [(start, end)]
         )
         for a, b in slots:
-            result.append(
-                dict(
-                    date=str(day),
-                    start=a,
-                    end=b,
-                    subject=item["subjectId"],
-                    title=catalog[item["subjectId"]]["short"],
-                    room=item.get("room") or " / ".join(item.get("rooms", [])),
-                )
-            )
-    return result
+            yield a, b, item
+
+
+def lessons(db, day):
+    row = db.execute("SELECT body FROM public_calendar WHERE date=?", (str(day),)).fetchone()
+    raw = json.loads(row[0]) if row else None
+    catalog = subjects(db)
+    return [dict(date=str(day), start=a, end=b, subject=item["subjectId"],
+                 title=catalog[item["subjectId"]]["short"],
+                 room=item.get("room") or " / ".join(item.get("rooms", [])),
+                 teacher=item.get("teacher") or catalog[item["subjectId"]].get("teacher", ""))
+            for a,b,item in intervals(raw if raw is not None else base_day(day))]
+
+
+def flag_conflicts(db, rows):
+    marks = [r for r in rows if r["kind"] == "attendance"]
+    if not marks:
+        return rows
+    dates = {m["data"]["date"] for m in marks}
+    overrides = {r["date"]: json.loads(r["body"]) for r in db.execute(
+        "SELECT date,body FROM public_calendar WHERE date BETWEEN ? AND ?", (min(dates),max(dates))
+    ) if r["date"] in dates}
+    slots = {}
+    for day in dates:
+        raw = overrides.get(day)
+        slots[day] = {(a,b,item["subjectId"]) for a,b,item in intervals(
+            base_day(date.fromisoformat(day)) if raw is None else raw)}
+    for row in marks:
+        mark = row["data"]
+        if (mark["start"],mark["end"],mark["subject"]) not in slots[mark["date"]]:
+            row["schedule_conflict"] = True
+    return rows
 
 
 def day_range(start, count):

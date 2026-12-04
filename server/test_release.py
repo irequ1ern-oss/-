@@ -4,6 +4,8 @@ import unittest
 from unittest.mock import patch
 from fastapi.testclient import TestClient
 from .main import app
+from .auth import hash_password
+from .db import transaction
 from .test_system import ORIGIN, SECRET
 
 
@@ -16,7 +18,6 @@ class ReleaseTests(unittest.TestCase):
             dict(
                 REQUIEM_ORIGIN=ORIGIN,
                 REQUIEM_DB=t.name + "/db",
-                REQUIEM_ACTIVATION_CODE="T" * 40,
             ),
         )
         env.start()
@@ -25,28 +26,21 @@ class ReleaseTests(unittest.TestCase):
         self.c.__enter__()
         self.addCleanup(self.c.__exit__, None, None, None)
 
-    def activate(self):
-        r = self.c.post(
-            "/api/activate",
-            json={"username": "owner", "password": SECRET, "code": "T" * 40},
-        )
-        self.assertEqual(r.status_code, 200, r.text)
-        return r
+    def login(self):
+        with transaction(True) as db:
+            db.execute("INSERT INTO users(username,password,owner,admin) VALUES(?,?,1,1)", ("fixture",hash_password(SECRET)))
+        result = self.c.post("/api/login", json={"username":"fixture","password":SECRET})
+        self.assertEqual(result.status_code, 200)
 
-    def test_enrol_once(self):
-        self.assertEqual(self.c.get("/api/workspace").status_code, 401)
-        self.activate()
-        self.assertTrue(self.c.get("/api/session").json()["owner"])
-        self.assertEqual(
-            self.c.post(
-                "/api/activate",
-                json={"username": "second", "password": SECRET, "code": "T" * 40},
-            ).status_code,
-            409,
-        )
+    def test_closed_gateway(self):
+        for path in ("workspace", "calendar", "catalog", "admin/accounts"):
+            self.assertEqual(self.c.get("/api/" + path).status_code, 401)
+        self.assertIn(self.c.post("/api/activate", json={}).status_code, (404,405))
+        self.login()
+        self.assertEqual(self.c.get("/api/session").json()["role"], "Owner")
 
     def test_draft_retry_and_restore_conflict(self):
-        self.activate()
+        self.login()
         change = {
             "kind": "task",
             "id": "draft",
@@ -80,7 +74,7 @@ class ReleaseTests(unittest.TestCase):
         )
 
     def test_attachment_and_catalog_scoping(self):
-        self.activate()
+        self.login()
         self.c.post(
             "/api/offline/sync",
             json={
@@ -111,8 +105,9 @@ class ReleaseTests(unittest.TestCase):
             },
         )
         self.assertEqual(r.status_code, 200, r.text)
-        self.c.post("/api/logout", json={})
-        self.assertEqual(self.c.get(url).status_code, 401)
         self.assertTrue(
             any(x["id"] == "custom" for x in self.c.get("/api/catalog").json())
         )
+        self.c.post("/api/logout", json={})
+        self.assertEqual(self.c.get(url).status_code, 401)
+        self.assertEqual(self.c.get("/api/catalog").status_code, 401)

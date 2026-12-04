@@ -7,6 +7,7 @@ import httpx
 from .test_system import ORIGIN, SECRET
 from .main import app
 from .db import transaction
+from .auth import hash_password
 import tempfile
 from fastapi.testclient import TestClient
 
@@ -50,7 +51,6 @@ class StreamTest(TestCase):
                 SHAY_PROVIDER="openai",
                 SHAY_OPENAI_KEY="fixture",
                 SHAY_OPENAI_MODELS="fixture",
-                REQUIEM_ACTIVATION_CODE="A" * 40,
             ),
         )
         env.start()
@@ -58,10 +58,12 @@ class StreamTest(TestCase):
         self.c = TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN})
         self.c.__enter__()
         self.addCleanup(self.c.__exit__, None, None, None)
+        with transaction(True) as db:
+            db.execute("INSERT INTO users(username,password,owner,admin) VALUES(?,?,1,1)", ("tester",hash_password(SECRET)))
         self.assertEqual(
             self.c.post(
-                "/api/activate",
-                json=dict(username="tester", password=SECRET, code="A" * 40),
+                "/api/login",
+                json=dict(username="tester", password=SECRET),
             ).status_code,
             200,
         )

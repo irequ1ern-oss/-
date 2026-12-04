@@ -1,6 +1,7 @@
 import json
 import os
 import sqlite3
+import tempfile
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -35,19 +36,44 @@ def transaction(write=False):
         db.close()
 
 
+def migration_backup(db, version, target):
+    database = Path(os.environ.get("REQUIEM_DB", "var/requiem.sqlite3"))
+    backup = database.with_name(f"{database.name}.before-v{target}.sqlite3")
+    if backup.exists():
+        with sqlite3.connect(backup) as check:
+            if check.execute("PRAGMA quick_check").fetchone()[0] != "ok" or check.execute("PRAGMA user_version").fetchone()[0] != version:
+                raise RuntimeError("Existing migration backup is invalid")
+        return
+    fd, temp = tempfile.mkstemp(dir=database.parent, prefix=".requiem-backup-")
+    os.close(fd)
+    try:
+        with sqlite3.connect(temp) as copy:
+            db.backup(copy)
+            if copy.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+                raise RuntimeError("Migration backup failed verification")
+        os.replace(temp, backup)
+    finally:
+        Path(temp).unlink(missing_ok=True)
+
+
 def migrate():
     db = connect()
     try:
         db.execute("PRAGMA journal_mode=WAL")
-        for path in sorted((ROOT / "server/migrations").glob("*.sql")):
+        paths = sorted((ROOT / "server/migrations").glob("*.sql"))
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        target = int(paths[-1].stem)
+        if 0 < version < target:
+            migration_backup(db, version, target)
+        db.execute("BEGIN IMMEDIATE")
+        for path in paths:
             version = int(path.stem)
-            db.execute("BEGIN IMMEDIATE")
             if db.execute("PRAGMA user_version").fetchone()[0] < version:
                 for statement in path.read_text().split(";"):
                     if statement.strip():
                         db.execute(statement)
                 db.execute(f"PRAGMA user_version={version}")
-            db.commit()
+        db.commit()
     finally:
         db.close()
 
@@ -60,7 +86,8 @@ def audit(db, user, action, detail):
 
 
 def records(db, user):
-    return [
+    from .calendar import flag_conflicts
+    rows = [
         dict(
             kind=r["kind"],
             id=r["id"],
@@ -72,3 +99,4 @@ def records(db, user):
             "SELECT * FROM entries WHERE user_id=? ORDER BY updated DESC,id", (user,)
         )
     ]
+    return flag_conflicts(db, rows)

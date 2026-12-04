@@ -276,7 +276,10 @@ MODELS["teacher"] = Teacher
 
 
 class PulseFlags(Model):
-    theme: Literal["classic", "forest", "ocean", "graphite"] = "classic"
+    light: Percent = 65
+    glass: Percent = 55
+    amoled: bool = False
+    theme: Literal["classic", "forest", "ocean", "graphite", "amethyst", "ember"] = "classic"
     accent: str = Field(default="", pattern=r"^(?:#[0-9a-fA-F]{6})?$")
     text_size: Literal["normal", "large"] = "normal"
     stats_days: Literal[7, 28, 90] = 28

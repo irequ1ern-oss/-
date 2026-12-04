@@ -82,10 +82,10 @@ describe('тёмные темы отличаются от светлой', () =>
   });
 });
 
-describe('index.html', () => {
-  const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
-  it.each(['light', 'dark', 'amoled'] as const)('цвет строки состояния до загрузки = --bg темы %s', (theme) => {
-    const m = html.match(new RegExp(`${theme}: '(#[0-9a-f]{6})'`, 'i'));
-    expect(m?.[1].toLowerCase()).toBe(themeVars(theme).bg.toLowerCase());
+describe('закрытая точка входа', () => {
+  it.each(['index.html','account/index.html'])('%s запускается с тёмным фоном', name=>{
+    const html=readFileSync(new URL('../../'+name,import.meta.url),'utf8');
+    expect(html).toContain('background:#050507');
+    expect(html).not.toContain('src="/src/main.tsx"');
   });
 });

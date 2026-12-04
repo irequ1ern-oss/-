@@ -23,8 +23,8 @@ it('keeps a dated snapshot and pending offline task encrypted across restarts', 
   });
   const owner: Identity = {
     username: 'study-owner',
-    owner: true,
-    admin: false,
+    role: 'Member', must_change: false,
+    permissions: {accounts:false,schedule:false,catalog:false,ai:true},
   };
   const desk = {
     username: owner.username,

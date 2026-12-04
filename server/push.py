@@ -4,7 +4,7 @@ import time
 from urllib.parse import urlsplit
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field, model_validator
-from .auth import owner
+from .auth import current
 from .db import transaction
 from .models import Model
 
@@ -57,12 +57,12 @@ def configured():
 
 
 @router.get("/config")
-def config(user=Depends(owner)):
+def config(user=Depends(current)):
     return {"public_key": os.environ["VAPID_PUBLIC_KEY"] if configured() else None}
 
 
 @router.post("/subscribe")
-def subscribe(s: Subscription, user=Depends(owner)):
+def subscribe(s: Subscription, user=Depends(current)):
     if not configured():
         raise HTTPException(503, "Ключи Web Push не настроены")
     with transaction(True) as db:
@@ -79,7 +79,7 @@ def subscribe(s: Subscription, user=Depends(owner)):
 
 
 @router.post("/unsubscribe")
-def unsubscribe(s: Endpoint, user=Depends(owner)):
+def unsubscribe(s: Endpoint, user=Depends(current)):
     with transaction(True) as db:
         db.execute(
             "DELETE FROM push_devices WHERE endpoint=? AND user_id=?",

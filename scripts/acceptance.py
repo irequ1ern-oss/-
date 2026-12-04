@@ -26,31 +26,15 @@ def select_date(page, value, field="Учебная дата"):
     expect(calendar).to_have_count(0)
 
 
-def public_calendar(context, origin):
-    page = context.new_page()
-    try:
-        page.set_viewport_size({"width": 360, "height": 786})
-        page.goto(origin + "/#/week")
-        select_date(page, "2024-02-29", "Дата расписания")
-        expect(page.locator("#week-tab-2024-02-29")).to_have_attribute("aria-selected", "true")
-        select_date(page, "2026-11-29", "Дата расписания")
-        expect(page.locator("#week-tab-2026-11-29")).to_have_attribute("aria-selected", "true")
-        assert page.evaluate("document.documentElement.scrollWidth") <= 360
-        page.get_by_role("button", name="Создать ДЗ или заметку").click()
-        page.get_by_role("button", name="Домашнее задание").click()
-        select_date(page, "2027-01-08", "Срок сдачи")
-        expect(page.get_by_role("button", name="Срок сдачи")).to_contain_text("янв")
-        page.get_by_role("button", name="Срок сдачи").click()
-        page.keyboard.press("Escape")
-        expect(page.get_by_role("button", name="Срок сдачи")).to_be_visible()
-    finally:
-        page.close()
-
-
-def check(page, context, origin, database, code):
+def check(page, context, origin, database):
+    from hashlib import scrypt
     password = secrets.token_urlsafe(20)
     phrase = secrets.token_urlsafe(20)
     username = "browser-fixture"
+    salt = secrets.token_bytes(16)
+    encoded = salt.hex()+"."+scrypt(password.encode(),salt=salt,n=2**15,r=8,p=3,maxmem=64<<20).hex()
+    with sqlite3.connect(database) as db:
+        db.execute("INSERT INTO users(username,password,owner,admin) VALUES(?,?,1,1)", (username,encoded))
     errors = []
     sync_responses = []
     page.on(
@@ -62,11 +46,19 @@ def check(page, context, origin, database, code):
         ),
     )
     page.on("pageerror", lambda exc: errors.append(str(exc)))
-    page.goto(origin + "/account/#activate")
-    page.get_by_label("Одноразовый код из Railway").fill(code)
+    page.goto(origin + "/#/week")
+    expect(page.get_by_role("heading",name="Requiem")).to_be_visible()
+    expect(page.get_by_text("Вернуться к расписанию")).to_have_count(0)
+    expect(page.get_by_role("button",name="Создать аккаунт")).to_have_count(0)
+    for width in (320, 390, 1280, 3440):
+        page.set_viewport_size({"width":width,"height":844})
+        assert page.evaluate("document.documentElement.scrollWidth") <= width
+        expect(page.get_by_role("button",name="Войти",exact=True)).to_be_in_viewport()
     page.get_by_label("Логин", exact=True).fill(username)
     page.get_by_label("Пароль", exact=True).fill(password)
-    page.get_by_role("button", name="Создать аккаунт").click()
+    page.get_by_role("button", name="Показать пароль").click()
+    expect(page.get_by_label("Пароль",exact=True)).to_have_attribute("type","text")
+    page.get_by_label("Пароль",exact=True).press("Enter")
     cover = page.locator(".rq-cover h1")
     expect(cover).to_be_visible()
 
@@ -86,9 +78,16 @@ def check(page, context, origin, database, code):
     expect(panel.get_by_role("status")).to_contain_text("настроить ключ провайдера")
     panel.get_by_role("button", name="Закрыть панель").click()
 
-    nav = page.locator(".rq-side")
+    nav = page.get_by_role("navigation", name="Основная навигация")
+    assert nav.get_by_role("button").all_text_contents() == ["Сегодня","Учёба","Ассистент","Аналитика","Инструменты"]
+    def tool(name):
+        nav.get_by_role("button",name="Инструменты",exact=True).click()
+        page.locator(".launcher").get_by_role("button",name=name,exact=True).click()
+    nav.get_by_role("button",name="Ассистент",exact=True).click()
+    expect(page.get_by_label("Запрос к ассистенту")).to_be_visible()
+    nav.get_by_role("button",name="Сегодня",exact=True).click()
     select_date(page, "2026-11-27")
-    nav.get_by_role("button", name="Сценарии", exact=True).click()
+    tool("Сценарии")
     compare = page.locator("section").filter(
         has=page.get_by_role("heading", name="Оставаться на последнюю пару?")
     )
@@ -107,40 +106,33 @@ def check(page, context, origin, database, code):
             == 0
         )
     page.set_viewport_size({"width": 320, "height": 680})
-    dock = page.get_by_role("navigation", name="Быстрая навигация")
-    dock.get_by_role("button", name="Ещё").click()
-    menu = page.get_by_role("dialog", name="Все разделы")
-    menu.get_by_role("button", name="Отметить урок").click()
+    nav.get_by_role("button", name="Учёба", exact=True).click()
     select_date(page, "2020-11-27")
     journal = page.locator(".rq-journal")
     first = journal.locator(".journal-row").first
     first.locator("button[data-status]").click()
     page.get_by_role("dialog").get_by_role("button", name="Пропуск").click()
     expect(first.locator("button[data-status]")).to_have_text("Пропуск")
+    journal.get_by_role("button",name="Отменить отметку").click()
+    expect(first.locator("button[data-status]")).to_have_attribute("data-status","")
+    first.locator("button[data-status]").click()
+    page.get_by_role("dialog").get_by_role("button", name="Пропуск").click()
+    expect(first.locator("button[data-status]")).to_have_text("Пропуск")
     journal.get_by_role("button", name="Был на оставшихся").click()
     expect(journal.get_by_role("button", name="Был на оставшихся")).to_have_count(0)
     expect(first.locator("button[data-status]")).to_have_text("Пропуск")
-    page.get_by_role("button", name="Статистика", exact=True).click()
+    nav.get_by_role("button", name="Аналитика", exact=True).click()
     stats = page.locator(".study-stats")
     expect(stats.locator(".study-rate")).to_contain_text("Посещено")
     stats.get_by_role("button", name="По дням недели").click()
     expect(stats.locator(".study-bars")).to_contain_text("Пятница")
     assert page.evaluate("document.documentElement.scrollWidth") <= 320
     select_date(page, "2020-11-29")
-    page.get_by_role("button", name="Журнал", exact=True).click()
+    nav.get_by_role("button", name="Учёба", exact=True).click()
     expect(journal).to_contain_text("нет уроков")
     select_date(page, "2090-11-27")
     if journal.locator(".journal-row").count():
         expect(journal.locator(".mark-actions button").first).to_be_disabled()
-    dock.get_by_role("button", name="Ещё").click()
-    menu.get_by_role("button", name="Настроить нижнюю панель").click()
-    settings = page.get_by_role("dialog", name="Нижняя панель")
-    settings.get_by_role("button", name="Дорога").click()
-    settings.get_by_role("button", name="Дела", exact=True).click()
-    settings.get_by_role("button", name="Готово").click()
-    menu.get_by_role("button", name="Закрыть").click()
-    page.reload()
-    expect(dock.get_by_role("button", name="Дела", exact=True)).to_be_visible()
     page.get_by_role("button", name="Поиск и команды").click()
     palette = page.get_by_role("dialog", name="Поиск и команды")
     palette.get_by_role("searchbox").fill("Новая задача")
@@ -152,20 +144,12 @@ def check(page, context, origin, database, code):
     editor.get_by_role("button", name="Закрыть").click()
     select_date(page, "2026-11-27")
     page.set_viewport_size({"width": 1500, "height": 900})
-    for name in [
-        "Учёба",
-        "Сценарии",
-        "Дорога",
-        "Дела",
-        "Время",
-        "Уведомления",
-        "Архив и заметки",
-        "Управление",
-        "Настройки",
-    ]:
-        nav.get_by_role("button", name=name, exact=True).click()
-        expect(page.locator(".rq-top strong")).to_have_text(name)
-    nav.get_by_role("button", name="Дорога", exact=True).click()
+    for name in ["Сценарии","Учёт времени","Уведомления","Материалы и заметки","Задачи","Дорога"]:
+        tool(name)
+    tool("Настройки")
+    page.get_by_role("button", name="Управление доступом и расписанием").click()
+    expect(page.get_by_role("heading",name="Аккаунты",exact=True)).to_be_visible()
+    tool("Дорога")
     expect(page.get_by_role("heading", name="Импорт рейсов")).to_have_count(0)
     page.get_by_label("До учёбы, мин").fill("24")
     page.get_by_label("Домой, мин").fill("33")
@@ -173,18 +157,18 @@ def check(page, context, origin, database, code):
     expect(page.get_by_text("Маршрут сохранён")).to_be_visible()
     page.get_by_label("Время выхода домой").fill("16:00")
     expect(page.get_by_text("16:33", exact=True)).to_be_visible()
-    nav.get_by_role("button", name="Настройки", exact=True).click()
-    page.get_by_role("button", name="Хвоя", exact=True).click()
+    tool("Настройки")
+    page.get_by_role("button", name="Eden", exact=True).click()
     page.get_by_label("Период статистики по умолчанию").select_option("7")
     page.get_by_role("button", name="Сохранить настройки").click()
     expect(page.get_by_role("status").filter(has_text="Настройки сохранены")).to_be_visible()
     page.reload()
-    expect(page.get_by_role("button", name="Хвоя")).to_have_attribute("aria-pressed", "true")
+    expect(page.get_by_role("button", name="Eden")).to_have_attribute("aria-pressed", "true")
     nav.get_by_role("button", name="Учёба", exact=True).click()
-    page.get_by_role("button", name="Статистика", exact=True).click()
+    nav.get_by_role("button", name="Аналитика", exact=True).click()
     expect(page.get_by_role("button", name="7 дней", exact=True)).to_have_attribute("aria-pressed", "true")
     expect(page.get_by_text("Оценки за период", exact=False)).to_be_visible()
-    nav.get_by_role("button", name="Настройки", exact=True).click()
+    tool("Настройки")
     page.get_by_label("Фраза офлайн-доступа").fill(phrase)
     page.get_by_role("button", name="Сохранить на устройстве").click()
     expect(page.get_by_text("Черновиков на устройстве · 0")).to_be_visible()
@@ -204,7 +188,7 @@ def check(page, context, origin, database, code):
     expect(page.get_by_text("Черновиков на устройстве · 1")).to_be_visible()
     context.set_offline(False)
     expect(nav).to_be_visible()
-    nav.get_by_role("button", name="Настройки", exact=True).click()
+    tool("Настройки")
     expect(page.get_by_text("Черновиков на устройстве · 0")).to_be_visible()
     assert sync_responses == [200], sync_responses
     page.get_by_role("button", name="Синхронизировать", exact=True).click()
@@ -214,12 +198,12 @@ def check(page, context, origin, database, code):
             "SELECT json_extract(body,'$.title') FROM entries WHERE kind='task'"
         ).fetchall()
         assert rows == [("Уникальная задача для проверки",)], rows
-    nav.get_by_role("button", name="Выйти", exact=True).click()
-    expect(page.get_by_role("heading", name="Вход в аккаунт")).to_be_visible()
+    page.get_by_role("button", name="Выйти", exact=True).click()
+    expect(page.get_by_role("heading", name="Requiem")).to_be_visible()
     page.get_by_label("Логин", exact=True).fill(username)
     page.get_by_label("Пароль", exact=True).fill(password)
     page.get_by_role("button", name="Войти", exact=True).click()
-    nav.get_by_role("button", name="Обзор", exact=True).click()
+    nav.get_by_role("button", name="Сегодня", exact=True).click()
     expect(cover).to_be_visible()
     page.reload()
     expect(cover).to_be_visible()
@@ -234,12 +218,10 @@ def main():
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     with tempfile.TemporaryDirectory() as temp:
         database = str(Path(temp) / "acceptance.sqlite3")
-        code = secrets.token_urlsafe(32)
         env = {
             **os.environ,
             "REQUIEM_DB": database,
             "REQUIEM_ORIGIN": origin,
-            "REQUIEM_ACTIVATION_CODE": code,
         }
         server = subprocess.Popen(
             [
@@ -275,8 +257,7 @@ def main():
                     )
                     page = context.new_page()
                     expect.set_options(timeout=12_000)
-                    check(page, context, origin, database, code)
-                    public_calendar(context, origin)
+                    check(page, context, origin, database)
                 finally:
                     browser.close()
         finally:

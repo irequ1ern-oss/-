@@ -3,7 +3,7 @@ import { Choice, strategies } from './Choice';
 import { DatePicker } from '../ui/DatePicker';
 import { dayPresets, trainPresets } from './studyInsights';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { addDays, moscowClock } from '../core/time';
+import { addDays } from '../core/time';
 import {
   api,
   download,
@@ -804,99 +804,6 @@ export function Journal({ run }: { run: Runner }) {
     </section>
   );
 }
-export function Admin({ run }: { run: Runner }) {
-  const [day, set] = useState(moscowClock().date),
-    [text, write] = useState(''),
-    [version, v] = useState(-1),
-    [msg, say] = useState(''),
-    [confirm, ask] = useState(false);
-  useEffect(() => {
-    let active = true;
-    v(-1);
-    write('');
-    say('');
-    ask(false);
-    run(async () => {
-      const row = await api<{ version: number; lessons: unknown[] }>(
-        'admin/day?day=' + day,
-      );
-      if (active) {
-        write(JSON.stringify(row.lessons, null, 2));
-        v(row.version);
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [day]);
-  return (
-    <section class="rq-card">
-      <h2>Расписание группы</h2>
-      <div class="rq-date-field">
-        <span>Дата изменения</span>
-        <DatePicker
-          label="Дата изменения расписания"
-          value={day}
-          onChange={(v) => {
-            ask(false);
-            set(v);
-          }}
-        />
-      </div>
-      <p>
-        Пустой список отменяет учебный день. Изменения действуют для всей
-        группы.
-      </p>
-      <textarea
-        aria-label="Занятия в JSON"
-        disabled={version < 0}
-        rows={14}
-        value={text}
-        onInput={(e) => {
-          write(e.currentTarget.value);
-          ask(false);
-        }}
-      />
-      <div class="inline">
-        <button
-          disabled={version < 0}
-          onClick={() => {
-            if (!confirm) {
-              ask(true);
-              return;
-            }
-            run(async () => {
-              await api('calendar', {
-                day,
-                version,
-                lessons: JSON.parse(text),
-              });
-              v(version + 1);
-              ask(false);
-              say('Опубликовано');
-            });
-          }}
-        >
-          {confirm ? 'Подтвердить публикацию' : 'Опубликовать дату'}
-        </button>
-        <button
-          onClick={() =>
-            run(async () =>
-              download(
-                'calendar-backup.json',
-                JSON.stringify(await api('calendar'), null, 2),
-              ),
-            )
-          }
-        >
-          Скачать изменения
-        </button>
-      </div>
-      {msg && <p>{msg}</p>}
-    </section>
-  );
-}
-
 export function Oracle({ d, run }: { d: Desk; run: Runner }) {
   const [list, show] = useState<{ id: number; title: string; at: string }[]>(
       [],

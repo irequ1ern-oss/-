@@ -3,7 +3,7 @@ from urllib.parse import urlsplit
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import ValidationError
-from .auth import owner, throttle
+from .auth import current, throttle
 from .workspace import import_trips, ImportTrips
 from .db import transaction, audit
 
@@ -11,7 +11,7 @@ router = APIRouter(prefix="/api/transit")
 
 
 @router.get("/source")
-def source(user=Depends(owner)):
+def source(user=Depends(current)):
     with transaction() as db:
         row = db.execute(
             "SELECT at FROM audit WHERE user_id=? AND action='transit.refresh' ORDER BY id DESC LIMIT 1",
@@ -24,7 +24,7 @@ def source(user=Depends(owner)):
 
 
 @router.post("/refresh")
-async def refresh(user=Depends(owner)):
+async def refresh(user=Depends(current)):
     url = os.getenv("TRANSIT_FEED_URL", "")
     if not url or urlsplit(url).scheme != "https":
         raise HTTPException(503, "Внешний источник не подключён")
