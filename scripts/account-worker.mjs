@@ -7,6 +7,8 @@ export function buildAccountWorker(outDir) {
     readFileSync(resolve(outDir, '.vite/manifest.json'), 'utf8'),
   );
   for (const name of ['symbol.svg','manifest.webmanifest']) copyFileSync(resolve('account', name), resolve(outDir, 'account', name));
+  copyFileSync(resolve('node_modules/@fontsource/cormorant-garamond/LICENSE'),
+    resolve(outDir, 'account/cormorant-garamond-license.txt'));
   const files = new Set(['/account/', '/account/symbol.svg', '/account/manifest.webmanifest']),
     seen = new Set();
   function visit(key) {

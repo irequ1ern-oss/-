@@ -11,6 +11,7 @@ import './fonts.css';
 import './requiem.css';
 import './mobile.css';
 import './glass.css';
+import './gateway.css';
 
 const Account = lazy(() => import('./Account'));
 function Loading() {

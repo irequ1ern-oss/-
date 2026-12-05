@@ -1,0 +1,298 @@
+@font-face {
+  font-family: 'Gateway Cormorant';
+  src: url('@fontsource/cormorant-garamond/files/cormorant-garamond-latin-600-normal.woff2')
+    format('woff2');
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
+.gateway {
+  min-height: var(--gate-height, 100dvh);
+  overflow: visible;
+  background: #050507;
+  padding: max(20px, env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+}
+.gateway .gate-stack {
+  width: min(100%, 416px);
+  min-width: 0;
+}
+.gate-glass {
+  --gate-radius: 24px;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: clamp(24px, 6vw, 32px) clamp(20px, 6vw, 32px) clamp(24px, 6vw, 32px);
+  font:
+    400 1rem/1.4 Onest,
+    system-ui,
+    sans-serif;
+  border: 1px solid #cda6b31c;
+  border-radius: var(--gate-radius);
+  background: linear-gradient(145deg, #26181fe0, #181018da 50%, #100d12f0);
+  box-shadow:
+    inset 0 1px #ffdee90c,
+    0 16px 52px #0004;
+  backdrop-filter: blur(10px);
+}
+.gate-glass h1 {
+  position: relative;
+  margin: 0 0 17px;
+  text-align: center;
+  white-space: nowrap;
+  padding-inline-start: 0.08em;
+  letter-spacing: 0.08em;
+  font:
+    600 clamp(40px, 11vw, 46px)/1.16 'Gateway Cormorant',
+    Georgia,
+    serif;
+  color: #f4e9eb;
+}
+.gate-glass h1::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -16px 0 -10px;
+  background: radial-gradient(ellipse at center, #96375225, transparent 66%);
+  pointer-events: none;
+}
+.gate-field {
+  position: relative;
+}
+.gate-field input,
+.gate-submit {
+  width: 100%;
+  height: 50px;
+  border-radius: 13px;
+}
+.gate-field input {
+  padding: 0 15px;
+  border: 1px solid #d8b9c327;
+  background: #110e12e8;
+  font: inherit;
+  color: #f6edf0;
+  caret-color: #e983a1;
+  transition:
+    background-color 160ms,
+    border-color 160ms,
+    box-shadow 160ms;
+}
+.gate-field input:focus {
+  outline: none;
+  border-color: #ae6178;
+  background: #1d121a;
+  box-shadow: 0 0 0 2px #a4133c21;
+}
+.gate-field label {
+  position: absolute;
+  inset: 0 auto 0 16px;
+  display: flex;
+  align-items: center;
+  margin: 0;
+  pointer-events: none;
+  color: #baacb3;
+  opacity: 0;
+  transition: opacity 150ms;
+}
+.gate-field input:placeholder-shown + label {
+  opacity: 1;
+}
+.gate-field input:is(:autofill, :-webkit-autofill) + label {
+  opacity: 0;
+}
+.gate-secret input {
+  padding-inline-end: 52px;
+}
+.gate-eye {
+  position: absolute;
+  inset: 3px 4px auto auto;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  background: transparent;
+  color: #bba6b0;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color 160ms,
+    background-color 160ms;
+}
+.gate-eye:hover,
+.gate-eye:active,
+.gate-eye:focus-visible {
+  background: #76213c47;
+  color: #f1c6d4;
+}
+.gate-eye:focus-visible,
+.gate-submit:focus-visible {
+  outline: 2px solid #da93aa;
+  outline-offset: 1px;
+}
+.gate-eye svg {
+  width: 21px;
+  height: 21px;
+}
+.eye-slash {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 150ms;
+}
+.gate-eye[aria-pressed='true'] .eye-slash {
+  stroke-dashoffset: 0;
+}
+.gate-submit {
+  position: relative;
+  margin-top: 6px;
+  font:
+    600 1rem/1 Onest,
+    system-ui,
+    sans-serif;
+  color: #fff1f5;
+  background: linear-gradient(162deg, #78233f, #5f102b 52%, #430d20);
+  border: 1px solid #be648142;
+  box-shadow:
+    inset 0 1px #ffcad628,
+    0 4px 14px #10030a40;
+  transition:
+    transform 140ms,
+    filter 160ms;
+}
+.gate-submit:enabled:hover {
+  filter: brightness(1.1);
+}
+.gate-submit:enabled:active {
+  transform: scale(0.985);
+}
+.gate-submit:disabled {
+  opacity: 1;
+  cursor: progress;
+}
+.gate-submit i {
+  position: absolute;
+  left: 16px;
+  top: calc(50% - 7px);
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid #fcd8e54a;
+  border-top-color: #fcd8e5;
+  border-radius: 50%;
+  animation: gate-spin 0.8s linear infinite;
+}
+@keyframes gate-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.gate-notice {
+  position: absolute;
+  inset: 100% 0 auto;
+  z-index: 1;
+}
+.gate-notice p {
+  margin: 8px 0 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: #f0b7c5;
+}
+.gate-notice p:empty {
+  margin: 0;
+}
+.gateway .gate-stack:has(.gate-notice) > .rq-card {
+  margin-top: 4.5rem;
+}
+@media (max-width: 340px) {
+  .gate-glass h1::before {
+    display: none;
+  }
+}
+@media (max-height: 480px) {
+  .gateway {
+    align-content: start;
+  }
+  .gateway:has(.gate-notice p:not(:empty)) {
+    padding-bottom: max(5rem, env(safe-area-inset-bottom));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .gate-glass {
+    animation: gate-rise 380ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  }
+  .gate-glass > :is(h1, .gate-field, .gate-submit) {
+    animation: gate-detail 240ms ease-out backwards;
+  }
+  .gate-glass h1 {
+    animation-delay: 30ms;
+  }
+  .gate-glass > .gate-field {
+    animation-delay: 58ms;
+  }
+  .gate-glass > .gate-secret {
+    animation-delay: 78ms;
+  }
+  .gate-glass .gate-submit {
+    animation-delay: 106ms;
+  }
+  @keyframes gate-rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+  @keyframes gate-detail {
+    from {
+      opacity: 0;
+      transform: translateY(3px);
+    }
+  }
+  :root.gate-entering {
+    view-transition-name: none;
+  }
+  .gate-entering .gate-glass {
+    view-transition-name: requiem-gate;
+  }
+  ::view-transition-group(requiem-gate) {
+    border-radius: 24px;
+    overflow: clip;
+    pointer-events: none;
+    background: radial-gradient(
+      ellipse at 50% 86%,
+      #b23d61a6,
+      #51132930 52%,
+      transparent 80%
+    );
+    animation: gate-leave 290ms ease-out both;
+  }
+  ::view-transition-old(requiem-gate) {
+    animation: gate-glint 290ms ease-out both;
+  }
+  @keyframes gate-glint {
+    35% {
+      opacity: 0.64;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes gate-leave {
+    65% {
+      opacity: 0.9;
+    }
+    to {
+      opacity: 0;
+      scale: 1.015;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gateway *,
+  .gateway *::before {
+    animation: none;
+    transition: none;
+  }
+}
