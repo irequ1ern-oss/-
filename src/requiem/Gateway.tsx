@@ -1,7 +1,7 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { flushSync } from 'preact/compat';
 import { api, type Identity } from './client';
 import { Offline } from './Offline';
-import { Core } from './Core';
 
 export function Gateway({
   onLogin,
@@ -15,8 +15,65 @@ export function Gateway({
   const [visible, reveal] = useState(false);
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
+  const sending = useRef(false);
+  const screen = useRef<HTMLDivElement>(null);
+  const password = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const fit = () => {
+      if (viewport?.scale === 1)
+        screen.current?.style.setProperty(
+          '--gate-height',
+          viewport.height + 'px',
+        );
+    };
+    fit();
+    viewport?.addEventListener('resize', fit);
+    return () => viewport?.removeEventListener('resize', fit);
+  }, []);
+
+  function enter(user: Identity) {
+    const root = document.documentElement;
+    if (
+      !document.startViewTransition ||
+      document.hidden ||
+      root.classList.contains('quiet-motion') ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      onLogin(user);
+      return;
+    }
+    root.classList.add('gate-entering');
+    const transition = document.startViewTransition(() =>
+      flushSync(() => onLogin(user)),
+    );
+    void transition.finished.finally(() =>
+      root.classList.remove('gate-entering'),
+    );
+  }
+
+  function togglePassword() {
+    const input = password.current;
+    const selection =
+      input && document.activeElement === input
+        ? ([
+            input.selectionStart,
+            input.selectionEnd,
+            input.selectionDirection,
+          ] as const)
+        : null;
+    flushSync(() => reveal(!visible));
+    if (input && selection)
+      input.setSelectionRange(
+        selection[0],
+        selection[1],
+        selection[2] ?? undefined,
+      );
+  }
+
   return (
-    <div class="gateway">
+    <div class="gateway" ref={screen}>
       <div class="aurora" aria-hidden="true">
         <i />
         <b />
@@ -24,28 +81,28 @@ export function Gateway({
       <div class="gate-stack">
         <form
           class="gate-glass"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (busy) return;
-            const data = new FormData(e.currentTarget);
+          aria-busy={busy}
+          onSubmit={async (event) => {
+            event.preventDefault();
+            if (sending.current || unavailable) return;
+            sending.current = true;
+            const data = new FormData(event.currentTarget);
             wait(true);
             fail('');
             try {
-              onLogin(
-                await api<Identity>('login', {
-                  username: data.get('username'),
-                  password: data.get('password'),
-                }),
-              );
+              const user = await api<Identity>('login', {
+                username: data.get('username'),
+                password: data.get('password'),
+              });
+              enter(user);
             } catch (err) {
               fail((err as Error).message);
-            } finally {
+              sending.current = false;
               wait(false);
             }
           }}
         >
-          <Core state={unavailable ? 'offline' : busy ? 'thinking' : 'idle'} />
-          <h1>Requiem</h1>
+          <h1>REQUIEM</h1>
           {unavailable ? (
             <>
               <p role="status">
@@ -58,41 +115,64 @@ export function Gateway({
             </>
           ) : (
             <>
-              <label>
-                Логин
+              <div class="gate-field">
                 <input
+                  id="gateway-username"
                   name="username"
                   autoComplete="username"
                   autoCapitalize="none"
                   spellcheck={false}
                   maxLength={80}
                   required
+                  placeholder=" "
                 />
-              </label>
-              <label htmlFor="gateway-password">Пароль</label>
-              <div class="gate-password">
+                <label htmlFor="gateway-username">Логин</label>
+              </div>
+              <div class="gate-field gate-secret">
                 <input
+                  ref={password}
                   id="gateway-password"
                   name="password"
                   type={visible ? 'text' : 'password'}
                   autoComplete="current-password"
                   required
                   maxLength={128}
+                  placeholder=" "
                 />
+                <label htmlFor="gateway-password">Пароль</label>
                 <button
+                  class="gate-eye"
                   type="button"
                   aria-label={visible ? 'Скрыть пароль' : 'Показать пароль'}
                   aria-pressed={visible}
-                  onClick={() => reveal(!visible)}
+                  onPointerDown={(e) => {
+                    if (document.activeElement === password.current)
+                      e.preventDefault();
+                  }}
+                  onClick={togglePassword}
                 >
-                  {visible ? 'Скрыть' : 'Показать'}
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.55"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M2.5 12s3.3-6 9.5-6 9.5 6 9.5 6-3.3 6-9.5 6-9.5-6-9.5-6Z" />
+                    <circle cx="12" cy="12" r="2.5" />
+                    <path class="eye-slash" d="m4 4 16 16" pathLength="1" />
+                  </svg>
                 </button>
               </div>
-              {error && <p role="alert">{error}</p>}
-              <button class="primary" disabled={busy}>
+              <button type="submit" class="gate-submit" disabled={busy}>
+                {busy && <i aria-hidden="true" />}
                 {busy ? 'Входим…' : 'Войти'}
               </button>
-              <small>Доступ выдаёт администратор.</small>
+              <div class="gate-notice">
+                <p role="alert">{error}</p>
+              </div>
             </>
           )}
         </form>

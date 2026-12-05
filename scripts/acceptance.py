@@ -26,6 +26,87 @@ def select_date(page, value, field="Учебная дата"):
     expect(calendar).to_have_count(0)
 
 
+def check_gateway(page, context, username, password):
+    heading = page.get_by_role("heading", name="REQUIEM", exact=True)
+    expect(heading).to_be_visible()
+    expect(page.get_by_text("Доступ выдаёт администратор.")).to_have_count(0)
+    expect(page.get_by_role("button", name="Создать аккаунт")).to_have_count(0)
+    user = page.get_by_label("Логин", exact=True)
+    secret = page.get_by_label("Пароль", exact=True)
+    submit = page.get_by_role("button", name="Войти", exact=True)
+    word = page.locator('[for="gateway-username"]')
+    form = page.locator(".gate-glass")
+    page.evaluate("document.fonts.ready")
+    for width, height in [(320, 650), (390, 844), (1024, 600), (1440, 900), (3440, 1440), (320, 300)]:
+        page.set_viewport_size({"width": width, "height": height})
+        assert page.evaluate("document.documentElement.scrollWidth") <= width
+        assert heading.evaluate("h => h.scrollWidth <= h.clientWidth")
+        card, title, action = [el.bounding_box() for el in (form, heading, submit)]
+        assert card["width"] <= 440
+        for box in (title, action):
+            assert abs(box["x"] + box["width"]/2 - card["x"] - card["width"]/2) < 1
+        for control in (user, secret, submit):
+            control.scroll_into_view_if_needed()
+            expect(control).to_be_in_viewport()
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.emulate_media(reduced_motion="reduce")
+    expect(form).to_have_css("animation-name", "none")
+    expect(word).to_have_css("transition-duration", "0s")
+    page.emulate_media(reduced_motion="no-preference")
+    page.evaluate("document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).map(a=>a.finish())")
+    user.focus()
+    expect(word).to_have_css("opacity", "1")
+    user.fill("x")
+    expect(word).to_have_css("opacity", "0")
+    user.fill("")
+    expect(word).to_have_css("opacity", "1")
+    expect(user).to_have_attribute("autocomplete", "username")
+    expect(secret).to_have_attribute("autocomplete", "current-password")
+    # Exercise Chrome's autofill rendering independently of saved personal credentials.
+    cdp = context.new_cdp_session(page)
+    cdp.send("DOM.enable")
+    cdp.send("CSS.enable")
+    root = cdp.send("DOM.getDocument")["root"]["nodeId"]
+    node = cdp.send("DOM.querySelector", {"nodeId":root, "selector":"#gateway-username"})["nodeId"]
+    cdp.send("CSS.forcePseudoState", {"nodeId":node,"forcedPseudoClasses":["autofill"]})
+    expect(word).to_have_css("opacity", "0")
+    cdp.send("CSS.forcePseudoState", {"nodeId":node,"forcedPseudoClasses":[]})
+    cdp.detach()
+    user.evaluate("(el, value) => {el.value = value}", username)
+    expect(word).to_have_css("opacity", "0")
+    secret.fill("invalid-browser-fixture")
+    secret.press("Tab")
+    expect(page.get_by_role("button", name="Показать пароль")).to_be_focused()
+    secret.focus()
+    secret.evaluate("el => el.setSelectionRange(2, 5)")
+    eye = page.get_by_role("button", name="Показать пароль")
+    box = eye.bounding_box()
+    assert box["width"] >= 44 and box["height"] >= 44
+    eye.click()
+    expect(secret).to_be_focused()
+    expect(secret).to_have_attribute("type", "text")
+    assert secret.evaluate("el => [el.selectionStart, el.selectionEnd]") == [2,5]
+    page.get_by_role("button", name="Скрыть пароль").click()
+    expect(secret).to_have_attribute("type", "password")
+    bounds = form.bounding_box()
+    secret.press("Enter")
+    expect(form.get_by_role("alert")).to_have_text("Проверь логин и пароль")
+    expect(user).to_have_value(username)
+    assert form.bounding_box() == bounds
+    secret.fill(password)
+    # Release the actual request after verifying pending and duplicate submits.
+    requests = []
+    page.route("**/api/login", lambda route: requests.append(route))
+    secret.press("Enter")
+    expect(form).to_have_attribute("aria-busy", "true")
+    expect(form.get_by_role("button", name="Входим…")).to_be_disabled()
+    form.evaluate("el => el.requestSubmit()")
+    expect(form).to_be_visible()
+    assert requests and len(requests) == 1
+    requests[0].continue_()
+    page.unroute("**/api/login")
+
+
 def check(page, context, origin, database):
     from hashlib import scrypt
     password = secrets.token_urlsafe(20)
@@ -47,18 +128,7 @@ def check(page, context, origin, database):
     )
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.goto(origin + "/#/week")
-    expect(page.get_by_role("heading",name="Requiem")).to_be_visible()
-    expect(page.get_by_text("Вернуться к расписанию")).to_have_count(0)
-    expect(page.get_by_role("button",name="Создать аккаунт")).to_have_count(0)
-    for width in (320, 390, 1280, 3440):
-        page.set_viewport_size({"width":width,"height":844})
-        assert page.evaluate("document.documentElement.scrollWidth") <= width
-        expect(page.get_by_role("button",name="Войти",exact=True)).to_be_in_viewport()
-    page.get_by_label("Логин", exact=True).fill(username)
-    page.get_by_label("Пароль", exact=True).fill(password)
-    page.get_by_role("button", name="Показать пароль").click()
-    expect(page.get_by_label("Пароль",exact=True)).to_have_attribute("type","text")
-    page.get_by_label("Пароль",exact=True).press("Enter")
+    check_gateway(page, context, username, password)
     cover = page.locator(".rq-cover h1")
     expect(cover).to_be_visible()
 
