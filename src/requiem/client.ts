@@ -95,6 +95,7 @@ export interface Stat {
   };
 }
 export interface Desk {
+  calendar_revision?: string;
   username: string;
   date: string;
   today: string;

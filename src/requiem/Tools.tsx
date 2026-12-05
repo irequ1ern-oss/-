@@ -232,11 +232,14 @@ export function Simulator({
   const saving = useRef(false);
   const [savingPlan, setSavingPlan] = useState(false);
   const [savedKey, setSavedKey] = useState('');
-  const planKey = JSON.stringify([d.date, [...skip].sort(), strategy]);
+  const planKey = JSON.stringify([d.date, d.calendar_revision, [...skip].sort(), strategy]);
   useEffect(() => {
     let active = true;
     show(null);
     report('');
+    const validStarts = new Set(d.lessons.map(l=>l.start));
+    const retained = skip.filter(start => validStarts.has(start));
+    if (retained.length !== skip.length) { set(retained); return; }
     api<Plan>('simulate', { day: d.date, skip, strategy })
       .then((s) => {
         if (active) show(s);
@@ -906,9 +909,9 @@ export function AdminCatalog({ run }: { run: Runner }) {
   }, []);
   return (
     <section class="rq-card">
-      <h2>Публичные дисциплины и преподаватели</h2>
+      <h2>Дисциплины и преподаватели группы</h2>
       <select
-        aria-label="Публичный предмет"
+        aria-label="Дисциплина группы"
         value={items.some((i) => i.id === form.id) ? form.id : ''}
         onChange={(e) => {
           set(items.find((i) => i.id === e.currentTarget.value) ?? empty);
@@ -932,7 +935,7 @@ export function AdminCatalog({ run }: { run: Runner }) {
             await load();
             set({ ...form, version: form.version + 1 });
             ask(false);
-            say('Карточка опубликована');
+            say('Карточка сохранена для группы');
           });
         }}
       >
@@ -958,7 +961,7 @@ export function AdminCatalog({ run }: { run: Runner }) {
           </label>
         ))}
         <button>
-          {confirm ? 'Подтвердить публикацию' : 'Сохранить для группы'}
+          {confirm ? 'Подтвердить изменение для группы' : 'Сохранить для группы'}
         </button>
       </form>
       {msg && <p>{msg}</p>}

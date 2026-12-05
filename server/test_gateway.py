@@ -155,6 +155,58 @@ class ClosedAccessTests(unittest.TestCase):
         self.assertTrue(cancelled["changed"])
         self.assertEqual([cancelled[k] for k in ("lessons", "completed", "marked")], [0, 0, 0])
 
+    def test_atomic_move_preview_pair_and_undo_restores_attendance(self):
+        source, destination = DAY, "2026-11-29"
+        form = dict(day=source,target_day=destination,version=0,target_version=0,
+                    start="09:00",target_start="10:50",scope="pair",reason="fixture")
+        self.login("participant")
+        self.assertEqual(self.client.post("/api/calendar/move", json=form).status_code,403)
+        self.login("operator")
+        def desk(day):
+            return self.client.get("/api/workspace?day="+day).json()
+        original = desk(source)["lessons"]
+        mark = {k:original[0][k] for k in ("date","start","end","subject")}
+        change = dict(kind="attendance",id=DAY+".09:00",version=0,data={**mark, "status":"present"})
+        self.assertEqual(self.client.post("/api/changes",json={"changes":[change]}).status_code,200)
+        preview = self.client.post("/api/calendar/move-preview",json=form)
+        self.assertEqual(preview.status_code,200)
+        self.assertEqual([(i["start"],i["end"]) for i in preview.json()["added"]],
+                         [("10:50","11:35"),("11:55","12:40")])
+        self.assertEqual(desk(source)["lessons"],original)
+        move = self.client.post("/api/calendar/move",json=form)
+        self.assertEqual(move.status_code,200)
+        self.assertEqual(self.client.post("/api/calendar/move",json=form).status_code,409)
+        self.assertEqual(len(desk(source)["lessons"]),len(original)-2)
+        self.assertTrue(desk(source)["records"][0]["schedule_conflict"])
+        self.assertEqual(len(desk(destination)["lessons"]),2)
+        with transaction(True) as db:
+            db.execute("DELETE FROM audit WHERE action='calendar'")
+        undo = self.client.post("/api/calendar/undo-move", json=move.json())
+        self.assertEqual(undo.status_code,200)
+        self.assertEqual(desk(source)["lessons"],original)
+        self.assertNotIn("schedule_conflict",desk(source)["records"][0])
+        self.assertFalse(desk(destination)["lessons"])
+        self.assertEqual(self.client.post("/api/calendar/undo-move",json=move.json()).status_code,409)
+
+    def test_move_conflicts_do_not_partially_change_either_date(self):
+        self.login("operator")
+        def calendar(day):
+            return self.client.get("/api/admin/day?day="+day).json()
+        form = dict(day=DAY,target_day="2026-11-27",version=0,target_version=0,
+                    start="09:00",target_start="09:00",scope="lesson")
+        self.assertEqual(self.client.post("/api/calendar/move",json=form).status_code,422)
+        self.assertEqual(calendar(DAY)["version"],0)
+        self.assertEqual(calendar(form["target_day"])["version"],0)
+        sunday = "2026-11-29"
+        move = self.client.post("/api/calendar/move",json={**form,"target_day":sunday})
+        self.assertEqual(move.status_code,200)
+        self.assertEqual(self.client.post("/api/calendar",json=dict(day=sunday,lessons=[],version=1)).status_code,200)
+        before = calendar(DAY)
+        self.assertEqual(self.client.post("/api/calendar/undo-move",json=move.json()).status_code,409)
+        self.assertEqual(calendar(DAY),before)
+        self.assertEqual(calendar(sunday)["version"],2)
+        self.assertEqual(len(self.client.get("/api/schedule/changes?day="+DAY).json()),1)
+
     def test_v5_migration_preserves_session_and_snapshot(self):
         other=self.db.parent/'old.sqlite3'
         with sqlite3.connect(other) as db:
@@ -163,14 +215,18 @@ class ClosedAccessTests(unittest.TestCase):
             db.execute('PRAGMA user_version=5')
             db.execute("INSERT INTO users(username,password,owner,admin) VALUES('legacy','existing-hash',1,0)")
             db.execute("INSERT INTO sessions VALUES('opaque',1,9999999999)")
+            db.execute("INSERT INTO audit(user_id,at,action,detail) VALUES(1,'yesterday','calendar',?)",
+                       (json.dumps({"day":DAY,"version":1,"previous":None,"lessons":[]}),))
             db.execute("INSERT INTO entries VALUES(1,'note','n',3,?, 'yesterday')",(json.dumps({'title':'Saved'}),))
         with patch.dict(os.environ,REQUIEM_DB=str(other)):
             migrate();migrate()
         backups=list(other.parent.glob('old.sqlite3.before-v*.sqlite3'))
         self.assertEqual(len(backups),1)
-        for path,version in ((other,6),(backups[0],5)):
+        for path,version in ((other,7),(backups[0],5)):
             with sqlite3.connect(path) as db:
                 self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],version)
                 self.assertEqual(db.execute('SELECT username,password,owner,admin FROM users').fetchone(),('legacy','existing-hash',1,0))
                 self.assertEqual(db.execute('SELECT token FROM sessions').fetchone()[0],'opaque')
                 self.assertEqual(db.execute('SELECT version FROM entries').fetchone()[0],3)
+                if version == 7:
+                    self.assertEqual(db.execute('SELECT day,author_id FROM schedule_history').fetchall(),[(DAY,1)])

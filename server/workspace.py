@@ -7,8 +7,8 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field, ValidationError
 
-from .auth import current, schedule_editor, catalog_editor
-from .calendar import subjects, lessons, minute, school_now, day_range, base_day
+from .auth import current, catalog_editor
+from .calendar import calendar_revision, subjects, lessons, minute, school_now, day_range
 from .db import transaction, records, now, audit
 from .engine import (
     group,
@@ -243,6 +243,7 @@ def workspace(day: date | None = None, user=Depends(current)):
         plans = optimize(g, day, ls, strategy)
         return dict(
             username=user["username"],
+            calendar_revision=calendar_revision(db),
             date=str(day),
             today=str(today),
             records=rows,
@@ -378,75 +379,7 @@ def history(user=Depends(current)):
         ]
 
 
-class Interval(Model):
-    start: Clock
-    end: Clock
-    subjectId: str
-    teacher: str = Field(default="", max_length=120)
-    room: str = Field(default="", max_length=100)
-    rooms: list[str] = Field(default_factory=list, max_length=8)
-
-
-class CalendarDay(Model):
-    reason: str = Field(default="", max_length=300)
-    day: date
-    version: int = Field(ge=0)
-    lessons: list[Interval] | None = Field(max_length=32)
-
-
-@router.get("/calendar")
-def calendar_changes(user=Depends(current)):
-    with transaction() as db:
-        return [
-            dict(date=r["date"], version=r["version"], lessons=json.loads(r["body"]))
-            for r in db.execute("SELECT * FROM public_calendar ORDER BY date")
-        ]
-
-
-@router.post("/calendar")
-def change_calendar(form: CalendarDay, user=Depends(schedule_editor)):
-    with transaction() as db:
-        catalog = subjects(db)
-    previous = ""
-    for l in form.lessons or []:
-        if l.subjectId not in catalog or l.end <= l.start or l.start < previous:
-            reject("Проверь предмет, порядок и пересечения уроков")
-        previous = l.end
-    with transaction(True) as db:
-        old = db.execute(
-            "SELECT * FROM public_calendar WHERE date=?", (str(form.day),)
-        ).fetchone()
-        if (old["version"] if old else 0) != form.version:
-            raise HTTPException(409, "Расписание изменилось")
-        data = [l.model_dump(exclude_defaults=True) for l in form.lessons] if form.lessons is not None else None
-        audit(db, user["id"], "calendar", dict(day=str(form.day), version=form.version+1,
-              previous=json.loads(old["body"]) if old else None, lessons=data, reason=form.reason))
-        db.execute("INSERT OR REPLACE INTO public_calendar VALUES(?,?,?,?)",
-                   (str(form.day), form.version+1, json.dumps(data, ensure_ascii=False), now()))
-    return {"saved": True}
-
-
 from .models import Trip, Travel
-from .calendar import SCHEDULE
-
-
-@router.get("/admin/day")
-def admin_day(day: date, user=Depends(schedule_editor)):
-    with transaction() as db:
-        row = db.execute(
-            "SELECT version,body FROM public_calendar WHERE date=?", (str(day),)
-        ).fetchone()
-        raw = json.loads(row["body"]) if row else None
-        return dict(version=row["version"] if row else 0,
-                    lessons=base_day(day) if raw is None else raw, original=base_day(day))
-
-
-@router.get("/schedule/changes")
-def schedule_history(day: date, user=Depends(current)):
-    with transaction() as db:
-        return [dict(at=r["at"], author=r["username"], **json.loads(r["detail"])) for r in db.execute(
-            """SELECT a.at,a.detail,u.username FROM audit a JOIN users u ON u.id=a.user_id
-               WHERE action='calendar' AND json_extract(detail,'$.day')=? ORDER BY a.id DESC LIMIT 100""", (str(day),))]
 
 
 @router.get("/transit")

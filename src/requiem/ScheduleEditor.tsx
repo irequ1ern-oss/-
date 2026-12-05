@@ -1,22 +1,18 @@
 import { useEffect, useState } from 'preact/hooks';
+import { ScheduleMove, type Slot } from './ScheduleMove';
 import { DatePicker } from '../ui/DatePicker';
 import { moscowClock } from '../core/time';
 import bells from '../../data/bells.json';
 import { api, download, type Desk } from './client';
 
-interface Slot {
-  start: string;
-  end: string;
-  subjectId: string;
-  room?: string;
-  rooms?: string[];
-  teacher?: string;
-}
 interface Change {
   at: string;
   author: string;
   reason?: string;
   previous: Slot[] | null;
+  move_id?: string;
+  operation?: string;
+  linked_day?: string;
 }
 interface Day {
   version: number;
@@ -26,12 +22,12 @@ interface Day {
 const expand = (slots: Slot[]) =>
   slots.flatMap((s) => {
     const pair = bells.find((b) => s.start === b.start && s.end === b.end);
-    return pair
+    return pair && !s.single
       ? [
-          { ...s, end: pair.pause },
-          { ...s, start: pair.resume },
+          { ...s, end: pair.pause, single: true },
+          { ...s, start: pair.resume, single: true },
         ]
-      : [s];
+      : [{ ...s, single: true }];
   });
 export function ScheduleEditor({
   subjects,
@@ -45,6 +41,8 @@ export function ScheduleEditor({
   const [draft, setDraft] = useState<Slot[]>([]),
     [history, log] = useState<Change[]>([]),
     [reason, setReason] = useState('');
+  const [moving, setMoving] = useState<Slot | null>(null);
+  const [reversing, setReversing] = useState<string | null>(null);
   const [review, confirm] = useState(false),
     [busy, wait] = useState(false),
     [msg, say] = useState(''),
@@ -52,6 +50,8 @@ export function ScheduleEditor({
   useEffect(() => {
     let live = true;
     setSaved(null);
+    setMoving(null);
+    setReversing(null);
     confirm(false);
     setReason('');
     log([]);
@@ -154,6 +154,11 @@ export function ScheduleEditor({
                   }
                 />
               </label>
+              {!dirty && (
+                <button onClick={() => setMoving(slot)}>
+                  Перенести на другую дату
+                </button>
+              )}
               <button onClick={() => modify(draft.filter((_, n) => n !== i))}>
                 Отменить урок
               </button>
@@ -182,7 +187,12 @@ export function ScheduleEditor({
             onClick={() =>
               modify([
                 ...draft,
-                { start: '', end: '', subjectId: Object.keys(subjects)[0] },
+                {
+                  start: '',
+                  end: '',
+                  subjectId: Object.keys(subjects)[0],
+                  single: true,
+                },
               ])
             }
           >
@@ -240,7 +250,11 @@ export function ScheduleEditor({
                       day: date,
                       version: saved.version,
                       reason,
-                      lessons: sorted,
+                      lessons:
+                        JSON.stringify(sorted) ===
+                        JSON.stringify(expand(saved.original))
+                          ? null
+                          : sorted,
                     });
                     say('Расписание группы обновлено');
                     refresh((v) => v + 1);
@@ -258,6 +272,26 @@ export function ScheduleEditor({
           )}
         </fieldset>
       )}
+      {moving && saved && (
+        <ScheduleMove
+          date={date}
+          version={saved.version}
+          slots={draft}
+          selected={moving}
+          subjects={subjects}
+          close={() => setMoving(null)}
+          refresh={() => {
+            setMoving(null);
+            refresh((v) => v + 1);
+          }}
+          saved={() => {
+            setMoving(null);
+            say('Перенос сохранён на обеих датах');
+            refresh((v) => v + 1);
+            void reload().catch((e) => say(e.message));
+          }}
+        />
+      )}
       {!!history.length && saved && (
         <details>
           <summary>История изменений</summary>
@@ -265,13 +299,45 @@ export function ScheduleEditor({
             <div key={h.at + i}>
               <p>
                 {new Date(h.at).toLocaleString('ru-RU')} · {h.author} {h.reason}
+                {h.linked_day &&
+                  ' · Связанная дата ' +
+                    h.linked_day.split('-').reverse().join('.')}
               </p>
-              <button
-                disabled={busy}
-                onClick={() => modify(expand(h.previous ?? saved.original))}
-              >
-                Восстановить предыдущий вариант
-              </button>
+              {h.operation === 'move' && h.move_id && i === 0 && (
+                <button
+                  disabled={busy}
+                  onClick={async () => {
+                    if (reversing !== h.move_id) {
+                      setReversing(h.move_id!);
+                      return;
+                    }
+                    wait(true);
+                    try {
+                      await api('calendar/undo-move', { move_id: h.move_id });
+                      say('Перенос отменён на обеих датах');
+                      refresh((v) => v + 1);
+                      await reload();
+                    } catch (e) {
+                      say((e as Error).message);
+                    } finally {
+                      wait(false);
+                      setReversing(null);
+                    }
+                  }}
+                >
+                  {reversing === h.move_id
+                    ? 'Подтвердить отмену на обеих датах'
+                    : 'Отменить перенос'}
+                </button>
+              )}
+              {!h.operation && (
+                <button
+                  disabled={busy}
+                  onClick={() => modify(expand(h.previous ?? saved.original))}
+                >
+                  Восстановить предыдущий вариант
+                </button>
+              )}
             </div>
           ))}
         </details>

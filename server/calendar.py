@@ -28,7 +28,7 @@ def intervals(raw):
         start, end = item["start"], item["end"]
         pair = next((b for b in BELLS if b["start"] == start and b["end"] == end), None)
         slots = (
-            [(start, pair["pause"]), (pair["resume"], end)] if pair else [(start, end)]
+            [(start, pair["pause"]), (pair["resume"], end)] if pair and not item.get("single") else [(start, end)]
         )
         for a, b in slots:
             yield a, b, item
@@ -77,3 +77,10 @@ def subjects(db):
     for row in db.execute("SELECT * FROM catalog"):
         result[row["id"]] = dict(json.loads(row["body"]), version=row["version"])
     return result
+
+def calendar_revision(db):
+    history, catalog = db.execute(
+        "SELECT (SELECT COALESCE(MAX(id),0) FROM schedule_history), "
+        "(SELECT COALESCE(SUM(version),0) FROM catalog)"
+    ).fetchone()
+    return f"{history}-{catalog}"

@@ -68,10 +68,15 @@
   overscroll-behavior: contain;
 }
 .rq-sheet > header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
   margin-bottom: 0.5rem;
+}
+.rq-sheet > header h2 {
+  margin: 0;
+  align-self: center;
+  overflow-wrap: anywhere;
 }
 .rq-sheet > header > button {
   width: 44px;
