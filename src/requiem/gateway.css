@@ -290,9 +290,10 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .gate-submit:enabled:active { transform: none; }
   .gateway *,
   .gateway *::before {
-    animation: none;
-    transition: none;
+    animation: none !important;
+    transition: none !important;
   }
 }
