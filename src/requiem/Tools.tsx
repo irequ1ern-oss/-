@@ -909,9 +909,9 @@ export function AdminCatalog({ run }: { run: Runner }) {
   }, []);
   return (
     <section class="rq-card">
-      <h2>Публичные дисциплины и преподаватели</h2>
+      <h2>Дисциплины и преподаватели группы</h2>
       <select
-        aria-label="Публичный предмет"
+        aria-label="Дисциплина группы"
         value={items.some((i) => i.id === form.id) ? form.id : ''}
         onChange={(e) => {
           set(items.find((i) => i.id === e.currentTarget.value) ?? empty);
@@ -935,7 +935,7 @@ export function AdminCatalog({ run }: { run: Runner }) {
             await load();
             set({ ...form, version: form.version + 1 });
             ask(false);
-            say('Карточка опубликована');
+            say('Карточка сохранена для группы');
           });
         }}
       >
@@ -961,7 +961,7 @@ export function AdminCatalog({ run }: { run: Runner }) {
           </label>
         ))}
         <button>
-          {confirm ? 'Подтвердить публикацию' : 'Сохранить для группы'}
+          {confirm ? 'Подтвердить изменение для группы' : 'Сохранить для группы'}
         </button>
       </form>
       {msg && <p>{msg}</p>}

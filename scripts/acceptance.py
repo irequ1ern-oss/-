@@ -149,6 +149,8 @@ def check(page, context, origin, database):
     page.get_by_role("button", name="Дисциплины", exact=True).click()
     page.locator("button.rq-stat").first.click()
     forecast = page.get_by_role("dialog")
+    assert forecast.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    assert page.evaluate("document.documentElement.scrollWidth") <= 320
     forecast.get_by_role("spinbutton").fill("10")
     slider = forecast.get_by_role("slider", name="Пропустить в сценарии")
     slider.focus()
@@ -209,7 +211,14 @@ def check(page, context, origin, database):
     move.get_by_label("Пара на новой дате").select_option("10:50")
     move.get_by_role("button",name="Проверить перенос").click()
     expect(move.get_by_role("status")).to_contain_text("11:55")
-    move.get_by_role("button",name="Подтвердить перенос для группы").click()
+    confirm_move = move.get_by_role("button", name="Подтвердить перенос для группы")
+    for width, height in [(3440, 1440), (1024, 640), (390, 844), (320, 650)]:
+        page.set_viewport_size({"width": width, "height": height})
+        assert move.evaluate("el => el.scrollWidth <= el.clientWidth + 1"), f"Move dialog at {width}px"
+        assert page.evaluate("document.documentElement.scrollWidth") <= width, f"Schedule editor at {width}px"
+        confirm_move.scroll_into_view_if_needed()
+        expect(confirm_move).to_be_in_viewport()
+    confirm_move.click()
     expect(move).to_have_count(0)
     reader.bring_to_front()
     reader.evaluate("window.dispatchEvent(new Event('focus'))")
@@ -224,6 +233,7 @@ def check(page, context, origin, database):
     expect(journal_rows).to_have_count(8)
     reader.close()
     page.bring_to_front()
+    page.set_viewport_size({"width": 1500, "height": 900})
     tool("Дорога")
     expect(page.get_by_role("heading", name="Импорт рейсов")).to_have_count(0)
     page.get_by_label("До учёбы, мин").fill("24")
