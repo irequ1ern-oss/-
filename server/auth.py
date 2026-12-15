@@ -177,16 +177,18 @@ class Password(BaseModel):
 
 @router.post("/login")
 def login(form: Credentials, request: Request, response: Response):
-    throttle(
-        "auth-host:" + digest(request.client.host if request.client else ""), 30, 900
-    )
-    throttle("auth-user:" + digest(form.username.strip().casefold()), 12, 900)
+    host_bucket = "auth-host-v2:" + digest(request.client.host if request.client else "")
+    user_bucket = "auth-user-v2:" + digest(form.username.strip().casefold())
     with transaction() as db:
         user = db.execute(
             "SELECT * FROM users WHERE username=?", (form.username.strip(),)
         ).fetchone()
     encoded = user["password"] if user else "00" * 16 + "." + "00" * 64
     if not matches(form.password, encoded) or not user or user["blocked"]:
+        # Count failed authentication only. Successful logins must never lock
+        # out a legitimate user, even when several people share one IP.
+        throttle(host_bucket, 30, 900)
+        throttle(user_bucket, 12, 900)
         raise HTTPException(401, "Проверь логин и пароль")
     with transaction(True) as db:
         live = db.execute("SELECT * FROM users WHERE id=?", (user["id"],)).fetchone()
@@ -221,8 +223,9 @@ def logout(request: Request, response: Response):
 
 @router.post("/password")
 def password(form: Password, response: Response, user=Depends(current)):
-    throttle("password:" + str(user["id"]), 8, 900)
     if not matches(form.current, user["password"]):
+        # Only incorrect current-password attempts consume the limit.
+        throttle("password-v2:" + str(user["id"]), 8, 900)
         raise HTTPException(400, "Проверь текущий пароль")
     if user["must_change"] and form.current == form.replacement:
         raise HTTPException(422, "Выбери пароль, отличный от временного")
