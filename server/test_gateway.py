@@ -230,3 +230,17 @@ class ClosedAccessTests(unittest.TestCase):
                 self.assertEqual(db.execute('SELECT version FROM entries').fetchone()[0],3)
                 if version == 7:
                     self.assertEqual(db.execute('SELECT day,author_id FROM schedule_history').fetchall(),[(DAY,1)])
+
+    def test_successful_login_is_not_blocked_by_failed_attempt_limits(self):
+        self.login("operator")
+        with patch("server.auth.matches", return_value=True):
+            for _ in range(35):
+                self.assertEqual(self.login("participant").status_code, 200)
+
+        # A burst of bad passwords still trips the abuse limit, but a user
+        # who subsequently supplies the correct password can always get in.
+        with patch("server.auth.matches", side_effect=[False] * 31 + [True]):
+            for _ in range(30):
+                self.assertEqual(self.login("participant", "incorrect").status_code, 401)
+            self.assertEqual(self.login("participant", "incorrect").status_code, 429)
+            self.assertEqual(self.login("participant").status_code, 200)
