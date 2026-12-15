@@ -3,20 +3,27 @@ import { api } from './client';
 export function Password({ changed }: { changed?: () => void }) {
   const [old, set] = useState(''),
     [newPwd, change] = useState(''),
-    [msg, say] = useState('');
+    [msg, say] = useState(''),
+    [busy, wait] = useState(false);
   return (
     <form
       class="rq-card"
+      aria-busy={busy}
       onSubmit={async (e) => {
         e.preventDefault();
+        if (busy) return;
+        wait(true);
+        say('');
         try {
           await api('password', { current: old, replacement: newPwd });
-          changed?.();
           set('');
           change('');
           say('Пароль изменён. Остальные сессии закрыты.');
+          changed?.();
         } catch (e) {
           say((e as Error).message);
+        } finally {
+          wait(false);
         }
       }}
     >
@@ -28,6 +35,7 @@ export function Password({ changed }: { changed?: () => void }) {
           autoComplete="current-password"
           required
           value={old}
+          disabled={busy}
           onInput={(e) => set(e.currentTarget.value)}
         />
       </label>
@@ -40,11 +48,14 @@ export function Password({ changed }: { changed?: () => void }) {
           maxLength={128}
           autoComplete="new-password"
           value={newPwd}
+          disabled={busy}
           onInput={(e) => change(e.currentTarget.value)}
         />
       </label>
-      <button>Сменить пароль</button>
-      <p>{msg}</p>
+      <button type="submit" disabled={busy}>
+        {busy ? 'Сохраняем…' : 'Сменить пароль'}
+      </button>
+      <p role="status">{msg}</p>
     </form>
   );
 }
