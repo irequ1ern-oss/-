@@ -1,115 +1,183 @@
 import { useEffect, useRef } from 'preact/hooks';
 
-// The three layers of the NYX entrance share a single, bounded drawing surface.
-export function Silk({ compact = false, entering = false, focus = 0 }) {
+type Mode = 'gate' | 'reveal' | 'day';
+
+// Draw the folds in normalized coordinates so the same fabric spans the
+// phone, a wide login screen and the much shorter lesson header.
+export function Silk({
+  mode = 'day',
+  focus = 0,
+}: {
+  mode?: Mode;
+  focus?: number;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const energy = useRef(0);
-  energy.current = focus;
+  const light = useRef(focus);
+  light.current = focus;
   useEffect(() => {
-    const canvas = ref.current!;
-    const c = canvas.getContext('2d');
-    if (!c) return;
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-    const host = canvas.parentElement!;
-    let w = 0, h = 0, frame = 0, last = -100, x = 0, y = 0, px = 0, py = 0, shine = 0;
+    const canvas = ref.current!,
+      ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const start = performance.now();
-    const still = () => reduce.matches || document.documentElement.classList.contains('quiet-motion');
-    function move(e: PointerEvent) {
-      const box = canvas.getBoundingClientRect();
-      x = (e.clientX - box.left) / w - .5;
-      y = (e.clientY - box.top) / h - .5;
-    }
-    function reset() { x = y = 0; }
-    function draw(now: number) {
-      if (!c || !w || !h || document.hidden) return;
-      const t = still() ? 1 : 1.2 + (now - start) * .00074;
-      const p = compact ? 1 : entering ? Math.min(1, (now-start)/820) : 0;
-      px += (x - px) * .11;
-      py += (y - py) * .11;
-      shine += (energy.current - shine) * .1;
-      c.clearRect(0, 0, w, h);
-      for (let k = 0; k < (compact ? 2 : 3); k++) {
-        c.save();
-        if (k === 2) { c.translate(w, h); c.rotate(Math.PI); }
-        const amp = k === 2 ? .4 : 1;
-        const base = k === 2 ? .045 : k ? .245 : .20;
-        const a = 1.1 * Math.sin(t*.43) + k*1.5 + px*.7;
-        const strands = compact ? 72 : 126;
-        for (let j = 0; j <= strands; j++) {
-          const q = j/strands;
-          const b = .5 + .5*Math.cos(q*Math.PI*2.42 + 1.35 + .3*Math.sin(t*.5));
-          const m = b**5, l = b**17;
-          c.beginPath();
-          for (let n = 0; n <= 54; n++) {
-            const u = n/54;
-            const v = base + amp*(.105*Math.sin(u*4.85+1.12*q+a*.75)
-              + .047*Math.sin(u*6.4-2*q-a*.42) + .21*(q-.5)
-              + .035*Math.cos(a+u*5.2) + py*.052 + shine*.022);
-            c.lineTo(w*u, h*(compact ? v*1.55 : v+p*(k === 2 ? .06 : -.11)));
-          }
-          const opacity = [ .52, .83, .28 ][k]*(.42+.53*b)*Math.sin(q*Math.PI)**.5;
-          c.strokeStyle = 'rgba('+Math.round(86+153*m)+','+Math.round(11+60*m+65*l)+','+
-            Math.round(38+52*m+58*l)+','+opacity+')';
-          c.lineWidth = j%5 === 0 ? 1.24 : .83;
-          c.stroke();
-        }
-        c.restore();
-      }
-      if (entering && !still()) {
-        const f = p*p*(3-2*p);
-        c.save();
-        c.globalCompositeOperation = 'lighter';
-        for (let i = 0; i <= 144; i++) {
-          const q = i/144, peak = (.5+.5*Math.cos(q*11.8+.38))**5;
-          c.beginPath();
-          for (let n = 0; n <= 56; n++) {
-            const u = n/56;
-            const crest = .195+1.2*f+.087*Math.sin(4.85*u+.54+2.9*f)
-              +.069*Math.sin(6.4*u-1.6-f*3.1)+.09*(.5-u)*Math.sin(f*5);
-            c.lineTo(u*w,h*(crest+(1-q)*.252*(.78+.29*Math.cos(5.1*u+1.8*f+q*1.4))
-              -.12+.038*Math.sin(u*5.3-3*q+4*f)));
-          }
-          c.strokeStyle = 'rgba(230,96,132,'+((.08+.31*peak)*Math.sin(Math.PI*q)**.62*Math.sin(Math.PI*f))+')';
-          c.stroke();
-        }
-        c.restore();
-      }
+    let w = 0,
+      h = 0,
+      frame = 0,
+      last = -100,
+      visible = true,
+      x = 0,
+      target = 0,
+      glow = 0;
+    const still = () =>
+      motion.matches ||
+      document.documentElement.classList.contains('quiet-motion');
+    function paint(now: number) {
+      const t = still() ? 1 : 1.2 + (now - start) * 0.00074;
+      x += (target - x) * 0.12;
+      glow += (light.current - glow) * 0.08;
+      ctx!.globalAlpha = mode === 'gate' ? 0.84 + 0.16 * glow : 1;
+      draw(
+        ctx!,
+        w,
+        h,
+        t,
+        mode,
+        x + 0.43 * glow,
+        Math.min(1, (now - start) / 1040),
+      );
     }
     function tick(now: number) {
-      if (document.hidden || still() || compact) return;
-      if (now - last >= (entering ? 16 : 33)) { draw(now); last = now; }
+      if (now - last >= (mode === 'reveal' ? 16 : 40)) {
+        paint(now);
+        last = now;
+      }
       frame = requestAnimationFrame(tick);
     }
-    function fit() {
+    function refresh() {
       cancelAnimationFrame(frame);
+      if (document.hidden || !visible) return;
+      paint(performance.now());
+      if (!still()) frame = requestAnimationFrame(tick);
+    }
+    const resize = new ResizeObserver(() => {
       w = canvas.clientWidth;
       h = canvas.clientHeight;
-      const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(1700000 / Math.max(1,w*h)));
-      canvas.width = Math.round(w*ratio);
-      canvas.height = Math.round(h*ratio);
-      c!.setTransform(ratio,0,0,ratio,0,0);
-      draw(performance.now());
-      if (!compact && !still() && !document.hidden) frame = requestAnimationFrame(tick);
-    }
-    const observer = new ResizeObserver(fit);
+      const d = Math.min(devicePixelRatio, 2, 1600 / Math.max(1, w));
+      canvas.width = Math.round(w * d);
+      canvas.height = Math.round(h * d);
+      ctx.setTransform(d, 0, 0, d, 0, 0);
+      refresh();
+    });
+    const observer = new IntersectionObserver(([e]) => {
+      visible = e.isIntersecting;
+      refresh();
+    });
+    const prefs = new MutationObserver(refresh);
+    const move = (e: PointerEvent) => {
+      if (!still()) target = e.clientX / window.innerWidth - 0.5;
+    };
+    const rest = () => (target = 0);
+    const parent = canvas.parentElement!;
+    parent.addEventListener('pointermove', move);
+    parent.addEventListener('pointerleave', rest);
+    parent.addEventListener('pointerup', rest);
+    resize.observe(canvas);
     observer.observe(canvas);
-    reduce.addEventListener('change', fit);
-    document.addEventListener('visibilitychange', fit);
-    if (!compact) {
-      host.addEventListener('pointermove', move);
-      host.addEventListener('pointerleave', reset);
-      host.addEventListener('pointerup', reset);
-    }
-    fit();
+    prefs.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class'],
+    });
+    document.addEventListener('visibilitychange', refresh);
+    motion.addEventListener('change', refresh);
     return () => {
       cancelAnimationFrame(frame);
+      resize.disconnect();
       observer.disconnect();
-      reduce.removeEventListener('change', fit);
-      document.removeEventListener('visibilitychange', fit);
-      host.removeEventListener('pointermove', move);
-      host.removeEventListener('pointerleave', reset);
-      host.removeEventListener('pointerup', reset);
+      prefs.disconnect();
+      document.removeEventListener('visibilitychange', refresh);
+      motion.removeEventListener('change', refresh);
+      parent.removeEventListener('pointermove', move);
+      parent.removeEventListener('pointerleave', rest);
+      parent.removeEventListener('pointerup', rest);
     };
-  }, [compact, entering]);
-  return <canvas aria-hidden="true" ref={ref} class={compact ? 'silk ribbon' : 'silk'} />;
+  }, [mode]);
+  return <canvas class={'ny-silk silk-' + mode} aria-hidden="true" ref={ref} />;
+}
+
+function draw(
+  c: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  t: number,
+  mode: Mode,
+  offset: number,
+  progress: number,
+) {
+  c.clearRect(0, 0, w, h);
+  const day = mode === 'day',
+    reveal = mode === 'reveal',
+    pi = Math.PI;
+  const p = progress * progress * (3 - 2 * progress);
+  if (reveal) c.globalCompositeOperation = 'lighter';
+  for (let k = 0; k < (reveal ? 1 : day ? 2 : 3); k++) {
+    const a = 1.1 * Math.sin(t * 0.43) + k * 1.5 + offset * 0.7;
+    const count = day ? 88 : 126;
+    for (let j = 1; j < count; j++) {
+      const q = j / count,
+        b =
+          0.5 + 0.5 * Math.cos(q * pi * 2.42 + 1.35 + 0.3 * Math.sin(t * 0.5)),
+        m = b ** 5,
+        l = b ** 17;
+      c.beginPath();
+      for (let n = 0; n <= 58; n++) {
+        const u = n / 58;
+        let y =
+          (k === 1 ? 0.245 : 0.2) +
+          0.105 * Math.sin(u * 4.85 + 1.12 * q + a * 0.75) +
+          0.047 * Math.sin(u * 6.4 - 2 * q - a * 0.42) +
+          0.21 * (q - 0.5) +
+          0.035 * Math.cos(a + u * 5.2);
+        if (k === 2) y = 0.955 - 0.4 * (y - 0.2);
+        if (day)
+          y =
+            0.57 +
+            0.16 * Math.cos(4.5 * u + 0.5 * q + a) +
+            0.105 * Math.sin(6 * u - q * 2.7 + 0.58 * Math.cos(a)) +
+            0.32 *
+              (q - 0.5) *
+              Math.sin(5.5 * u + k * 1.1 + 0.44 * Math.sin(a)) +
+            0.07 * k +
+            0.055 * Math.sin(7 * u + 1.4 * q + Math.sin(a));
+        if (reveal)
+          y =
+            0.175 +
+            1.14 * p +
+            0.087 * Math.sin(4.85 * u + 0.54 + 2.9 * p) +
+            0.069 * Math.sin(6.4 * u - 1.6 - p * 3.1) +
+            0.09 * (0.5 - u) * Math.sin(p * 5) +
+            0.252 *
+              (1 - q) *
+              (0.78 + 0.29 * Math.cos(5.1 * u + 1.8 * p + q * 1.4)) -
+            0.12 +
+            0.038 * Math.sin(u * 5.3 - 3 * q + 4 * p);
+        c.lineTo((k === 2 ? 1 - u : u) * w, y * h);
+      }
+      const alpha =
+        (reveal ? 0.44 : k === 0 ? 0.55 : k === 1 ? 0.83 : 0.28) *
+        (0.42 + 0.53 * b) *
+        Math.sqrt(Math.sin(q * pi));
+      c.strokeStyle =
+        'rgba(' +
+        Math.round(86 + 153 * m) +
+        ',' +
+        Math.round(11 + 60 * m + 65 * l) +
+        ',' +
+        Math.round(38 + 52 * m + 58 * l) +
+        ',' +
+        alpha +
+        ')';
+      c.lineWidth = reveal ? 1.4 : j % 5 === 0 ? 1.24 : 0.83;
+      c.stroke();
+    }
+  }
 }

@@ -1,8 +1,9 @@
 import { DirectJourney, commute } from './Commute';
 import { Choice, contexts } from './Choice';
 import { AttendanceFacts } from './AttendanceFacts';
-import { DayLine, roomLabel } from './DayLine';
 import { Silk } from './Silk';
+import { WeekStrip } from './WeekStrip';
+import { roomLabel } from './DayLine';
 import { LessonTimer } from './LessonTimer';
 import { useClock } from './useClock';
 import { gapMinutes, pairsFor } from './lessonClock';
@@ -11,7 +12,7 @@ import { Fragment } from 'preact';
 import { Sheet } from './Sheet';
 import { Icon } from '../ui/Icon';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { toMinutes } from '../core/time';
+import { addDays as nextDay, toMinutes } from '../core/time';
 import {
   api,
   hm,
@@ -31,7 +32,7 @@ type Props = {
   run: (fn: () => Promise<void>) => void;
 };
 const panels = {
-  bells: 'Звонки',
+  bells: 'Расписание',
   travel: 'Дорога домой',
   risks: 'Посещаемость',
   tasks: 'Ближайшие дела',
@@ -105,24 +106,20 @@ export function Dashboard({
   run,
   reload,
   journal,
-  stats,
   openLesson,
-}: Props & { journal: () => void; stats: () => void; openLesson: (start: string) => void }) {
+  select,
+  stats,
+}: Props & {
+  select: (date: string) => void;
+  journal: () => void;
+  openLesson: (start: string) => void;
+  stats: () => void;
+}) {
   const clock = useClock();
   const pref = layout(d),
-    current = d.lessons.find(
-      (l) => l.start <= hm(clock.minutes) && l.end > hm(clock.minutes),
-    ),
     onDate = clock.date === d.date;
   const first = d.lessons[0],
     last = d.lessons.at(-1);
-  const next = onDate ? d.lessons.find(l => toMinutes(l.start) > clock.minutes) : first;
-  const featured = onDate ? current ?? next : first;
-  const recorded = new Set(d.records.filter(r => r.kind === 'attendance' &&
-    r.data.date === d.date).map(r => r.data.start));
-  const pending = d.lessons.filter(l => !recorded.has(l.start) &&
-    (d.date < clock.date || (onDate && toMinutes(l.start) <= clock.minutes)));
-  const quick = current && onDate && !recorded.has(current.start) ? current : pending[0];
   const auto =
     clock.minutes < toMinutes(first?.start ?? '09:00')
       ? 'Dawn'
@@ -142,35 +139,38 @@ export function Dashboard({
       save(true);
       report('');
       try {
-      const entry = d.records.find((r) => r.kind === 'layout');
-      await api('changes', {
-        username: d.username,
-        changes: [
-          {
-            kind: 'layout',
-            id: 'default',
-            version: entry?.version ?? 0,
-            data: { ...pref, ...patch },
-          },
-        ],
-      });
-      await reload();
-      } catch (e) {
-        report((e as Error).message);
-        if (!custom) throw e;
+        const entry = d.records.find((r) => r.kind === 'layout');
+        await api('changes', {
+          username: d.username,
+          changes: [
+            {
+              kind: 'layout',
+              id: 'default',
+              version: entry?.version ?? 0,
+              data: { ...pref, ...patch },
+            },
+          ],
+        });
+        await reload();
+      } catch (error) {
+        report((error as Error).message);
+        throw error;
       } finally {
         save(false);
       }
     });
   const actions: Record<string, () => preact.ComponentChildren> = {
-    bells: () => <DayLine lessons={d.lessons} date={d.date}
-      records={d.records} open={openLesson} />,
-    travel: () => (
-      <TravelCard
+    bells: () => (
+      <Attendance
+        key={d.date}
         d={d}
+        run={run}
         edit={edit}
+        reload={reload}
+        summary
       />
     ),
+    travel: () => <TravelCard d={d} edit={edit} />,
     risks: () => (
       <>
         {d.stats
@@ -229,143 +229,198 @@ export function Dashboard({
     Nocturne: 'tomorrow',
   };
   const ordered = pref.order.filter((k) => k in panels);
-  const focus = onDate ? preferred[context] : 'bells';
+  const focus = !onDate ? 'bells' : preferred[context];
+  const ended = !!last && onDate && clock.minutes >= toMinutes(last.end);
+  const tomorrow = d.tomorrow[0];
+  const pendingCount = ended
+    ? d.lessons.filter(
+        (l) =>
+          !d.records.some(
+            (r) =>
+              r.kind === 'attendance' &&
+              r.data.date === d.date &&
+              r.data.start === l.start &&
+              !r.schedule_conflict,
+          ),
+      ).length
+    : 0;
   return (
     <>
       <div class="rq-cover">
-        <Silk compact />
-        <div class="day-caption">
-          <h1>{onDate ? 'Сегодня' : 'План дня'}</h1>
-          <time dateTime={d.date}>{d.date.split('-').reverse().join('.')}</time>
+        <Silk />
+        <div class="ny-meta">
+          <h1>
+            {onDate
+              ? 'Сегодня'
+              : new Date(d.date + 'T12:00Z').toLocaleDateString('ru-RU', {
+                  weekday: 'long',
+                  timeZone: 'UTC',
+                })}{' '}
+            · {d.date.split('-').reverse().join('.')}
+          </h1>
+          <button
+            aria-label="Настроить обзор"
+            aria-haspopup="dialog"
+            class="ny-config"
+            onClick={() => customize(true)}
+          >
+            <Icon name="gear-six" size={20} />
+          </button>
         </div>
-        <div class="day-focus">
-          {onDate && <LessonTimer lessons={d.lessons} date={d.date} openLesson={openLesson} />}
-          <div class="day-lead">
-            {featured ? <>
-              <small>{!onDate ? 'Первый урок' : current ? 'Сейчас' : next === first ? 'Начало занятий' : 'После перемены'}</small>
-              <button onClick={() => openLesson(featured.start)} aria-haspopup="dialog">
-                {featured.title}<Icon name="caret-right" size={19} />
-              </button>
-              <div>{featured.start}–{featured.end} · {roomLabel(featured.room)}</div>
-              {featured.teacher && <div>{featured.teacher}</div>}
-              {onDate && current && next && <p>Далее · {next.start} {next.title} · {roomLabel(next.room)}</p>}
-            </> : <>
-              <small>{first ? 'Занятия завершены' : 'Расписание'}</small>
-              <strong>{!first ? 'День без занятий' : pending.length
-                ? 'Без отметки · ' + pending.length : 'День закрыт'}</strong>
-              {onDate && d.tomorrow[0] && <p>Завтра в {d.tomorrow[0].start} · {d.tomorrow[0].title} · {roomLabel(d.tomorrow[0].room)}</p>}
-            </>}
-          </div>
-        </div>
-        <div class="inline">
-          <Choice
-            title="Режим обзора"
-            value={pref.context}
-            options={contexts}
-            change={(context) => {
-              const lead = preferred[context === 'auto' ? auto : context];
-              update({ context, order: [lead, ...ordered.filter(k => k !== lead)] });
-            }}
+        {onDate && first && !ended ? (
+          <LessonTimer
+            lessons={d.lessons}
+            date={d.date}
+            records={d.records}
+            openLesson={openLesson}
           />
-          <button aria-haspopup="dialog" onClick={() => customize(true)}><Icon name="gear-six" size={17} />Компоновка</button>
-        </div>
-      </div>
-      <div class="desk-shortcuts">
-        <button onClick={() => quick ? openLesson(quick.start) : journal()}>
-          <Icon name="check-circle" size={19} />
-          {quick ? 'Отметить урок' : 'Журнал'}
-        </button>
-        <button onClick={stats}>
-          <Icon name="trend-up" size={19} />
-          Посещаемость
-        </button>
-      </div>
-      {custom && (
-        <Sheet title="Компоновка" close={() => customize(false)}>
-          {layoutError && <p role="alert">{layoutError}</p>}
-          <fieldset class="layout-options" disabled={saving} aria-busy={saving}>
-          <p>Выбери набор или измени порядок карточек. Ширина применяется на больших экранах.</p>
-          <div class="rq-presets">
-            {[
-              { name: 'Все карточки', keys: defaultLayout.order },
-              {
-                name: 'Учёба и дедлайны',
-                keys: ['bells', 'tasks', 'risks', 'tomorrow'],
-              },
-              {
-                name: 'День с поездкой',
-                keys: ['travel', 'bells', 'plan', 'tomorrow'],
-              },
-            ].map(({ name, keys }) => (
-              <button
-                key={name}
-                onClick={() =>
-                  update({
-                    order: [
-                      ...keys,
-                      ...defaultLayout.order.filter((k) => !keys.includes(k)),
-                    ],
-                    hidden: defaultLayout.order.filter(
-                      (k) => !keys.includes(k),
-                    ),
-                  })
-                }
-              >
-                {name}
+        ) : (
+          <div class="ny-end">
+            <strong>
+              {!first
+                ? 'Нет занятий'
+                : ended
+                  ? 'Пары закончились'
+                  : first.start + ' – ' + last?.end}
+            </strong>
+            {ended && pendingCount > 0 && (
+              <button onClick={journal}>
+                Без отметки · {pendingCount}
+                <Icon name="caret-right" size={14} />
               </button>
-            ))}
+            )}
+            {onDate ? (
+              <button onClick={() => select(nextDay(d.date, 1))}>
+                Завтра
+                {tomorrow
+                  ? ' · ' +
+                    tomorrow.start +
+                    ' · ' +
+                    tomorrow.title +
+                    ' · ' +
+                    roomLabel(tomorrow.room)
+                  : ' без занятий'}{' '}
+                <Icon name="caret-right" size={14} />
+              </button>
+            ) : first ? (
+              <span>
+                Первый урок · {first.title} · {roomLabel(first.room)}
+              </span>
+            ) : (
+              <button onClick={() => select(clock.date)}>
+                Вернуться к сегодняшнему дню
+              </button>
+            )}
           </div>
-          {ordered.map((k, i) => (
-            <div class="layout-item" key={k}>
-              <span>{panels[k as keyof typeof panels]}</span>
-              <button
-                disabled={i === 0}
-                onClick={() => {
-                  const a = [...ordered];
-                  [a[i - 1], a[i]] = [a[i], a[i - 1]];
-                  update({ order: a });
-                }}
-              >
-                <Icon name="caret-up" label={'Выше · ' + panels[k as keyof typeof panels]} size={18} />
-              </button>
-              <button disabled={i === ordered.length - 1} onClick={() => {
-                const a = [...ordered];
-                [a[i + 1], a[i]] = [a[i], a[i + 1]];
-                update({ order: a });
-              }}>
-                <Icon name="caret-down" label={'Ниже · ' + panels[k as keyof typeof panels]} size={18} />
-              </button>
-              <button
-                onClick={() =>
-                  update({
-                    wide: pref.wide.includes(k)
-                      ? pref.wide.filter((x) => x !== k)
-                      : [...pref.wide, k],
-                  })
-                }
-              >
-                {pref.wide.includes(k) ? 'Уже' : 'Шире'}
-              </button>
-              <button
-                onClick={() =>
-                  update({
-                    hidden: pref.hidden.includes(k)
-                      ? pref.hidden.filter((x) => x !== k)
-                      : [...pref.hidden, k],
-                  })
-                }
-              >
-                {pref.hidden.includes(k) ? 'Показать' : 'Скрыть'}
-              </button>
+        )}
+      </div>
+      <WeekStrip date={d.date} today={clock.date} select={select} />
+      {custom && (
+        <Sheet title="Обзор дня" close={() => customize(false)}>
+          {layoutError && <p role="alert">{layoutError}</p>}
+          <fieldset class="ny-configure" disabled={saving} aria-busy={saving}>
+            <label>Режим обзора</label>
+            <Choice
+              title="Режим обзора"
+              value={pref.context}
+              options={contexts}
+              change={(context) => {
+                const lead = preferred[context === 'auto' ? auto : context];
+                update({
+                  context,
+                  order: [lead, ...ordered.filter((k) => k !== lead)],
+                });
+              }}
+            />
+            <h3>Разделы</h3>
+            <div class="rq-presets">
+              {[
+                { name: 'Все карточки', keys: defaultLayout.order },
+                {
+                  name: 'Учёба и дедлайны',
+                  keys: ['bells', 'tasks', 'risks', 'tomorrow'],
+                },
+                {
+                  name: 'День с поездкой',
+                  keys: ['travel', 'bells', 'plan', 'tomorrow'],
+                },
+              ].map(({ name, keys }) => (
+                <button
+                  key={name}
+                  onClick={() =>
+                    update({
+                      order: [
+                        ...keys,
+                        ...defaultLayout.order.filter((k) => !keys.includes(k)),
+                      ],
+                      hidden: defaultLayout.order.filter(
+                        (k) => !keys.includes(k),
+                      ),
+                    })
+                  }
+                >
+                  {name}
+                </button>
+              ))}
             </div>
-          ))}
+            {ordered.map((k, i) => (
+              <div class="ny-config-row" key={k}>
+                <span>{panels[k as keyof typeof panels]}</span>
+                {[-1, 1].map((delta) => (
+                  <button
+                    key={delta}
+                    aria-label={
+                      (delta < 0 ? 'Поднять' : 'Опустить') +
+                      ' · ' +
+                      panels[k as keyof typeof panels]
+                    }
+                    disabled={!ordered[i + delta]}
+                    onClick={() => {
+                      const order = [...ordered];
+                      [order[i + delta], order[i]] = [
+                        order[i],
+                        order[i + delta],
+                      ];
+                      update({ order });
+                    }}
+                  >
+                    <Icon
+                      name={delta < 0 ? 'caret-up' : 'caret-down'}
+                      size={17}
+                    />
+                  </button>
+                ))}
+                <button
+                  onClick={() =>
+                    update({
+                      wide: pref.wide.includes(k)
+                        ? pref.wide.filter((x) => x !== k)
+                        : [...pref.wide, k],
+                    })
+                  }
+                >
+                  {pref.wide.includes(k) ? 'Уже' : 'Шире'}
+                </button>
+                <button
+                  onClick={() =>
+                    update({
+                      hidden: pref.hidden.includes(k)
+                        ? pref.hidden.filter((x) => x !== k)
+                        : [...pref.hidden, k],
+                    })
+                  }
+                >
+                  {pref.hidden.includes(k) ? 'Показать' : 'Скрыть'}
+                </button>
+              </div>
+            ))}
           </fieldset>
         </Sheet>
       )}
-      <div class="rq-grid">
+      <div class="rq-grid ny-grid">
         {[...ordered]
           .sort((a, b) =>
-            !d.records.some((r) => r.kind === 'layout')
+            !onDate || !d.records.some((r) => r.kind === 'layout')
               ? Number(b === focus) - Number(a === focus)
               : 0,
           )
@@ -373,23 +428,28 @@ export function Dashboard({
           .map((k) => (
             <section
               key={k}
+              data-panel={k}
               class={'rq-card ' + (pref.wide.includes(k) ? 'wide' : '')}
             >
-              <h2>{panels[k as keyof typeof panels]}</h2>
+              {k !== 'bells' && <h2>{panels[k as keyof typeof panels]}</h2>}
               {actions[k]()}
             </section>
           ))}
       </div>
+      <div class="desk-shortcuts">
+        <button onClick={journal}>
+          <Icon name="check-circle" size={19} />
+          Журнал
+        </button>
+        <button onClick={stats}>
+          <Icon name="trend-up" size={19} />
+          Посещаемость
+        </button>
+      </div>
     </>
   );
 }
-export function TravelCard({
-  d,
-  edit,
-}: {
-  d: Desk;
-  edit: Edit;
-}) {
+export function TravelCard({ d, edit }: { d: Desk; edit: Edit }) {
   const scheduled = commute(d).scheduled;
   const current = useClock(scheduled);
   const clock = current.seconds / 60;
@@ -414,9 +474,7 @@ export function TravelCard({
       dep: toMinutes(String(e.data.departure)) + Number(e.data.delay),
     }))
     .filter(
-      (e) =>
-        e.dep - access - boarding >=
-        (d.date === current.date ? clock : 0),
+      (e) => e.dep - access - boarding >= (d.date === current.date ? clock : 0),
     )
     .sort((a, b) => a.dep - b.dep)[0];
   if (!train)
@@ -454,16 +512,22 @@ export function TravelCard({
     </>
   );
 }
-export function Attendance({ d, run, reload, initial, consumed }: Props & {
-  initial?: string;
-  consumed: () => void;
-}) {
-  const [active, choose] = useState<string | null>(initial ?? null);
-  const [selected] = useState(initial);
-  useEffect(() => {
-    if (initial) consumed();
-  }, [initial]);
+export function Attendance({
+  d,
+  run,
+  reload,
+  summary = false,
+  initial,
+  consumed,
+}: Props & { summary?: boolean; initial?: string; consumed?: () => void }) {
+  const [active, choose] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (initial) {
+      choose(initial);
+      consumed?.();
+    }
+  }, [initial]);
   const now = useClock();
   const lock = useRef(false);
   const marks = new Map(
@@ -488,8 +552,10 @@ export function Attendance({ d, run, reload, initial, consumed }: Props & {
     return value?.data.subject === l.subject ? value : undefined;
   }
   const lesson = d.lessons.find((l) => l.start === active);
-  const logged = d.lessons.filter(l => marks.has(l.start) && !marks.get(l.start)?.schedule_conflict);
-  const missed = logged.filter(l => marks.get(l.start)?.data.status === 'absent');
+  const pair =
+    pairsFor(d.lessons).find((g) => lesson && g.lessons.includes(lesson))
+      ?.lessons ?? [];
+  const next = lesson ? d.lessons[d.lessons.indexOf(lesson) + 1] : undefined;
   const [undo, setUndo] = useState<Change[] | null>(null);
   async function revert() {
     if (!undo || lock.current) return;
@@ -546,8 +612,23 @@ export function Attendance({ d, run, reload, initial, consumed }: Props & {
     });
   }
   return (
-    <section class="rq-card rq-journal">
-      <h2>Журнал уроков</h2>
+    <section class={'rq-journal ' + (summary ? 'ny-summary' : 'rq-card')}>
+      <div class="ny-title">
+        <h2>{summary ? 'Расписание' : 'Журнал уроков'}</h2>
+        <small>
+          {summary
+            ? d.lessons.length
+              ? 'До ' + d.lessons.at(-1)?.end
+              : ''
+            : 'Отмечено ' +
+              d.lessons.filter(
+                (l) =>
+                  marks.has(l.start) && !marks.get(l.start)?.schedule_conflict,
+              ).length +
+              ' из ' +
+              d.lessons.length}
+        </small>
+      </div>
       {d.records
         .filter((r) => r.schedule_conflict && r.data.date === d.date)
         .map((r) => (
@@ -559,8 +640,8 @@ export function Attendance({ d, run, reload, initial, consumed }: Props & {
           </p>
         ))}
       {undo && (
-        <div role="status">
-          Обновлено записей · {undo.length}{' '}
+        <div class="ny-undo" role="status">
+          Сохранено · {undo.length}{' '}
           <button disabled={busy} onClick={revert}>
             {undo[0]?.kind === 'makeup'
               ? 'Отменить изменение отработки'
@@ -570,128 +651,73 @@ export function Attendance({ d, run, reload, initial, consumed }: Props & {
       )}
       {d.lessons.length ? (
         <>
-          <div class="journal-overview">
-            <span>Отмечено <b>{logged.length} из {d.lessons.length}</b></span>
-            <span>Пропуски <b>{missed.length}</b></span>
-          </div>
-          <div class="day-strip" aria-label="Отметки за день">
-            {d.lessons.map(l => {
-              const m = marks.get(l.start);
-              const status = !m || m.schedule_conflict ? '' : String(m.data.status);
-              return <button key={l.start} data-tone={status} aria-haspopup="dialog"
-                aria-label={l.title + ' · ' + l.start + ' · ' + (words[status] ?? 'Без отметки')}
-                disabled={busy} onClick={() => choose(l.start)}>
-                <span/>{l.start}
-              </button>;
-            })}
-          </div>
-          {remaining.length > 0 && (
-            <button
-              class="journal-bulk"
-              disabled={busy}
-              onClick={() =>
-                mark(
-                  remaining.map((l) => l.start),
-                  'present',
-                )
-              }
-            >
-              <Icon name="check" size={18} /> Был на оставшихся ·{' '}
-              {remaining.length}
-            </button>
-          )}
-          {pairsFor(d.lessons).map((pair, pi, groups) => (
-            <Fragment key={pair.lessons[0].start}>
-            {gapMinutes(groups[pi - 1]?.lessons.at(-1), pair.lessons[0]) > 0 && (
-              <small class="break-line">Перемена · {gapMinutes(groups[pi - 1].lessons.at(-1), pair.lessons[0])} мин</small>
-            )}
-            <details
-              class="lesson-pair"
-              key={pair.lessons[0].start}
-              open={selected ? pair.lessons.some(l => l.start === selected) : pi === 0}
-            >
-              <summary>
-                <strong>
-                  {pair.number ? 'Пара ' + pair.number : 'Занятие'} ·{' '}
-                  {[...new Set(pair.lessons.map((l) => l.title))].join(' / ')}
-                </strong>
-                <small>
-                  {pair.lessons[0].start}–{pair.lessons.at(-1)?.end} ·{' '}
-                  {[...new Set(pair.lessons.map(l => roomLabel(l.room)))].join(' / ')}
-                  {' · '}{pair.lessons.filter(l => logged.includes(l)).length}/{pair.lessons.length}
-                </small>
-              </summary>
-              {pair.lessons.length > 1 &&
-                pair.lessons.every((l) => allowed(l.start) && !marks.has(l.start)) && (
-                  <button
-                    disabled={busy}
-                    onClick={() =>
-                      mark(
-                        pair.lessons.map((l) => l.start),
-                        'present',
-                      )
+          <div class="ny-rows">
+            {d.lessons.map((l, i) => {
+              const gap = gapMinutes(d.lessons[i - 1], l);
+              const current =
+                d.date === now.date &&
+                l.start <= hm(now.minutes) &&
+                l.end > hm(now.minutes);
+              const between =
+                gap > 0 &&
+                d.date === now.date &&
+                now.minutes >= toMinutes(d.lessons[i - 1].end) &&
+                now.minutes < toMinutes(l.start);
+              const conflict = marks.get(l.start)?.schedule_conflict;
+              const status = conflict
+                ? ''
+                : String(marks.get(l.start)?.data.status ?? '');
+              return (
+                <Fragment key={l.start}>
+                  {(!summary || between) && gap > 0 && (
+                    <small class={between ? 'break-line active' : 'break-line'}>
+                      Перемена ·{' '}
+                      {between
+                        ? 'ещё ' + (toMinutes(l.start) - now.minutes)
+                        : gap}{' '}
+                      мин
+                    </small>
+                  )}
+                  <SwipeRow
+                    label={l.title}
+                    leading={
+                      !busy && allowed(l.start)
+                        ? {
+                            id: 'present',
+                            label: 'Был',
+                            tone: 'success',
+                            icon: 'check',
+                            onAction: () => mark([l.start], 'present'),
+                          }
+                        : undefined
+                    }
+                    trailing={
+                      !busy && allowed(l.start)
+                        ? [
+                            {
+                              id: 'absent',
+                              label: 'Пропуск',
+                              tone: 'warning',
+                              icon: 'calendar-x',
+                              onAction: () => mark([l.start], 'absent'),
+                            },
+                          ]
+                        : []
                     }
                   >
-                    Был на всей паре
-                  </button>
-                )}
-              {pair.lessons.map((l, i) => {
-                const conflict = marks.get(l.start)?.schedule_conflict;
-                const status = conflict
-                  ? ''
-                  : String(marks.get(l.start)?.data.status ?? '');
-                return (
-                  <Fragment key={l.start}>
-                    {gapMinutes(pair.lessons[i - 1], l) > 0 && (
-                      <small class="break-line">
-                        Перемена ·{' '}
-                        {toMinutes(l.start) -
-                          toMinutes(pair.lessons[i - 1].end)}{' '}
-                        мин
-                      </small>
-                    )}
-                    <SwipeRow
-                      label={l.title}
-                      leading={
-                        !busy && allowed(l.start)
-                          ? {
-                              id: 'present',
-                              label: 'Был',
-                              tone: 'success',
-                              icon: 'check',
-                              onAction: () => mark([l.start], 'present'),
-                            }
-                          : undefined
-                      }
-                      trailing={
-                        !busy && allowed(l.start)
-                          ? [
-                              {
-                                id: 'absent',
-                                label: 'Пропуск',
-                                tone: 'warning',
-                                icon: 'calendar-x',
-                                onAction: () => mark([l.start], 'absent'),
-                              },
-                            ]
-                          : []
-                      }
-                    >
-                      <div
-                        class="journal-row"
-                        onContextMenu={(e) => {
-                          if (allowed(l.start)) {
-                            e.preventDefault();
-                            choose(l.start);
-                          }
-                        }}
+                    <div class={'journal-row' + (current ? ' is-now' : '')}>
+                      <button
+                        class="ny-lesson"
+                        disabled={busy}
+                        onClick={() => choose(l.start)}
+                        aria-haspopup="dialog"
                       >
-                        <button class="lesson-info" disabled={busy} onClick={() => choose(l.start)} aria-haspopup="dialog">
-                          <small>
-                            {l.start} – {l.end}
-                            {' · ' + roomLabel(l.room)}
-                            {l.teacher && ' · ' + l.teacher}
-                          </small>
+                        <time>
+                          {l.start}
+                          <small>{l.end}</small>
+                        </time>
+                        <i aria-hidden="true" />
+                        <span>
                           <strong>{l.title}</strong>
                           {status === 'partial' && (
                             <small>
@@ -709,104 +735,176 @@ export function Attendance({ d, run, reload, initial, consumed }: Props & {
                                 .join('.')}
                             </small>
                           )}
-                        </button>
-                        <div class="mark-actions">
-                          {!status && allowed(l.start) && (
-                            <button
-                              disabled={busy}
-                              aria-label={'Был в ' + l.start}
-                              onClick={() => mark([l.start], 'present')}
-                            >
-                              Был
-                            </button>
+                        </span>
+                        <small class="ny-room">{roomLabel(l.room)}</small>
+                      </button>
+                      <div class="mark-actions">
+                        <button
+                          data-status={status}
+                          disabled={busy || !allowed(l.start)}
+                          aria-label={
+                            'Отметка в ' +
+                            l.start +
+                            (status ? ' · ' + words[status] : '')
+                          }
+                          onClick={() => choose(l.start)}
+                        >
+                          {status ? (
+                            words[status]
+                          ) : conflict ? (
+                            'Изменён'
+                          ) : (
+                            <Icon
+                              name={allowed(l.start) ? 'circle' : 'caret-right'}
+                              size={allowed(l.start) ? 18 : 14}
+                            />
                           )}
-                          <button
-                            data-status={status}
-                            disabled={busy || !allowed(l.start)}
-                            aria-label={
-                              'Отметка в ' +
-                              l.start +
-                              (status ? ' · ' + words[status] : '')
-                            }
-                            onClick={() => choose(l.start)}
-                          >
-                            {status
-                              ? words[status]
-                              : allowed(l.start)
-                                ? 'Другая'
-                                : conflict
-                                  ? 'Изменён'
-                                  : 'Позже'}
-                          </button>
-                        </div>
+                        </button>
                       </div>
-                    </SwipeRow>
-                  </Fragment>
-                );
-              })}
-            </details>
-            </Fragment>
-          ))}
+                    </div>
+                  </SwipeRow>
+                </Fragment>
+              );
+            })}
+          </div>
+          {remaining.length > 0 && (
+            <button
+              class="journal-bulk"
+              disabled={busy}
+              onClick={() =>
+                mark(
+                  remaining.map((l) => l.start),
+                  'present',
+                )
+              }
+            >
+              <Icon name="check" size={18} /> Был на оставшихся ·{' '}
+              {remaining.length}
+            </button>
+          )}
+          {!summary && (
+            <p class="ny-hint">
+              Нажми на урок для подробностей. Свайп вправо — был, влево —
+              пропуск.
+            </p>
+          )}
         </>
       ) : (
         <p>В расписании на этот день нет уроков.</p>
       )}
       {lesson && (
         <Sheet title={lesson.title} close={() => choose(null)}>
-          <p class="lesson-meta">
-            {d.date.split('-').reverse().join('.')} · {lesson.start}–{lesson.end}<br/>
-            {roomLabel(lesson.room)}{lesson.teacher && ' · ' + lesson.teacher}
-          </p>
-          {!allowed(lesson.start) ? <p>{marks.get(lesson.start)?.schedule_conflict
-            ? 'Расписание изменилось. Старая отметка осталась в истории.'
-            : 'Отметить посещение можно с начала урока.'}</p> : <>
-          <h3>Посещение</h3>
-          <div class="mark-options">
-            {['present', 'absent', 'late', 'excused'].map((s) => (
-              <button
-                key={s}
-                data-tone={s}
-                disabled={busy}
-                aria-pressed={marks.get(lesson.start)?.data.status === s}
-                onClick={() => mark([lesson.start], s)}
-              >
-                <Icon name={s === 'present' ? 'check-circle' : s === 'absent' ? 'calendar-x' :
-                  s === 'late' ? 'clock' : 'shield-check'} size={20} />
-                {words[s]}
-              </button>
-            ))}
+          <div class="ny-detail">
+            <p>{d.subjects[lesson.subject]?.full}</p>
+            <span>
+              <Icon name="clock" size={17} />
+              <time dateTime={d.date}>
+                {d.date.split('-').reverse().join('.')}
+              </time>{' '}
+              · {lesson.start} – {lesson.end}
+            </span>
+            <span>
+              <Icon name="map-pin" size={17} />
+              {roomLabel(lesson.room)}
+            </span>
+            {lesson.teacher && (
+              <span>
+                <Icon name="user" size={17} />
+                {lesson.teacher}
+              </span>
+            )}
+            {next && (
+              <p>
+                Дальше · {next.title} в {next.start}
+                {gapMinutes(lesson, next) > 0
+                  ? ' · перемена ' + gapMinutes(lesson, next) + ' мин'
+                  : ''}
+              </p>
+            )}
           </div>
-          <AttendanceFacts
-            key={lesson.date + lesson.start}
-            lesson={lesson}
-            mark={marks.get(lesson.start)}
-            makeup={makeupFor(lesson)}
-            partial={(m) => mark([lesson.start], 'partial', m)}
-            saveMakeup={async (data) => {
-              const id = d.date + '.' + lesson.start;
-              const prior = makeups.get(id);
-              if (prior && prior.data.subject !== lesson.subject)
-                throw Error(
-                  'На это время записана отработка по прежней дисциплине',
-                );
-              const version = prior?.version ?? 0;
-              await api('changes', {
-                username: d.username,
-                changes: [{ kind: 'makeup', id, version, data }],
-              });
-              setUndo([
-                {
-                  kind: 'makeup',
-                  id,
-                  version: data ? version + 1 : 0,
-                  data: prior?.data ?? null,
-                },
-              ]);
-              choose(null);
-              await reload();
-            }}
-          />
-          </>}
+          {allowed(lesson.start) ? (
+            <>
+              <h3>Посещение</h3>
+              <div class="mark-options">
+                {['present', 'absent', 'late', 'excused'].map((s) => (
+                  <button
+                    key={s}
+                    disabled={busy}
+                    data-tone={s}
+                    aria-pressed={marks.get(lesson.start)?.data.status === s}
+                    onClick={() => mark([lesson.start], s)}
+                  >
+                    <Icon
+                      name={
+                        s === 'present'
+                          ? 'check-circle'
+                          : s === 'absent'
+                            ? 'calendar-x'
+                            : s === 'late'
+                              ? 'clock'
+                              : 'shield-check'
+                      }
+                      size={19}
+                    />
+                    {words[s]}
+                    {marks.get(lesson.start)?.data.status === s && (
+                      <Icon name="check" size={18} />
+                    )}
+                  </button>
+                ))}
+              </div>
+              {pair.length === 2 &&
+                pair.every((l) => allowed(l.start) && !marks.has(l.start)) && (
+                  <button
+                    class="ny-pair"
+                    onClick={() =>
+                      mark(
+                        pair.map((l) => l.start),
+                        'present',
+                      )
+                    }
+                  >
+                    Был на всей паре · {pair[0].start}–{pair.at(-1)?.end}
+                  </button>
+                )}
+              <AttendanceFacts
+                key={lesson.date + lesson.start}
+                lesson={lesson}
+                mark={marks.get(lesson.start)}
+                makeup={makeupFor(lesson)}
+                partial={(m) => mark([lesson.start], 'partial', m)}
+                saveMakeup={async (data) => {
+                  const id = d.date + '.' + lesson.start;
+                  const prior = makeups.get(id);
+                  if (prior && prior.data.subject !== lesson.subject)
+                    throw Error(
+                      'На это время записана отработка по прежней дисциплине',
+                    );
+                  const version = prior?.version ?? 0;
+                  await api('changes', {
+                    username: d.username,
+                    changes: [{ kind: 'makeup', id, version, data }],
+                  });
+                  setUndo([
+                    {
+                      kind: 'makeup',
+                      id,
+                      version: data ? version + 1 : 0,
+                      data: prior?.data ?? null,
+                    },
+                  ]);
+                  choose(null);
+                  await reload();
+                }}
+              />
+            </>
+          ) : (
+            <p>
+              {marks.get(lesson.start)?.schedule_conflict
+                ? 'Расписание изменилось. Старая отметка сохранена в истории.'
+                : 'Отметка станет доступна с начала урока.'}
+            </p>
+          )}
         </Sheet>
       )}
     </section>

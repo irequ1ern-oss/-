@@ -1,8 +1,8 @@
+import { Silk } from './Silk';
+import { Icon } from '../ui/Icon';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, apiResponse, hm } from './client';
 import { readEvents } from './stream';
-import { Icon } from '../ui/Icon';
-import { Silk } from './Silk';
 import { Core } from './Core';
 import type { Edit } from './Desk';
 interface Call {
@@ -127,24 +127,55 @@ export function Shay({
     }
   }
   return (
-    <section class={"rq-card assistant-view"+(items.length||busy?" conversation":"")}>
-      <div class="assistant-orb">{!items.length && !busy && <Silk compact />}<Core state={error?"error":busy?(partial?"generating":actions.length?"tool":"thinking"):"idle"}/></div>
+    <section
+      class={
+        'rq-card assistant-view' + (items.length || busy ? ' conversation' : '')
+      }
+    >
+      <div class="assistant-orb">
+        {!items.length && !busy && <Silk />}
+        <Core
+          state={
+            error
+              ? 'error'
+              : busy
+                ? partial
+                  ? 'generating'
+                  : actions.length
+                    ? 'tool'
+                    : 'thinking'
+                : 'idle'
+          }
+        />
+      </div>
       <header>
-        <h2>{items.length||busy?"Ассистент":"Чем помочь с учёбой?"}</h2>
+        <h2>{items.length || busy ? 'Шэй' : 'Чем помочь с учёбой?'}</h2>
         <button onClick={() => edit('chat_settings', 'default')}>
           Модель и стиль
         </button>
       </header>
-      {!items.length && !busy && !text && <div class="prompt-list">
-        {[
-          ['План на завтра', 'Составь план на завтра по расписанию и ближайшим дедлайнам.'],
-          ['Посещаемость', 'По каким предметам у меня самая низкая посещаемость?'],
-          ['Срочные дела', 'Какие задачи с ближайшим сроком стоит закрыть сегодня?'],
-        ].map(([label, prompt]) => <button key={label} onClick={() => {
-          write(prompt);
-          field.current?.focus();
-        }}>{label}<Icon name="arrow-right" size={16}/></button>)}
-      </div>}
+      {!items.length && !busy && !text && (
+        <div class="ny-prompts">
+          {[
+            'Что у меня завтра по расписанию?',
+            'Какие работы сдать в первую очередь?',
+            'Где больше всего пропусков?',
+          ].map((q) => (
+            <button
+              key={q}
+              type="button"
+              onClick={() => {
+                write(q);
+                field.current?.focus();
+              }}
+            >
+              <Icon name="sparkle" size={16} />
+              {q}
+              <Icon name="arrow-right" size={16} />
+            </button>
+          ))}
+        </div>
+      )}
       {items.map((i) => (
         <article class="chat" key={i.id}>
           <strong>{i.question}</strong>
@@ -231,48 +262,51 @@ export function Shay({
         }}
       >
         <label>
-          Запрос к ассистенту
           <textarea
             ref={field}
+            aria-label="Запрос к ассистенту"
             value={text}
             maxLength={3500}
-            placeholder="Что мне стоит запланировать на завтра?"
+            placeholder="Спроси Шэй…"
             onInput={(e) => write(e.currentTarget.value)}
           />
         </label>
-        <details class="context-settings"><summary>Контекст и вложения</summary><label class="check">
-          <input
-            type="checkbox"
-            checked={useHistory}
-            onChange={(e) => setHistory(e.currentTarget.checked)}
-          />
-          Учитывать последние три сообщения с ответами
-        </label>
-        <label class="file">
-          Приложить текст
-          <input
-            type="file"
-            accept=".txt,.md,.csv"
-            disabled={busy}
-            onChange={(e) => {
-              void attachText(e.currentTarget.files?.[0]);
-              e.currentTarget.value = '';
-            }}
-          />
-        </label>
-        {attachment && (
-          <p>
-            {attachment.name} · {attachment.text.length} символов{' '}
-            <button type="button" onClick={() => attach(null)}>
-              Убрать
-            </button>
-          </p>
-        )}
-        <small>
-          Запрос, выбранный контекст и результаты инструментов передаются
-          провайдеру модели.
-        </small>
-        </details><div class="inline">
+        <details class="context-settings">
+          <summary>Контекст и вложения</summary>
+          <label class="check">
+            <input
+              type="checkbox"
+              checked={useHistory}
+              onChange={(e) => setHistory(e.currentTarget.checked)}
+            />
+            Учитывать последние три сообщения с ответами
+          </label>
+          <label class="file">
+            Приложить текст
+            <input
+              type="file"
+              accept=".txt,.md,.csv"
+              disabled={busy}
+              onChange={(e) => {
+                void attachText(e.currentTarget.files?.[0]);
+                e.currentTarget.value = '';
+              }}
+            />
+          </label>
+          {attachment && (
+            <p>
+              {attachment.name} · {attachment.text.length} символов{' '}
+              <button type="button" onClick={() => attach(null)}>
+                Убрать
+              </button>
+            </p>
+          )}
+          <small>
+            Запрос, выбранный контекст и результаты инструментов передаются
+            провайдеру модели.
+          </small>
+        </details>
+        <div class="inline">
           <button class="primary" disabled={busy || !text.trim()}>
             Спросить
           </button>

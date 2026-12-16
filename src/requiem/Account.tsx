@@ -1,3 +1,4 @@
+import { WeekStrip } from './WeekStrip';
 import { colors, setDeviceLook } from './theme';
 import { Appearance } from './Appearance';
 import { Choice, strategies } from './Choice';
@@ -53,7 +54,9 @@ export default function Account({
   const [staleCalendar, setStaleCalendar] = useState(false);
   const activeDay = useRef(day);
   activeDay.current = day;
-  const forms = useRef<{ revision: string; schemas: Desk['schemas'] } | null>(null);
+  const forms = useRef<{ revision: string; schemas: Desk['schemas'] } | null>(
+    null,
+  );
   const pending = useRef<AbortController | null>(null);
   const [assistantPanel, showAssistant] = useState(false);
   const [editor, open] = useState<{
@@ -66,7 +69,6 @@ export default function Account({
       'journal',
     ),
     [focus, filter] = useState(false);
-  const [target, selectLesson] = useState<{day: string; start: string} | null>(null);
   const [restore, stage] = useState<{
     format: number;
     records: unknown[];
@@ -75,6 +77,15 @@ export default function Account({
     u.permissions.accounts || u.permissions.schedule || u.permissions.catalog;
   const valid = Object.keys(sections).filter((k) => k !== 'admin' || canAdmin);
   const selected = valid.includes(page) ? page : initial;
+  const [target, selectLesson] = useState<{
+    day: string;
+    start: string;
+  } | null>(null);
+  const openLesson = (when: string, start: string) => {
+    date(when);
+    selectLesson({ day: when, start });
+    academy('journal');
+  };
   const navigate = (k: string) => {
     if (k !== 'academy') selectLesson(null);
     if (k === 'desk') date(moscowClock().date);
@@ -111,21 +122,26 @@ export default function Account({
       const cached = forms.current;
       const query = new URLSearchParams({ day });
       if (cached) query.set('schema_revision', cached.revision);
-      const data = await api<Omit<Desk, 'schemas'> & {
-        schema_revision?: string;
-        schemas: Desk['schemas'] | null;
-      }>('workspace?' + query, undefined, signal);
+      const data = await api<
+        Omit<Desk, 'schemas'> & {
+          schema_revision?: string;
+          schemas: Desk['schemas'] | null;
+        }
+      >('workspace?' + query, undefined, signal);
       if (signal.aborted) return;
       if (data.username !== u.username) {
         window.dispatchEvent(new Event('session-ended'));
         return;
       }
-      const schemas = data.schemas ?? (cached?.revision === data.schema_revision ? cached?.schemas : null);
+      const schemas =
+        data.schemas ??
+        (cached?.revision === data.schema_revision ? cached?.schemas : null);
       if (!schemas) {
         forms.current = null;
         throw new Error('Не удалось загрузить формы. Обнови данные.');
       }
-      if (data.schema_revision) forms.current = { revision: data.schema_revision, schemas };
+      if (data.schema_revision)
+        forms.current = { revision: data.schema_revision, schemas };
       set({ ...data, schemas });
       setStaleCalendar(false);
       if (syncError) throw syncError;
@@ -172,7 +188,13 @@ export default function Account({
     const controller = new AbortController();
     let checking = false;
     const check = async () => {
-      if (checking || pending.current || document.hidden || controller.signal.aborted) return;
+      if (
+        checking ||
+        pending.current ||
+        document.hidden ||
+        controller.signal.aborted
+      )
+        return;
       checking = true;
       try {
         const live = await api<{
@@ -214,11 +236,6 @@ export default function Account({
   const academy = (view: 'journal' | 'stats') => {
     setStudy('journal');
     navigate(view === 'stats' ? 'stats' : 'academy');
-  };
-  const lesson = (day: string, start: string) => {
-    date(day);
-    selectLesson({day, start});
-    academy('journal');
   };
   const props = d ? { d, edit, run, reload } : null;
   function notebook(file: File | undefined) {
@@ -264,9 +281,9 @@ export default function Account({
         (assistantPanel && selected !== 'shay' ? ' has-assistant' : '')
       }
     >
-      <div class="rq-body">
+      <div class="rq-body" data-page={selected}>
         <header class="rq-top">
-          <strong class="wordmark" title="Requiem">NYX</strong>
+          <strong class="wordmark">NYX</strong>
           <div class="inline">
             {<DatePicker label="Учебная дата" value={day} onChange={date} />}
             {u.permissions.ai && selected !== 'shay' && (
@@ -282,12 +299,30 @@ export default function Account({
               onClick={() => showMenu('search')}
               aria-label="Поиск и команды"
             >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg><kbd>⌘ K</kbd>
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                aria-hidden="true"
+              >
+                <circle cx="10" cy="10" r="7" />
+                <path d="M15 15l6 6" />
+              </svg>
+              <kbd>⌘ K</kbd>
             </button>
           </div>
         </header>
         {selected !== 'desk' && d && (
-          <LessonTimer lessons={d.lessons} date={d.date} compact />
+          <LessonTimer
+            lessons={d.lessons}
+            date={d.date}
+            records={d.records}
+            openLesson={(start) => openLesson(d.date, start)}
+            compact
+          />
         )}
         {staleCalendar && (
           <aside role="status">
@@ -310,7 +345,12 @@ export default function Account({
           </>
         )}
         {selected === 'workshop' && d && (
-          <Appearance username={u.username} key={u.username} entry={settings} reload={reload} />
+          <Appearance
+            username={u.username}
+            key={u.username}
+            entry={settings}
+            reload={reload}
+          />
         )}
         {selected === 'workshop' && (
           <>
@@ -343,12 +383,19 @@ export default function Account({
           <>
             {selected === 'tools' && <Launcher navigate={navigate} />}
             {selected === 'stats' && (
-              <Statistics d={d} openLesson={lesson} journal={() => academy('journal')} />
+              <Statistics
+                d={d}
+                journal={(when, start) => {
+                  if (when && start) return openLesson(when, start);
+                  academy('journal');
+                }}
+              />
             )}
             {selected === 'desk' && (
               <Dashboard
+                openLesson={(start) => openLesson(d.date, start)}
+                select={date}
                 {...props}
-                openLesson={(start) => lesson(d.date, start)}
                 journal={() => academy('journal')}
                 stats={() => academy('stats')}
               />
@@ -384,9 +431,19 @@ export default function Account({
                     }}
                   />
                 )}
-                {study === 'journal' && <Attendance key={d.date} {...props}
-                  initial={target?.day === d.date ? target.start : undefined}
-                  consumed={() => selectLesson(null)} />}
+                {study === 'journal' && (
+                  <>
+                    <WeekStrip date={d.date} today={d.today} select={date} />
+                    <Attendance
+                      key={d.date}
+                      {...props}
+                      initial={
+                        target?.day === d.date ? target.start : undefined
+                      }
+                      consumed={() => selectLesson(null)}
+                    />
+                  </>
+                )}
                 <div class="study-links">
                   <button onClick={() => navigate('tasks')}>Задачи</button>
                   <button onClick={() => navigate('sanctum')}>Материалы</button>

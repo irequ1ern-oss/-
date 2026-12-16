@@ -1,140 +1,249 @@
 @font-face {
-  font-family: 'Gateway Cormorant';
-  src: url('@fontsource/cormorant-garamond/files/cormorant-garamond-latin-600-normal.woff2') format('woff2');
-  font-style: normal;
+  font-family: NYX;
+  src: url('@fontsource/cormorant-garamond/files/cormorant-garamond-latin-600-normal.woff2')
+    format('woff2');
   font-weight: 600;
   font-display: swap;
 }
 @font-face {
-  font-family: 'Gateway Cormorant';
-  src: url('@fontsource/cormorant-garamond/files/cormorant-garamond-cyrillic-600-normal.woff2') format('woff2');
-  font-style: normal;
+  font-family: NYX;
+  src: url('@fontsource/cormorant-garamond/files/cormorant-garamond-cyrillic-600-normal.woff2')
+    format('woff2');
   font-weight: 600;
+  unicode-range: U+0400-052F;
   font-display: swap;
-  unicode-range: U+0400-045F, U+2116;
+}
+.gateway,
+.ny-reveal {
+  background:
+    radial-gradient(ellipse 75% 33% at 82% 17%, #531128, transparent),
+    radial-gradient(ellipse 65% 52% at 6% 25%, #290b18, transparent), #0b070b;
+  color: #fff1ed;
 }
 .gateway {
-  min-height: var(--gate-height,100dvh);
-  padding: max(20px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right))
-    max(48px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
-  background: radial-gradient(ellipse at 81% 13%, #59112d, transparent 46%),
-    radial-gradient(ellipse at 14% 34%,#300d1d,transparent 39%),#0b070b;
+  min-height: var(--gate-height, 100dvh);
+  padding: max(20px, env(safe-area-inset-top)) 16px
+    max(46px, env(safe-area-inset-bottom));
 }
-.silk {
-  position:absolute;
-  inset:0;
-  width:100%;
-  height:100%;
-  pointer-events:none;
-  z-index:-1;
-  opacity:min(1,calc(var(--aurora-strength,.65) * 1.5));
-  mask-image:linear-gradient(#0006,#000 20%,#0002 42%,transparent 73%,#000b);
+.ny-silk {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: calc(0.35 + var(--aurora-strength, 0.65));
 }
-.gateway .gate-stack { width:min(80vw,364px); min-width:0 }
+.silk-gate {
+  z-index: -1;
+  mask-image: linear-gradient(
+    #0005,
+    #000 20%,
+    #0001 42%,
+    transparent 73%,
+    #000b
+  );
+}
+.gateway .gate-stack {
+  width: min(83vw, 344px);
+  min-width: 0;
+  margin-top: clamp(0px, 12vh, 114px);
+}
 .gate-glass {
-  position:relative;
-  display:grid;
-  grid-template-columns:minmax(0,1fr);
-  gap:20px;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 13px;
 }
-.gate-glass h1 {
-  margin:0 0 clamp(8px,2.4vh,24px);
-  text-align:center;
-  letter-spacing:.18em;
-  padding-left:.18em;
-  font:600 clamp(56px,17vw,80px)/1.07 'Gateway Cormorant',serif;
-  color:#fff1f2;
-  text-shadow:0 0 28px #df6e9436;
+.gate-glass h1,
+.ny-reveal span {
+  margin: 0 0 clamp(16px, 4.2svh, 40px);
+  font:
+    600 clamp(60px, 19.5vw, 81px)/1.14 NYX,
+    Georgia,
+    serif;
+  text-align: center;
+  padding-left: 0.175em;
+  letter-spacing: 0.175em;
+  text-shadow: 0 1px 24px #e992a12e;
 }
-.gate-field {position:relative; padding-top:18px}
+.gate-field {
+  position: relative;
+}
+.gate-field input,
+.gate-submit {
+  width: 100%;
+  height: 58px;
+  border-radius: 18px;
+  transition:
+    background 0.25s,
+    border-color 0.25s,
+    box-shadow 0.25s,
+    transform 0.2s;
+}
 .gate-field input {
-  border:0;
-  border-radius:0;
-  border-bottom:1px solid #efcdd149;
-  padding:0 0 9px;
-  width:100%;
-  height:42px;
-  font:500 1.1rem Onest, sans-serif;
-  color:#fff5f6;
-  background:transparent;
-  caret-color:#eba0b4;
-  transition:border-color .2s,box-shadow .2s;
-}
-.gate-field label {
-  position:absolute;
-  top:0;
-  left:0;
-  font-size:13px;
-  line-height:17px;
-  color:#d5aeb9;
-  margin:0;
+  padding: 17px 19px 0;
+  border: 1px solid #fde2ed0c;
+  background: linear-gradient(112deg, #f7c3d010, #ffe2e307);
+  color: #ffefec;
+  caret-color: #f1acbb;
+  font-size: 16px;
 }
 .gate-field input:focus {
-  outline:0;
-  border-color:#ef9ab1;
-  box-shadow:0 1px #ff98b758;
+  outline: none;
+  border-color: #cd81976e;
+  background:
+    radial-gradient(ellipse 46% 100% at 20% 0, #e290ae22, transparent),
+    #30131f88;
+  box-shadow: 0 0 26px #9a183419;
 }
-.gate-field:focus-within label { color:#ffc7d4 }
-.gate-field input:autofill { -webkit-text-fill-color:#fff5f6; box-shadow:inset 0 0 0 80px #170c13 }
-.gate-secret input { padding-inline-end:50px }
+.gate-field label {
+  margin: 0;
+  position: absolute;
+  left: 20px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: #cebfc4;
+  font-size: 15px;
+  transition:
+    transform 0.24s,
+    color 0.24s,
+    font-size 0.24s;
+}
+.gate-field
+  input:is(:focus, :not(:placeholder-shown), :autofill, :-webkit-autofill)
+  + label {
+  font-size: 11px;
+  color: #e1a6b6;
+  transform: translateY(-142%);
+}
+.gate-field input:-webkit-autofill {
+  -webkit-text-fill-color: #fff1ed;
+  box-shadow: inset 0 0 0 60px #24141e;
+}
+.gate-secret input {
+  padding-right: 98px;
+}
 .gate-eye {
-  position:absolute;
-  inset:auto -6px 4px auto;
-  width:44px;
-  height:44px;
-  display:grid;
-  place-items:center;
-  border:0;
-  border-radius:50%;
-  padding:0;
-  background:transparent;
-  color:#e4c7cf;
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  height: calc(100% - 8px);
+  color: #e5b7c5;
+  font-size: 12px;
+  background: none;
+  border: none;
+  transition: opacity 0.2s;
 }
-.gate-eye:hover,.gate-eye:active { background:#76213c47 }
-.gate-eye svg { width:24px; height:24px }
-.eye-slash { stroke-dasharray:1; stroke-dashoffset:1; transition:stroke-dashoffset .15s }
-.gate-eye[aria-pressed=true] .eye-slash { stroke-dashoffset:0 }
-.gate-submit,.gate-submit:hover {
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  height:56px;
-  padding:0 24px;
-  margin-top:4px;
-  border-radius:99px;
-  border:0;
-  background:linear-gradient(112deg,#fff1eb,#eac9d0);
-  font-weight:650;
-  color:#271119;
-  transition:transform .16s, filter .16s;
+.gate-eye:hover {
+  background: #ffccd50b;
 }
-.gate-submit svg { transition:transform .18s }
-.gate-submit:hover svg { transform:translateX(4px) }
-.gate-submit:active { transform:scale(.982) }
-.gate-submit:disabled { opacity:1; cursor:progress }
+.gate-secret
+  input:placeholder-shown:not(:focus, :autofill)
+  ~ .gate-eye:not(:focus) {
+  opacity: 0;
+  pointer-events: none;
+}
+.gate-submit {
+  position: relative;
+  overflow: hidden;
+  height: 54px;
+  margin-top: 8px;
+  font-weight: 500;
+  color: #ffe0e4;
+  background: linear-gradient(113deg, #72243cbb, #5014279e 75%, #56152aa1);
+  border: 0;
+  box-shadow:
+    inset 0 1px #f8a5ba29,
+    inset 0 0 18px #fc7a9c10,
+    0 9px 36px #4e0b1c21;
+}
+.gate-submit:hover {
+  background-color: #61112c;
+}
+.gate-submit:active {
+  transform: scale(0.977);
+}
+.gate-submit:disabled {
+  opacity: 1;
+  cursor: progress;
+}
 .gate-submit i {
-  width:18px; height:18px;
-  border:2px solid #51102238;
-  border-top-color:#511022;
-  border-radius:50%;
-  animation:gate-spin .8s linear infinite;
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 24%,
+    #ffb4c937,
+    transparent 76%
+  );
+  animation: sheen 1.15s infinite;
 }
-.gate-notice { position:absolute; inset:100% 0 auto }
-.gate-notice p { margin:8px 0 0; font-size:.875rem; line-height:1.4; color:#f0b7c5 }
-.gateway .gate-stack:has(.gate-notice) > .rq-card { margin-top:4.5rem }
-@keyframes gate-spin { to {transform:rotate(1turn)} }
-@keyframes rise { from {opacity:0; transform:translateY(8px)} }
-@keyframes depart { to {opacity:0; transform:translateY(12px)} }
-@keyframes ascend { to {transform:translateY(min(0px,calc(155px - 42dvh))) scale(.37)} }
-@media(prefers-reduced-motion:no-preference) {
-  .gateway:not(.arriving) .gate-glass { animation:rise .52s ease-out backwards }
-  .arriving .gate-stack { pointer-events:none }
-  .arriving .gate-glass > :not(h1) { animation:depart .35s ease-in both }
-  .arriving .gate-glass h1 { animation:ascend .78s cubic-bezier(.36,.03,.18,1) both }
+.gate-notice {
+  position: absolute;
+  inset: 100% 0 auto;
 }
-@media(max-height:460px) {
-  .gate-glass {gap:12px}
-  .gate-glass h1 {font-size:42px;margin:0}
-  .gateway {align-content:start}
-  .gateway:has(.gate-notice p:not(:empty)) {padding-bottom:5rem}
+.gate-notice p {
+  font-size: 0.875rem;
+  line-height: 1.4;
+  text-align: center;
+  color: #f0b7c5;
+}
+.gateway .gate-stack:has(.gate-notice) > .rq-card {
+  margin-top: 4rem;
+}
+.ny-reveal {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+  animation: open-nyx 1.06s both;
+}
+.ny-reveal span {
+  position: absolute;
+  left: 50%;
+  top: 39.5%;
+  transform: translate(-50%, -50%);
+  animation: lift-nyx 1s both;
+}
+@keyframes lift-nyx {
+  to {
+    top: 6%;
+    transform: translate(-50%, -50%) scale(0.36);
+  }
+}
+@keyframes open-nyx {
+  0%,
+  32% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes sheen {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+@media (max-height: 620px) {
+  .gateway .gate-stack {
+    margin-top: 0;
+  }
+  .gate-glass h1 {
+    font-size: 54px;
+    margin-bottom: 8px;
+  }
+  .gate-field input,
+  .gate-submit {
+    height: 52px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .gate-glass {
+    animation: ny-rise 0.42s ease-out backwards;
+  }
 }

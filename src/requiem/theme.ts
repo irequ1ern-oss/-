@@ -1,6 +1,6 @@
 import type { Fields } from './client';
 export const themes = {
-  classic: ['Requiem', '#a4133c', '#181418'],
+  classic: ['NYX', '#a4133c', '#181418'],
   ocean: ['Abyss', '#548bc4', '#121a25'],
   amethyst: ['Amethyst', '#8461b3', '#18131f'],
   forest: ['Eden', '#479d83', '#101b18'],

@@ -3,18 +3,20 @@ import { useClock } from './useClock';
 import { Sheet } from './Sheet';
 import { countdown, lessonClock } from './lessonClock';
 import { DayLine, roomLabel } from './DayLine';
-import type { Lesson } from './client';
+import type { Entry, Lesson } from './client';
 
 export function LessonTimer({
   lessons,
   date,
   compact = false,
+  records,
   openLesson,
 }: {
   lessons: Lesson[];
   date: string;
   compact?: boolean;
-  openLesson?: (start: string) => void;
+  records: Entry[];
+  openLesson: (start: string) => void;
 }) {
   const clock = useClock(true);
   const [open, show] = useState(false);
@@ -26,32 +28,53 @@ export function LessonTimer({
         class={compact ? 'live-capsule' : 'lesson-hero'}
         onClick={() => show(true)}
         aria-label={
-          current.label + ' · ' + current.lesson.title + ' · ' + roomLabel(current.lesson.room) + '. Открыть шкалу дня'
+          current.label +
+          ' · ' +
+          current.lesson.title +
+          ' · ' +
+          roomLabel(current.lesson.room) +
+          '. Открыть шкалу дня'
         }
       >
+        <span>
+          {compact
+            ? current.label
+            : current.during
+              ? current.lesson.title
+              : current.label === 'До первого урока'
+                ? 'До первого урока'
+                : 'Перемена'}
+          {!compact && current.during && (
+            <em> · {roomLabel(current.lesson.room)}</em>
+          )}
+        </span>
+        <b class={'clock-face' + (current.seconds >= 3600 ? ' distant' : '')}>
+          {countdown(current.seconds)}
+        </b>
         {!compact && (
-          <svg aria-hidden="true" viewBox="0 0 100 100">
-            <defs><linearGradient id="nyx-clock" x2="95%" y2="100%">
-              <stop stop-color="#ffe3db"/><stop offset=".5" stop-color="var(--rose)"/>
-              <stop offset="1" stop-color="var(--user-accent)"/>
-            </linearGradient></defs>
-            <circle cx="50" cy="50" r="46" pathLength="100" />
-            <circle
-              cx="50"
-              cy="50"
-              r="46"
-              pathLength="100"
-              stroke-dasharray={String(100 * current.progress) + ' 100'}
-            />
-          </svg>
+          <small>
+            {current.during
+              ? current.label + ' в ' + current.lesson.end
+              : current.lesson.start +
+                ' · ' +
+                current.lesson.title +
+                ' · ' +
+                roomLabel(current.lesson.room)}{' '}
+            <i>›</i>
+          </small>
         )}
-        <span>{current.label}</span>
-        <b class={current.seconds >= 3600 ? 'clock-face long' : 'clock-face'}>{countdown(current.seconds)}</b>
-        {!compact && <small>{current.during ? '' : 'Далее · '}{current.lesson.title}</small>}
       </button>
       {open && (
         <Sheet title="Шкала дня" close={() => show(false)}>
-          <DayLine lessons={lessons} date={date} open={openLesson} />
+          <DayLine
+            lessons={lessons}
+            records={records}
+            date={date}
+            open={(start) => {
+              show(false);
+              openLesson(start);
+            }}
+          />
         </Sheet>
       )}
     </>

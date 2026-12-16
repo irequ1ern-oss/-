@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
 import { Silk } from './Silk';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { flushSync } from 'preact/compat';
 import { api, type Identity } from './client';
 import { Offline } from './Offline';
@@ -14,7 +14,6 @@ export function Gateway({
   retry: () => void;
 }) {
   const [focus, light] = useState(0);
-  const [entering, sweep] = useState(false);
   const [visible, reveal] = useState(false);
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
@@ -36,21 +35,6 @@ export function Gateway({
     return () => viewport?.removeEventListener('resize', fit);
   }, []);
 
-  const arrival = useRef<number>();
-  useEffect(() => () => clearTimeout(arrival.current), []);
-
-  function enter(user: Identity) {
-    if (document.hidden || user.must_change ||
-        document.documentElement.classList.contains('quiet-motion') ||
-        matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      onLogin(user);
-      return;
-    }
-    reveal(false);
-    sweep(true);
-    arrival.current = window.setTimeout(() => onLogin(user), 820);
-  }
-
   function togglePassword() {
     const input = password.current;
     const selection =
@@ -71,8 +55,8 @@ export function Gateway({
   }
 
   return (
-    <div class={'gateway' + (entering ? ' arriving' : '')} ref={screen}>
-      <Silk entering={entering} focus={focus} />
+    <div class="gateway" ref={screen}>
+      <Silk mode="gate" focus={focus} />
       <div class="gate-stack">
         <form
           class="gate-glass"
@@ -89,7 +73,7 @@ export function Gateway({
                 username: data.get('username'),
                 password: data.get('password'),
               });
-              enter(user);
+              onLogin(user);
             } catch (err) {
               fail((err as Error).message);
               sending.current = false;
@@ -113,8 +97,9 @@ export function Gateway({
               <div class="gate-field">
                 <input
                   id="gateway-username"
-                  onFocus={() => light(.5)} onBlur={() => light(0)}
                   name="username"
+                  onFocus={() => light(0.5)}
+                  onBlur={() => light(0)}
                   autoComplete="username"
                   autoCapitalize="none"
                   spellcheck={false}
@@ -128,8 +113,9 @@ export function Gateway({
                 <input
                   ref={password}
                   id="gateway-password"
-                  onFocus={() => light(1)} onBlur={() => light(0)}
                   name="password"
+                  onFocus={() => light(1)}
+                  onBlur={() => light(0)}
                   type={visible ? 'text' : 'password'}
                   autoComplete="current-password"
                   required
@@ -148,24 +134,12 @@ export function Gateway({
                   }}
                   onClick={togglePassword}
                 >
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.55"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M2.5 12s3.3-6 9.5-6 9.5 6 9.5 6-3.3 6-9.5 6-9.5-6-9.5-6Z" />
-                    <circle cx="12" cy="12" r="2.5" />
-                    <path class="eye-slash" d="m4 4 16 16" pathLength="1" />
-                  </svg>
+                  {visible ? 'Скрыть' : 'Показать'}
                 </button>
               </div>
               <button type="submit" class="gate-submit" disabled={busy}>
+                {busy && <i aria-hidden="true" />}
                 {busy ? 'Входим…' : 'Войти'}
-                {busy ? <i aria-hidden="true" /> : <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>}
               </button>
               <div class="gate-notice">
                 <p role="alert">{error}</p>

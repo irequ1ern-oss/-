@@ -10,6 +10,7 @@ export function Sheet({
   close: () => void;
   children: ComponentChildren;
 }) {
+  const start = useRef<number | null>(null);
   const ref = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     const el = ref.current!;
@@ -42,6 +43,19 @@ export function Sheet({
           close();
       }}
     >
+      <div
+        class="ny-handle"
+        aria-hidden="true"
+        onPointerDown={(e) => {
+          start.current = e.clientY;
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerCancel={() => (start.current = null)}
+        onPointerUp={(e) => {
+          if (start.current !== null && e.clientY - start.current > 48) close();
+          start.current = null;
+        }}
+      />
       <header>
         <h2>{title}</h2>
         <button type="button" aria-label="Закрыть" onClick={close}>

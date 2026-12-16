@@ -37,10 +37,13 @@ const icons: Record<string, IconName> = {
   admin: 'shield',
 };
 const hints: Record<string, string> = {
-  chronos: 'Сравнить варианты дня', transit: 'Маршрут и время выхода',
-  ledger: 'Куда уходит время', tasks: 'Дедлайны и дела',
-  sanctum: 'Записи по предметам', oracle: 'Напоминания и события',
-  workshop: 'Оформление и аккаунт',
+  chronos: 'Сравнить варианты учебного дня',
+  transit: 'Рейсы и время выхода',
+  ledger: 'Нагрузка и свободное время',
+  tasks: 'Дедлайны и выполненные работы',
+  sanctum: 'Заметки, файлы и поиск',
+  oracle: 'Правила и напоминания',
+  workshop: 'Оформление, доступ и данные',
 };
 const primary = ['desk', 'academy', 'shay', 'stats', 'tools'];
 const groups = [
@@ -66,11 +69,14 @@ export function Dock({
       {primary.map((id) => (
         <button
           key={id}
+          aria-label={sections[id]}
           aria-current={parent === id ? 'page' : undefined}
           onClick={() => navigate(id)}
         >
           {id === 'shay' ? <Core /> : <Icon name={icons[id]} size={22} />}
-          <span>{sections[id]}</span>
+          <span>
+            {id === 'shay' ? 'Шэй' : id === 'tools' ? 'Ещё' : sections[id]}
+          </span>
         </button>
       ))}
     </nav>
@@ -90,7 +96,7 @@ export function Launcher({ navigate }: { navigate: Navigate }) {
     .filter((g) => g.ids.length);
   return (
     <section class="launcher">
-      <h1 class="page-title">Инструменты</h1>
+      <h1>Инструменты</h1>
       <input
         type="search"
         aria-label="Найти инструмент"
@@ -103,10 +109,17 @@ export function Launcher({ navigate }: { navigate: Navigate }) {
           <h2>{g.title}</h2>
           <div>
             {g.ids.map((id) => (
-              <button key={id} aria-label={sections[id]} onClick={() => navigate(id)}>
-                <Icon name={icons[id]} size={23} />
-                <span>{sections[id]}<small>{hints[id]}</small></span>
-                <Icon name="caret-right" size={16} />
+              <button
+                key={id}
+                aria-label={sections[id]}
+                onClick={() => navigate(id)}
+              >
+                <Icon name={icons[id]} size={24} />
+                <span>
+                  {sections[id]}
+                  <small>{hints[id]}</small>
+                </span>
+                <Icon name="caret-right" size={15} />
               </button>
             ))}
           </div>

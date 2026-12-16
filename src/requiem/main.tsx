@@ -13,24 +13,43 @@ import './mobile.css';
 import './glass.css';
 import './gateway.css';
 import './silk.css';
+import { Silk } from './Silk';
 
 const Account = lazy(() => import('./Account'));
 function Loading() {
   return (
     <div class="gate-loading" role="status">
       <Core />
-      <span>Открываем Requiem…</span>
+      <span>Открываем NYX…</span>
     </div>
   );
 }
 function Root() {
   const [user, change] = useState<Identity | null | undefined>(undefined);
   const [unavailable, setUnavailable] = useState(false);
+  const [entering, setEntering] = useState(false);
+  const animateNext = useRef(false);
+  useEffect(() => {
+    if (!entering) return;
+    const id = window.setTimeout(() => setEntering(false), 1100);
+    return () => clearTimeout(id);
+  }, [entering]);
   const seq = useRef(0);
   const accept = (u: Identity | null) => {
     ++seq.current;
     if (!u || opened()?.user !== u.username) lock();
     setUnavailable(false);
+    if (!u) {
+      animateNext.current = false;
+      setEntering(false);
+    } else if (animateNext.current && !u.must_change) {
+      animateNext.current = false;
+      setEntering(
+        !document.hidden &&
+          !document.documentElement.classList.contains('quiet-motion') &&
+          !matchMedia('(prefers-reduced-motion: reduce)').matches,
+      );
+    }
     change(u);
   };
   const restore = useCallback(async () => {
@@ -79,7 +98,14 @@ function Root() {
     );
   if (!user)
     return (
-      <Gateway onLogin={accept} unavailable={unavailable} retry={restore} />
+      <Gateway
+        onLogin={(u) => {
+          animateNext.current = true;
+          accept(u);
+        }}
+        unavailable={unavailable}
+        retry={restore}
+      />
     );
   const logout = () => {
     accept(null);
@@ -105,9 +131,17 @@ function Root() {
       </div>
     );
   return (
-    <Suspense fallback={<Loading />}>
-      <Account key={user.username} u={user} logout={logout} />
-    </Suspense>
+    <>
+      {entering && (
+        <div class="ny-reveal" aria-hidden="true">
+          <Silk mode="reveal" />
+          <span>NYX</span>
+        </div>
+      )}
+      <Suspense fallback={<Loading />}>
+        <Account key={user.username} u={user} logout={logout} />
+      </Suspense>
+    </>
   );
 }
 setDeviceLook();
