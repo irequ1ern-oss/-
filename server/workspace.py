@@ -1,3 +1,4 @@
+import hashlib
 import json
 from collections import Counter
 from datetime import date, timedelta
@@ -26,6 +27,9 @@ from .engine import (
 from .models import MODELS, Model, Clock
 from .departure import connections, last_pair_options
 
+# Static form definitions are identical for every account and date.
+FORM_SCHEMAS = {k: v.model_json_schema() for k, v in MODELS.items()}
+SCHEMA_REVISION = hashlib.sha256(json.dumps(FORM_SCHEMAS, sort_keys=True).encode()).hexdigest()[:16]
 router = APIRouter(prefix="/api")
 KEY = r"^[A-Za-z0-9_.:-]{1,100}$"
 
@@ -38,6 +42,8 @@ class Change(Model):
 
 
 class Batch(Model):
+    # Old installed clients may omit the expected account.
+    username: str | None = Field(default=None, min_length=1, max_length=80)
     changes: list[Change] = Field(min_length=1, max_length=500)
 
 
@@ -215,6 +221,8 @@ def save_change(db, uid, change, *, restore_history=False):
 
 @router.post("/changes")
 def changes(form: Batch, user=Depends(current)):
+    if form.username is not None and form.username != user["username"]:
+        raise HTTPException(409, "Аккаунт изменился. Вернись в исходный аккаунт.")
     with transaction(True) as db:
         for change in form.changes:
             save_change(db, user["id"], change)
@@ -222,7 +230,7 @@ def changes(form: Batch, user=Depends(current)):
 
 
 @router.get("/workspace")
-def workspace(day: date | None = None, user=Depends(current)):
+def workspace(day: date | None = None, user=Depends(current), schema_revision: str | None = None):
     today = school_now().date()
     day = day or today
     with transaction() as db:
@@ -254,7 +262,8 @@ def workspace(day: date | None = None, user=Depends(current)):
             tasks=tasks,
             scenario=plans[0],
             strategies=list(PRESETS),
-            schemas={k: v.model_json_schema() for k, v in MODELS.items()},
+            schema_revision=SCHEMA_REVISION,
+            schemas=None if schema_revision == SCHEMA_REVISION else FORM_SCHEMAS,
             algorithm=VERSION,
         )
 
@@ -451,13 +460,8 @@ def period_plan(start: date, days: int = 7, user=Depends(current)):
         return optimize_period(db, g, start, days, strategy)
 
 
-class OfflineBatch(Batch):
-    # Optional for installed clients predating automatic sync.
-    username: str | None = Field(default=None, min_length=1, max_length=80)
-
-
 @router.post("/offline/sync")
-def sync(form: OfflineBatch, user=Depends(current)):
+def sync(form: Batch, user=Depends(current)):
     if form.username is not None and form.username != user["username"]:
         raise HTTPException(409, "Офлайн-копия принадлежит другому аккаунту")
     # Drafts are immutable inserts. Retrying after losing the response is safe.

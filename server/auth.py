@@ -66,11 +66,16 @@ def throttle(key, maximum, period):
             "INSERT INTO limits VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET count=count+1",
             (key, ts + period),
         )
-        count = db.execute(
-            "SELECT count FROM limits WHERE bucket=?", (key,)
-        ).fetchone()[0]
+        count, until = db.execute(
+            "SELECT count, until FROM limits WHERE bucket=?", (key,)
+        ).fetchone()
     if count > maximum:
-        raise HTTPException(429, "Слишком много запросов. Попробуй позже.")
+        remaining = max(1, until - ts)
+        raise HTTPException(
+            429,
+            f"Слишком много попыток. Лимит обновится через {(remaining + 59) // 60} мин.",
+            headers={"Retry-After": str(remaining)},
+        )
 
 
 def current(request: Request):

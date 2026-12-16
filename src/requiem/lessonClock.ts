@@ -18,6 +18,9 @@ export function pairsFor(lessons: Lesson[]) {
   }
   return groups;
 }
+export function gapMinutes(previous: Lesson | undefined, next: Lesson) {
+  return previous ? Math.max(0, toMinutes(next.start) - toMinutes(previous.end)) : 0;
+}
 export function lessonClock(lessons: Lesson[], day: string, clock: Clock) {
   if (day !== clock.date || !lessons.length) return null;
   const now = clock.seconds;
@@ -53,4 +56,6 @@ export function lessonClock(lessons: Lesson[], day: string, clock: Clock) {
   };
 }
 export const countdown = (n: number) =>
-  Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
+  n >= 3600
+    ? `${Math.floor(n / 3600)} ч ${Math.floor(n / 60) % 60} мин`
+    : Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');

@@ -237,10 +237,85 @@ class ClosedAccessTests(unittest.TestCase):
             for _ in range(35):
                 self.assertEqual(self.login("participant").status_code, 200)
 
-        # A burst of bad passwords still trips the abuse limit, but a user
-        # who subsequently supplies the correct password can always get in.
-        with patch("server.auth.matches", side_effect=[False] * 31 + [True]):
-            for _ in range(30):
+        with patch("server.auth.matches", return_value=False):
+            for _ in range(12):
                 self.assertEqual(self.login("participant", "incorrect").status_code, 401)
-            self.assertEqual(self.login("participant", "incorrect").status_code, 429)
+            limited = self.login("participant", "incorrect")
+            self.assertEqual(limited.status_code, 429)
+            self.assertTrue(0 < int(limited.headers["Retry-After"]) <= 900)
+            self.assertEqual(self.login("operator", "incorrect").status_code, 401)
+        self.assertEqual(self.login("participant").status_code, 200)
+
+    def test_shared_network_and_first_login(self):
+        self.login("operator")
+        created = self.client.post("/api/admin/accounts", json=dict(
+            username="third", password=SECRET, temporary=True))
+        self.assertEqual(created.status_code, 201)
+        with patch("server.auth.matches", return_value=False):
+            for i in range(30):
+                user = ("participant", "operator", "third")[i % 3]
+                self.assertEqual(self.login(user, "incorrect").status_code, 401)
+            self.assertEqual(self.login("third", "incorrect").status_code, 429)
+
+        with (TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as member,
+              TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as third):
+            for client, name in [(member, "participant"), (third, "third")]:
+                response = client.post("/api/login", json=dict(username=name, password=SECRET))
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()["must_change"], name == "third")
+            self.assertEqual(third.get("/api/workspace").status_code, 403)
+            with patch("server.auth.matches", return_value=False):
+                for i in range(9):
+                    error = third.post("/api/password", json=dict(current="bad", replacement=SECRET+"2"))
+                    self.assertEqual(error.status_code, 400 if i < 8 else 429)
+            changed = third.post("/api/password", json=dict(current=SECRET, replacement=SECRET+"2"))
+            self.assertEqual(changed.status_code, 200)
+            self.assertFalse(third.get("/api/session").json()["must_change"])
+            for client, name in [(self.client, "operator"), (member, "participant"), (third, "third")]:
+                change = dict(kind="task", id="shared", version=0, data=dict(title=name, due=DAY))
+                self.assertEqual(client.post("/api/changes", json=dict(changes=[change])).status_code, 200)
+            for client, name in [(self.client, "operator"), (member, "participant"), (third, "third")]:
+                desk = client.get("/api/workspace").json()
+                self.assertEqual(desk["username"], name)
+                self.assertEqual([r["data"]["title"] for r in desk["records"]], [name])
+            self.assertEqual(third.post("/api/logout", json={}).status_code, 200)
+            self.assertEqual(third.get("/api/session").status_code, 401)
+            self.assertEqual(self.login("third", SECRET+"2").status_code, 200)
+
+    def test_stale_tab_cannot_overwrite_another_account_or_version(self):
+        self.login("participant")
+        task = dict(kind="task", id="one", version=0, data=dict(title="original", due=DAY))
+        def save(username):
+            return self.client.post("/api/changes", json=dict(username=username, changes=[task]))
+        self.assertEqual(save("operator").status_code, 409)
+        self.assertEqual(save("participant").status_code, 200)
+        task["data"]["title"] = "stale"
+        self.assertEqual(save("participant").status_code, 409)
+        self.assertEqual(self.client.get("/api/workspace").json()["records"][0]["data"]["title"], "original")
+
+    def test_workspace_reuses_only_current_form_schemas(self):
+        self.login("participant")
+        first = self.client.get("/api/workspace").json()
+        self.assertIn("task", first["schemas"])
+        cached = self.client.get("/api/workspace", params={"schema_revision": first["schema_revision"]}).json()
+        self.assertIsNone(cached["schemas"])
+        updated = self.client.get("/api/workspace?schema_revision=old").json()
+        self.assertEqual(updated["schemas"], first["schemas"])
+
+    def test_backup_restores_records_on_fresh_database(self):
+        from .manage import main
+        backup = self.db.with_name("copy.sqlite3")
+        restored = self.db.with_name("restored.sqlite3")
+        self.login("participant")
+        task = dict(kind="task", id="one", version=0, data=dict(title="original", due=DAY))
+        self.assertEqual(self.client.post("/api/changes", json=dict(changes=[task])).status_code, 200)
+        with patch("sys.argv", ["manage", "backup", str(backup)]):
+            main()
+        restored.write_bytes(backup.read_bytes())
+        with patch.dict(os.environ, REQUIEM_DB=str(restored)):
+            migrate()
+            with transaction() as db:
+                self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+                self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
             self.assertEqual(self.login("participant").status_code, 200)
+            self.assertEqual(self.client.get("/api/workspace").json()["records"][0]["data"]["title"], "original")

@@ -9,12 +9,15 @@ import {
   setDeviceLook,
 } from './theme';
 export function Appearance({
+  username,
   entry,
   reload,
 }: {
+  username: string;
   entry?: Entry;
   reload: () => Promise<void>;
 }) {
+  const [version, advance] = useState(entry?.version ?? 0);
   const [draft, set] = useState<Fields>(() => ({ ...entry?.data }));
   const [busy, wait] = useState(false),
     [msg, say] = useState('');
@@ -26,15 +29,17 @@ export function Appearance({
     wait(true);
     try {
       await api('changes', {
+        username,
         changes: [
           {
             kind: 'workshop',
             id: 'default',
-            version: entry?.version ?? 0,
+            version,
             data: draft,
           },
         ],
       });
+      advance(version + 1);
       await reload();
       setDeviceLook(draft);
       say('Настройки сохранены');

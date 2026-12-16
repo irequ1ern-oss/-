@@ -115,7 +115,7 @@ def check(page, context, origin, database):
     salt = secrets.token_bytes(16)
     encoded = salt.hex()+"."+scrypt(password.encode(),salt=salt,n=2**15,r=8,p=3,maxmem=64<<20).hex()
     with sqlite3.connect(database) as db:
-        db.execute("INSERT INTO users(username,password,owner,admin) VALUES(?,?,1,1)", (username,encoded))
+        db.execute("INSERT INTO users(username,password,owner,admin,must_change) VALUES(?,?,1,1,1)", (username,encoded))
     errors = []
     sync_responses = []
     page.on(
@@ -129,6 +129,13 @@ def check(page, context, origin, database):
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.goto(origin + "/#/week")
     check_gateway(page, context, username, password)
+    page.get_by_label("Временный пароль", exact=True).fill(password)
+    page.get_by_label("Новый пароль", exact=True).fill(password)
+    page.get_by_role("button", name="Сменить пароль").click()
+    expect(page.get_by_role("status")).to_contain_text("отличаться")
+    password = secrets.token_urlsafe(20)
+    page.get_by_label("Новый пароль", exact=True).fill(password)
+    page.get_by_role("button", name="Сменить пароль").click()
     cover = page.locator(".rq-cover h1")
     expect(cover).to_be_visible()
 
@@ -156,6 +163,11 @@ def check(page, context, origin, database):
     nav.get_by_role("button",name="Ассистент",exact=True).click()
     expect(page.get_by_label("Запрос к ассистенту")).to_be_visible()
     nav.get_by_role("button",name="Сегодня",exact=True).click()
+    select_date(page, "2026-11-27")
+    expect(page.locator(".rq-cover")).to_contain_text("27.11.2026")
+    nav.get_by_role("button", name="Сегодня", exact=True).click()
+    today = page.evaluate("new Intl.DateTimeFormat('ru-RU', {timeZone:'Europe/Moscow'}).format(new Date())")
+    expect(page.locator(".rq-cover")).to_contain_text(today)
     select_date(page, "2026-11-27")
     tool("Сценарии")
     compare = page.locator("section").filter(
@@ -191,6 +203,11 @@ def check(page, context, origin, database):
     journal.get_by_role("button", name="Был на оставшихся").click()
     expect(journal.get_by_role("button", name="Был на оставшихся")).to_have_count(0)
     expect(first.locator("button[data-status]")).to_have_text("Пропуск")
+    page.get_by_role("button", name="Календарь", exact=True).click()
+    page.get_by_role("button", name="Поиск и команды").click()
+    page.get_by_role("dialog").get_by_role("button", name="Отметить урок").click()
+    expect(journal).to_be_visible()
+    expect(journal.locator(".break-line").first).to_contain_text("Перемена")
     page.get_by_role("button", name="Календарь", exact=True).click()
     calendar = page.get_by_role("region", name="Учебный календарь")
     expect(calendar.locator(".calendar-body.week button")).to_have_count(7)
@@ -256,7 +273,18 @@ def check(page, context, origin, database):
     expect(editor).to_be_visible()
     select_date(page, "2026-12-07", "Срок")
     expect(editor.get_by_role("button", name="Срок", exact=True)).to_contain_text("дек")
-    editor.get_by_role("button", name="Закрыть").click()
+    title = editor.get_by_label("Название", exact=True)
+    title.fill("Сохранить после обрыва связи")
+    page.route("**/api/changes", lambda route: route.abort(), times=1)
+    editor.get_by_role("button", name="Сохранить", exact=True).click()
+    expect(editor.get_by_role("alert")).to_contain_text("Связь")
+    expect(title).to_have_value("Сохранить после обрыва связи")
+    # Write succeeds but its follow-up GET fails. Retrying must not write twice.
+    page.route("**/api/workspace?*", lambda route: route.abort(), times=1)
+    editor.get_by_role("button", name="Сохранить", exact=True).click()
+    expect(editor.get_by_role("alert")).to_contain_text("Изменения сохранены")
+    editor.get_by_role("button", name="Обновить данные").click()
+    expect(editor).to_have_count(0)
     select_date(page, "2026-11-27")
     page.set_viewport_size({"width": 1500, "height": 900})
     for name in ["Сценарии","Учёт времени","Уведомления","Материалы и заметки","Задачи","Дорога"]:
@@ -352,7 +380,7 @@ def check(page, context, origin, database):
         rows = db.execute(
             "SELECT json_extract(body,'$.title') FROM entries WHERE kind='task'"
         ).fetchall()
-        assert rows == [("Уникальная задача для проверки",)], rows
+        assert sorted(rows) == [("Сохранить после обрыва связи",), ("Уникальная задача для проверки",)], rows
     page.get_by_role("button", name="Выйти", exact=True).click()
     expect(page.get_by_role("heading", name="Requiem")).to_be_visible()
     page.get_by_label("Логин", exact=True).fill(username)
@@ -362,6 +390,20 @@ def check(page, context, origin, database):
     expect(cover).to_be_visible()
     page.reload()
     expect(cover).to_be_visible()
+    # Moscow wall time jumps across a break while the page is suspended.
+    page.clock.set_fixed_time("2026-11-27T06:44:59Z")
+    nav.get_by_role("button", name="Сегодня", exact=True).click()
+    face = page.locator(".lesson-hero .clock-face")
+    expect(face).to_have_text("0:01")
+    page.clock.set_fixed_time("2026-11-27T06:45:00Z")
+    page.evaluate("window.dispatchEvent(new Event('pageshow'))")
+    expect(face).to_have_text("10:00")
+    page.clock.set_fixed_time("2026-11-27T06:55:00Z")
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(face).to_have_text("45:00")
+    page.clock.set_fixed_time("2026-11-27T21:00:00Z")
+    page.evaluate("window.dispatchEvent(new Event('pageshow'))")
+    expect(face).to_have_count(0)
     assert not errors, errors
     print(
         "Verified first login, private navigation, unavailable AI, offline cold start, automatic sync, logout and session restore"

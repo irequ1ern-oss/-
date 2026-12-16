@@ -27,6 +27,13 @@ export function Editor({
   closed: () => void;
   saved: () => Promise<void>;
 }) {
+  // A background reload must not silently advance the version under a dirty form.
+  const [original] = useState(entry);
+  const [versions] = useState(() => new Map(
+    desk.records.filter((r) => r.kind === kind).map((r) => [r.id, r.version]),
+  ));
+  const [newId] = useState(() => crypto.randomUUID());
+  const [committed, confirmSave] = useState(false);
   const schema = desk.schemas[kind];
   const [data, set] = useState<Fields>(() =>
     Object.fromEntries(
@@ -47,30 +54,35 @@ export function Editor({
     [busy, working] = useState(false);
   const setField = (k: string, v: Value) => set((d) => ({ ...d, [k]: v }));
   async function submit() {
+    if (busy) return;
     working(true);
     fail('');
     const single = ['travel', 'layout', 'chat_settings', 'workshop'].includes(
       kind,
     );
     const id =
-      entry?.id ??
+      original?.id ??
       (single
         ? 'default'
         : kind === 'makeup'
           ? String(data.lesson_date) + '.' + String(data.start)
           : kind === 'subject'
           ? String(data.subject)
-          : crypto.randomUUID());
-    const prior =
-      entry ?? desk.records.find((r) => r.id === id && r.kind === kind);
+          : newId);
+    let accepted = committed;
     try {
-      await api('changes', {
-        changes: [{ kind, id, version: prior?.version ?? 0, data }],
-      });
+      if (!accepted) {
+        await api('changes', {
+          username: desk.username,
+          changes: [{ kind, id, version: versions.get(id) ?? 0, data }],
+        });
+        accepted = true;
+        confirmSave(true);
+      }
       await saved();
       closed();
     } catch (e) {
-      fail(String((e as Error).message));
+      fail(accepted ? 'Изменения сохранены. Не удалось обновить данные.' : (e as Error).message);
     } finally {
       working(false);
     }
@@ -95,6 +107,7 @@ export function Editor({
             ×
           </button>
         </header>
+        <fieldset disabled={busy || committed} style={{ display: 'contents' }}>
         {Object.entries(schema.properties)
           .filter(
             ([k]) => kind !== 'decision' || ['actual', 'note'].includes(k),
@@ -204,9 +217,10 @@ export function Editor({
               </label>
             );
           })}
+        </fieldset>
         {error && <p role="alert">{error}</p>}
         <button class="primary" disabled={busy}>
-          Сохранить
+          {committed ? 'Обновить данные' : 'Сохранить'}
         </button>
       </form>
       {kind === 'task' && entry && <Files task={entry.id} />}

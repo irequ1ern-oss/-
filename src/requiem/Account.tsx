@@ -46,12 +46,15 @@ export default function Account({
 }) {
   const initial = 'desk',
     [page, go] = useState(location.hash.slice(1) || initial),
-    [day, date] = useState(moscowClock().date),
+    [day, date] = useState(() => moscowClock().date),
     [d, set] = useState<Desk | null>(null),
     [error, fail] = useState(''),
     [busy, work] = useState(false);
   const [staleCalendar, setStaleCalendar] = useState(false);
-  const rev = useRef(0);
+  const activeDay = useRef(day);
+  activeDay.current = day;
+  const forms = useRef<{ revision: string; schemas: Desk['schemas'] } | null>(null);
+  const pending = useRef<AbortController | null>(null);
   const [assistantPanel, showAssistant] = useState(false);
   const [editor, open] = useState<{
       kind: string;
@@ -72,6 +75,7 @@ export default function Account({
   const valid = Object.keys(sections).filter((k) => k !== 'admin' || canAdmin);
   const selected = valid.includes(page) ? page : initial;
   const navigate = (k: string) => {
+    if (k === 'desk') date(moscowClock().date);
     if (location.hash.slice(1) !== k) location.hash = k;
     go(k);
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -86,31 +90,61 @@ export default function Account({
     }
   }, []);
   const reload = useCallback(async () => {
-    const id = ++rev.current;
-    const data = await api<Desk>('workspace?day=' + day);
-    if (id !== rev.current) return;
-    if (data.username !== u.username) {
-      window.dispatchEvent(new Event('session-ended'));
-      return;
-    }
-    set(data);
-    setStaleCalendar(false);
-    if (opened()?.user === u.username && opened()?.drafts.length) {
-      await syncDrafts(u.username);
-      const fresh = await api<Desk>('workspace?day=' + day);
-      if (id === rev.current && fresh.username === u.username) set(fresh);
+    if (activeDay.current !== day) return;
+    pending.current?.abort();
+    const request = new AbortController();
+    pending.current = request;
+    const { signal } = request;
+    try {
+      // Synchronise first so a successful reconnect only needs one workspace read.
+      let syncError: unknown;
+      if (opened()?.user === u.username && opened()?.drafts.length) {
+        try {
+          await syncDrafts(u.username);
+        } catch (e) {
+          syncError = e;
+        }
+      }
+      if (signal.aborted) return;
+      const cached = forms.current;
+      const query = new URLSearchParams({ day });
+      if (cached) query.set('schema_revision', cached.revision);
+      const data = await api<Omit<Desk, 'schemas'> & {
+        schema_revision?: string;
+        schemas: Desk['schemas'] | null;
+      }>('workspace?' + query, undefined, signal);
+      if (signal.aborted) return;
+      if (data.username !== u.username) {
+        window.dispatchEvent(new Event('session-ended'));
+        return;
+      }
+      const schemas = data.schemas ?? (cached?.revision === data.schema_revision ? cached?.schemas : null);
+      if (!schemas) {
+        forms.current = null;
+        throw new Error('Не удалось загрузить формы. Обнови данные.');
+      }
+      if (data.schema_revision) forms.current = { revision: data.schema_revision, schemas };
+      set({ ...data, schemas });
+      setStaleCalendar(false);
+      if (syncError) throw syncError;
+    } catch (e) {
+      if (!signal.aborted) throw e;
+    } finally {
+      if (pending.current === request) pending.current = null;
     }
   }, [day, u.username]);
   useEffect(() => {
     set(null);
     void run(reload);
     return () => {
-      rev.current++;
+      pending.current?.abort();
     };
   }, [reload]);
   useEffect(() => {
     const nav = () => {
-        go(location.hash.slice(1) || initial);
+        const next = location.hash.slice(1) || initial;
+        if (next === 'desk') date(moscowClock().date);
+        go(next);
         showMenu(null);
       },
       key = (e: KeyboardEvent) => {
@@ -136,7 +170,7 @@ export default function Account({
     const controller = new AbortController();
     let checking = false;
     const check = async () => {
-      if (checking || document.hidden || controller.signal.aborted) return;
+      if (checking || pending.current || document.hidden || controller.signal.aborted) return;
       checking = true;
       try {
         const live = await api<{
@@ -147,8 +181,9 @@ export default function Account({
         if (controller.signal.aborted) return;
         if (live.username !== u.username)
           window.dispatchEvent(new Event('session-ended'));
-        else if (live.today !== d.today && d.date === d.today) date(live.today);
-        else if (
+        else if (live.today !== d.today && d.date === d.today) {
+          if (!editor) date(live.today);
+        } else if (
           live.revision !== d.calendar_revision ||
           live.today !== d.today
         )
@@ -169,7 +204,7 @@ export default function Account({
       window.removeEventListener('focus', check);
       document.removeEventListener('visibilitychange', check);
     };
-  }, [d?.calendar_revision, d?.today, d?.date, u.username, reload]);
+  }, [d?.calendar_revision, d?.today, d?.date, u.username, reload, editor]);
   const edit: Edit = (kind, id, initial) => {
     showMenu(null);
     open({ kind, id, initial });
@@ -268,7 +303,7 @@ export default function Account({
           </>
         )}
         {selected === 'workshop' && d && (
-          <Appearance key={u.username} entry={settings} reload={reload} />
+          <Appearance username={u.username} key={u.username} entry={settings} reload={reload} />
         )}
         {selected === 'workshop' && (
           <>
@@ -366,6 +401,7 @@ export default function Account({
                       run(async () => {
                         const item = d.records.find((r) => r.kind === 'layout');
                         await api('changes', {
+                          username: d.username,
                           changes: [
                             {
                               kind: 'layout',
@@ -558,6 +594,7 @@ export default function Account({
       <Dock selected={selected} navigate={navigate} />
       {menu && (
         <Search
+          journal={() => academy('journal')}
           valid={valid}
           navigate={navigate}
           d={d}

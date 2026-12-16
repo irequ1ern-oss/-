@@ -110,12 +110,14 @@ export function Launcher({ navigate }: { navigate: Navigate }) {
   );
 }
 export function Search({
+  journal,
   valid,
   navigate,
   d,
   edit,
   close,
 }: {
+  journal: () => void;
   valid: string[];
   navigate: Navigate;
   d: Desk | null;
@@ -129,7 +131,7 @@ export function Search({
   const actions: [string, () => void][] = d
     ? [
         ['Новая задача', () => edit('task')],
-        ['Отметить урок', () => navigate('academy')],
+        ['Отметить урок', journal],
         ['Записать оценку', () => edit('grade')],
       ]
     : [];

@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'preact/hooks';
-import { moscowClock, toMinutes } from '../core/time';
+import { useState } from 'preact/hooks';
+import { useClock } from './useClock';
 import { Sheet } from './Sheet';
-import { countdown, lessonClock, pairsFor } from './lessonClock';
+import { countdown, gapMinutes, lessonClock, pairsFor } from './lessonClock';
 import type { Lesson } from './client';
 
 export function LessonTimer({
@@ -13,25 +13,8 @@ export function LessonTimer({
   date: string;
   compact?: boolean;
 }) {
-  const [clock, tick] = useState(moscowClock),
-    [open, show] = useState(false);
-  useEffect(() => {
-    let interval: number | undefined;
-    const sync = () => {
-      clearInterval(interval);
-      tick(moscowClock());
-      if (!document.hidden)
-        interval = window.setInterval(() => tick(moscowClock()), 1000);
-    };
-    sync();
-    document.addEventListener('visibilitychange', sync);
-    window.addEventListener('pageshow', sync);
-    return () => {
-      clearInterval(interval);
-      document.removeEventListener('visibilitychange', sync);
-      window.removeEventListener('pageshow', sync);
-    };
-  }, []);
+  const clock = useClock(true);
+  const [open, show] = useState(false);
   const current = lessonClock(lessons, date, clock);
   if (!current) return null;
   return (
@@ -61,15 +44,18 @@ export function LessonTimer({
       </button>
       {open && (
         <Sheet title="Шкала дня" close={() => show(false)}>
-          {pairsFor(lessons).map((p) => (
+          {pairsFor(lessons).map((p, index, groups) => (
             <section key={p.lessons[0].start}>
+              {gapMinutes(groups[index - 1]?.lessons.at(-1), p.lessons[0]) > 0 && (
+                <small>Перемена · {gapMinutes(groups[index - 1].lessons.at(-1), p.lessons[0])} мин</small>
+              )}
               <h3>{p.number ? 'Пара ' + p.number : 'Занятие'}</h3>
               {p.lessons.map((l, i) => (
                 <div key={l.start}>
-                  {i > 0 && (
+                  {gapMinutes(p.lessons[i - 1], l) > 0 && (
                     <small>
                       Перемена ·{' '}
-                      {toMinutes(l.start) - toMinutes(p.lessons[i - 1].end)} мин
+                      {gapMinutes(p.lessons[i - 1], l)} мин
                     </small>
                   )}
                   <p>

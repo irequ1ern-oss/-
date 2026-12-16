@@ -10,6 +10,7 @@ export function commute(d: Pick<Desk,'records'>) {
 
 export function CommuteSettings({d,reload}:{d:Desk;reload:()=>Promise<void>}) {
   const route=commute(d);
+  const [version,advance]=useState(route.entry?.version??0);
   const [mode,setMode]=useState(route.scheduled?'scheduled':'duration');
   const [incoming,setIncoming]=useState(String(route.inbound??''));
   const [outgoing,setOutgoing]=useState(String(route.outbound??''));
@@ -17,9 +18,9 @@ export function CommuteSettings({d,reload}:{d:Desk;reload:()=>Promise<void>}) {
   return <form class="rq-card" onSubmit={async e=>{
     e.preventDefault();setBusy(true);say('');
     try{
-      await api('changes',{changes:[{kind:'commute',id:'default',version:route.entry?.version??0,data:{
+      await api('changes',{username:d.username,changes:[{kind:'commute',id:'default',version,data:{
         mode,inbound_minutes:incoming===''?null:Number(incoming),outbound_minutes:outgoing===''?null:Number(outgoing),
-      }}]});await reload();say('Маршрут сохранён');
+      }}]});advance(version+1);await reload();say('Маршрут сохранён');
     }catch(err){say((err as Error).message)}finally{setBusy(false)}
   }}>
     <h2>Моя дорога</h2>

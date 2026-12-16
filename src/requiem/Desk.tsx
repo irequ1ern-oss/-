@@ -2,13 +2,14 @@ import { DirectJourney, commute } from './Commute';
 import { Choice, contexts } from './Choice';
 import { AttendanceFacts } from './AttendanceFacts';
 import { LessonTimer } from './LessonTimer';
-import { pairsFor } from './lessonClock';
+import { useClock } from './useClock';
+import { gapMinutes, pairsFor } from './lessonClock';
 import { SwipeRow } from '../ui/SwipeRow';
 import { Fragment } from 'preact';
 import { Sheet } from './Sheet';
 import { Icon } from '../ui/Icon';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { moscowClock, toMinutes } from '../core/time';
+import { useRef, useState } from 'preact/hooks';
+import { toMinutes } from '../core/time';
 import {
   api,
   hm,
@@ -104,11 +105,7 @@ export function Dashboard({
   journal,
   stats,
 }: Props & { journal: () => void; stats: () => void }) {
-  const [clock, tick] = useState(moscowClock());
-  useEffect(() => {
-    const t = setInterval(() => tick(moscowClock()), 1000);
-    return () => clearInterval(t);
-  }, []);
+  const clock = useClock();
   const pref = layout(d),
     current = d.lessons.find(
       (l) => l.start <= hm(clock.minutes) && l.end > hm(clock.minutes),
@@ -131,6 +128,7 @@ export function Dashboard({
     run(async () => {
       const entry = d.records.find((r) => r.kind === 'layout');
       await api('changes', {
+        username: d.username,
         changes: [
           {
             kind: 'layout',
@@ -160,7 +158,6 @@ export function Dashboard({
     travel: () => (
       <TravelCard
         d={d}
-        clock={clock.minutes + (clock.seconds % 60) / 60}
         edit={edit}
       />
     ),
@@ -357,14 +354,15 @@ export function Dashboard({
 }
 export function TravelCard({
   d,
-  clock,
   edit,
 }: {
   d: Desk;
-  clock: number;
   edit: Edit;
 }) {
-  if (!commute(d).scheduled) return <DirectJourney key={d.date} d={d} />;
+  const scheduled = commute(d).scheduled;
+  const current = useClock(scheduled);
+  const clock = current.seconds / 60;
+  if (!scheduled) return <DirectJourney key={d.date} d={d} />;
   const p = d.records.find((e) => e.kind === 'travel')?.data ?? {};
   const legacy = !commute(d).entry;
   const access =
@@ -387,7 +385,7 @@ export function TravelCard({
     .filter(
       (e) =>
         e.dep - access - boarding >=
-        (d.date === moscowClock().date ? clock : 0),
+        (d.date === current.date ? clock : 0),
     )
     .sort((a, b) => a.dep - b.dep)[0];
   if (!train)
@@ -407,7 +405,7 @@ export function TravelCard({
       </p>
       <div class="rq-big">{hm(leave)}</div>
       <p>
-        {d.date !== moscowClock().date
+        {d.date !== current.date
           ? 'Комфортный выход'
           : remaining > 0
             ? 'Выйти через ' + remaining + ' мин'
@@ -428,12 +426,8 @@ export function TravelCard({
 export function Attendance({ d, run, reload }: Props) {
   const [active, choose] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [now, tick] = useState(moscowClock);
+  const now = useClock();
   const lock = useRef(false);
-  useEffect(() => {
-    const timer = setInterval(() => tick(moscowClock()), 15000);
-    return () => clearInterval(timer);
-  }, []);
   const marks = new Map(
     d.records
       .filter((r) => r.kind === 'attendance' && r.data.date === d.date)
@@ -463,7 +457,7 @@ export function Attendance({ d, run, reload }: Props) {
     setBusy(true);
     await run(async () => {
       try {
-        await api('changes', { changes: undo });
+        await api('changes', { username: d.username, changes: undo });
         setUndo(null);
         await reload();
       } finally {
@@ -495,7 +489,7 @@ export function Attendance({ d, run, reload }: Props) {
             },
           }));
         if (changes.length) {
-          await api('changes', { changes });
+          await api('changes', { username: d.username, changes });
           setUndo(
             changes.map((c) => ({
               ...c,
@@ -561,7 +555,11 @@ export function Attendance({ d, run, reload }: Props) {
               {remaining.length}
             </button>
           )}
-          {pairsFor(d.lessons).map((pair, pi) => (
+          {pairsFor(d.lessons).map((pair, pi, groups) => (
+            <Fragment key={pair.lessons[0].start}>
+            {gapMinutes(groups[pi - 1]?.lessons.at(-1), pair.lessons[0]) > 0 && (
+              <small class="break-line">Перемена · {gapMinutes(groups[pi - 1].lessons.at(-1), pair.lessons[0])} мин</small>
+            )}
             <details
               class="lesson-pair"
               key={pair.lessons[0].start}
@@ -598,7 +596,7 @@ export function Attendance({ d, run, reload }: Props) {
                   : String(marks.get(l.start)?.data.status ?? '');
                 return (
                   <Fragment key={l.start}>
-                    {i > 0 && (
+                    {gapMinutes(pair.lessons[i - 1], l) > 0 && (
                       <small class="break-line">
                         Перемена ·{' '}
                         {toMinutes(l.start) -
@@ -701,6 +699,7 @@ export function Attendance({ d, run, reload }: Props) {
                 );
               })}
             </details>
+            </Fragment>
           ))}
         </>
       ) : (
@@ -735,6 +734,7 @@ export function Attendance({ d, run, reload }: Props) {
                 );
               const version = prior?.version ?? 0;
               await api('changes', {
+                username: d.username,
                 changes: [{ kind: 'makeup', id, version, data }],
               });
               setUndo([

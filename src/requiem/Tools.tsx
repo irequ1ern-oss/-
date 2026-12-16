@@ -118,6 +118,7 @@ export function ArchiveList({
               onClick={() =>
                 run(async () => {
                   await api('changes', {
+                    username: d.username,
                     changes: [
                       {
                         kind: r.kind,
@@ -143,6 +144,7 @@ export function ArchiveList({
               }
               run(async () => {
                 await api('changes', {
+                  username: d.username,
                   changes: [
                     { kind: r.kind, id: r.id, version: r.version, data: null },
                   ],
@@ -822,6 +824,7 @@ export function Oracle({ d, run }: { d: Desk; run: Runner }) {
   useEffect(() => {
     let live = true;
     const load = () => {
+      if (document.hidden) return;
       api<typeof list>('oracle/notices')
         .then((v) => {
           if (live) show(v);
@@ -830,8 +833,10 @@ export function Oracle({ d, run }: { d: Desk; run: Runner }) {
     };
     load();
     const id = setInterval(load, 30000);
+    document.addEventListener('visibilitychange', load);
     return () => {
       live = false;
+      document.removeEventListener('visibilitychange', load);
       clearInterval(id);
     };
   }, []);

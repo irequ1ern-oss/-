@@ -12,6 +12,10 @@ export function Password({ changed }: { changed?: () => void }) {
       onSubmit={async (e) => {
         e.preventDefault();
         if (busy) return;
+        if (changed && old === newPwd) {
+          say('Новый пароль должен отличаться от временного.');
+          return;
+        }
         wait(true);
         say('');
         try {
@@ -27,9 +31,11 @@ export function Password({ changed }: { changed?: () => void }) {
         }
       }}
     >
-      <h2>Сменить пароль</h2>
+      {changed ? (
+        <p>Введи временный пароль, с которым ты вошёл, и придумай новый длиной от 12 до 128 символов.</p>
+      ) : <h2>Сменить пароль</h2>}
       <label>
-        Текущий пароль
+        {changed ? 'Временный пароль' : 'Текущий пароль'}
         <input
           type="password"
           autoComplete="current-password"

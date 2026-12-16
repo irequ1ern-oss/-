@@ -155,8 +155,25 @@ export async function api<T>(
   body?: unknown,
   signal?: AbortSignal,
 ): Promise<T> {
-  const response = await apiResponse(path, body, signal);
-  return response.json();
+  // Bound JSON requests through body consumption. The AI stream has its own lifecycle.
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  if (signal?.aborted) cancel();
+  else signal?.addEventListener('abort', cancel, { once: true });
+  const timer = setTimeout(cancel, body === undefined ? 20000 : 45000);
+  try {
+    const response = await apiResponse(path, body, controller.signal);
+    return await response.json();
+  } catch (error) {
+    if (controller.signal.aborted && !signal?.aborted)
+      throw new Error(body === undefined
+        ? 'Сервер долго не отвечает. Повтори загрузку.'
+        : 'Нет подтверждения от сервера. Проверь результат перед повторной отправкой.');
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', cancel);
+  }
 }
 export const hm = (m: number | null | undefined) =>
   m == null
