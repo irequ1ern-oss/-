@@ -27,7 +27,7 @@ def select_date(page, value, field="Учебная дата"):
 
 
 def check_gateway(page, context, username, password):
-    heading = page.get_by_role("heading", name="REQUIEM", exact=True)
+    heading = page.get_by_role("heading", name="NYX", exact=True)
     expect(heading).to_be_visible()
     expect(page.get_by_text("Доступ выдаёт администратор.")).to_have_count(0)
     expect(page.get_by_role("button", name="Создать аккаунт")).to_have_count(0)
@@ -56,8 +56,10 @@ def check_gateway(page, context, username, password):
     page.evaluate("document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).map(a=>a.finish())")
     user.focus()
     expect(word).to_have_css("opacity", "1")
+    # Labels remain legible above the value, including autofilled values.
+    assert word.bounding_box()["y"] + word.bounding_box()["height"] <= user.bounding_box()["y"] + 1
     user.fill("x")
-    expect(word).to_have_css("opacity", "0")
+    expect(word).to_have_css("opacity", "1")
     user.fill("")
     expect(word).to_have_css("opacity", "1")
     expect(user).to_have_attribute("autocomplete", "username")
@@ -69,11 +71,11 @@ def check_gateway(page, context, username, password):
     root = cdp.send("DOM.getDocument")["root"]["nodeId"]
     node = cdp.send("DOM.querySelector", {"nodeId":root, "selector":"#gateway-username"})["nodeId"]
     cdp.send("CSS.forcePseudoState", {"nodeId":node,"forcedPseudoClasses":["autofill"]})
-    expect(word).to_have_css("opacity", "0")
+    expect(word).to_have_css("opacity", "1")
     cdp.send("CSS.forcePseudoState", {"nodeId":node,"forcedPseudoClasses":[]})
     cdp.detach()
     user.evaluate("(el, value) => {el.value = value}", username)
-    expect(word).to_have_css("opacity", "0")
+    expect(word).to_have_css("opacity", "1")
     secret.fill("invalid-browser-fixture")
     secret.press("Tab")
     expect(page.get_by_role("button", name="Показать пароль")).to_be_focused()
@@ -165,6 +167,18 @@ def check(page, context, origin, database):
     nav.get_by_role("button",name="Сегодня",exact=True).click()
     select_date(page, "2026-11-27")
     expect(page.locator(".rq-cover")).to_contain_text("27.11.2026")
+    page.get_by_role("button", name="Компоновка", exact=True).click()
+    layout = page.get_by_role("dialog", name="Компоновка")
+    expect(layout.locator(".layout-item").first).to_be_visible()
+    layout.get_by_role("button", name="Закрыть", exact=True).click()
+    slot = page.locator(".day-line button.slot").last
+    expect(slot).to_be_visible()
+    start = slot.locator("time").first.inner_text()
+    expect(slot.locator(".slot-name small")).not_to_be_empty()
+    slot.click()
+    lesson = page.get_by_role("dialog")
+    expect(lesson.locator(".lesson-meta")).to_contain_text(start)
+    lesson.get_by_role("button", name="Закрыть", exact=True).click()
     nav.get_by_role("button", name="Сегодня", exact=True).click()
     today = page.evaluate("new Intl.DateTimeFormat('ru-RU', {timeZone:'Europe/Moscow'}).format(new Date())")
     expect(page.locator(".rq-cover")).to_contain_text(today)
@@ -256,6 +270,12 @@ def check(page, context, origin, database):
     nav.get_by_role("button", name="Аналитика", exact=True).click()
     stats = page.locator(".study-stats")
     expect(stats.locator(".study-rate")).to_contain_text("Посещено")
+    stats.locator(".absences").click()
+    page.get_by_role("dialog", name="Пропуски").locator(".absence-link").first.click()
+    mark = page.get_by_role("dialog")
+    expect(mark.get_by_role("button", name="Пропуск", exact=True)).to_have_attribute("aria-pressed", "true")
+    mark.get_by_role("button", name="Закрыть", exact=True).click()
+    nav.get_by_role("button", name="Аналитика", exact=True).click()
     stats.get_by_role("button", name="По дням недели").click()
     expect(stats.locator(".study-bars")).to_contain_text("Пятница")
     assert page.evaluate("document.documentElement.scrollWidth") <= 320
@@ -382,7 +402,7 @@ def check(page, context, origin, database):
         ).fetchall()
         assert sorted(rows) == [("Сохранить после обрыва связи",), ("Уникальная задача для проверки",)], rows
     page.get_by_role("button", name="Выйти", exact=True).click()
-    expect(page.get_by_role("heading", name="Requiem")).to_be_visible()
+    expect(page.get_by_role("heading", name="NYX")).to_be_visible()
     page.get_by_label("Логин", exact=True).fill(username)
     page.get_by_label("Пароль", exact=True).fill(password)
     page.get_by_role("button", name="Войти", exact=True).click()

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, apiResponse, hm } from './client';
 import { readEvents } from './stream';
+import { Icon } from '../ui/Icon';
+import { Silk } from './Silk';
 import { Core } from './Core';
 import type { Edit } from './Desk';
 interface Call {
@@ -40,6 +42,7 @@ export function Shay({
       null,
     );
   const [applied, markApplied] = useState<string[]>([]);
+  const field = useRef<HTMLTextAreaElement>(null);
   const controller = useRef<AbortController | null>(null);
   useEffect(() => {
     let alive = true;
@@ -125,13 +128,23 @@ export function Shay({
   }
   return (
     <section class={"rq-card assistant-view"+(items.length||busy?" conversation":"")}>
-      <div class="assistant-orb"><Core state={error?"error":busy?(partial?"generating":actions.length?"tool":"thinking"):"idle"}/></div>
+      <div class="assistant-orb">{!items.length && !busy && <Silk compact />}<Core state={error?"error":busy?(partial?"generating":actions.length?"tool":"thinking"):"idle"}/></div>
       <header>
         <h2>{items.length||busy?"Ассистент":"Чем помочь с учёбой?"}</h2>
         <button onClick={() => edit('chat_settings', 'default')}>
           Модель и стиль
         </button>
       </header>
+      {!items.length && !busy && !text && <div class="prompt-list">
+        {[
+          ['План на завтра', 'Составь план на завтра по расписанию и ближайшим дедлайнам.'],
+          ['Посещаемость', 'По каким предметам у меня самая низкая посещаемость?'],
+          ['Срочные дела', 'Какие задачи с ближайшим сроком стоит закрыть сегодня?'],
+        ].map(([label, prompt]) => <button key={label} onClick={() => {
+          write(prompt);
+          field.current?.focus();
+        }}>{label}<Icon name="arrow-right" size={16}/></button>)}
+      </div>}
       {items.map((i) => (
         <article class="chat" key={i.id}>
           <strong>{i.question}</strong>
@@ -220,6 +233,7 @@ export function Shay({
         <label>
           Запрос к ассистенту
           <textarea
+            ref={field}
             value={text}
             maxLength={3500}
             placeholder="Что мне стоит запланировать на завтра?"

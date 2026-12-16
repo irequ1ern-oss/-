@@ -1,6 +1,8 @@
 import { DirectJourney, commute } from './Commute';
 import { Choice, contexts } from './Choice';
 import { AttendanceFacts } from './AttendanceFacts';
+import { DayLine, roomLabel } from './DayLine';
+import { Silk } from './Silk';
 import { LessonTimer } from './LessonTimer';
 import { useClock } from './useClock';
 import { gapMinutes, pairsFor } from './lessonClock';
@@ -8,7 +10,7 @@ import { SwipeRow } from '../ui/SwipeRow';
 import { Fragment } from 'preact';
 import { Sheet } from './Sheet';
 import { Icon } from '../ui/Icon';
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { toMinutes } from '../core/time';
 import {
   api,
@@ -104,7 +106,8 @@ export function Dashboard({
   reload,
   journal,
   stats,
-}: Props & { journal: () => void; stats: () => void }) {
+  openLesson,
+}: Props & { journal: () => void; stats: () => void; openLesson: (start: string) => void }) {
   const clock = useClock();
   const pref = layout(d),
     current = d.lessons.find(
@@ -113,6 +116,13 @@ export function Dashboard({
     onDate = clock.date === d.date;
   const first = d.lessons[0],
     last = d.lessons.at(-1);
+  const next = onDate ? d.lessons.find(l => toMinutes(l.start) > clock.minutes) : first;
+  const featured = onDate ? current ?? next : first;
+  const recorded = new Set(d.records.filter(r => r.kind === 'attendance' &&
+    r.data.date === d.date).map(r => r.data.start));
+  const pending = d.lessons.filter(l => !recorded.has(l.start) &&
+    (d.date < clock.date || (onDate && toMinutes(l.start) <= clock.minutes)));
+  const quick = current && onDate && !recorded.has(current.start) ? current : pending[0];
   const auto =
     clock.minutes < toMinutes(first?.start ?? '09:00')
       ? 'Dawn'
@@ -124,8 +134,14 @@ export function Dashboard({
   const context = pref.context === 'auto' ? auto : pref.context;
   const plan = d.scenario;
   const [custom, customize] = useState(false);
+  const [saving, save] = useState(false);
+  const [layoutError, report] = useState('');
   const update = (patch: Partial<typeof pref>) =>
     run(async () => {
+      if (saving) return;
+      save(true);
+      report('');
+      try {
       const entry = d.records.find((r) => r.kind === 'layout');
       await api('changes', {
         username: d.username,
@@ -139,22 +155,16 @@ export function Dashboard({
         ],
       });
       await reload();
+      } catch (e) {
+        report((e as Error).message);
+        if (!custom) throw e;
+      } finally {
+        save(false);
+      }
     });
   const actions: Record<string, () => preact.ComponentChildren> = {
-    bells: () => (
-      <>
-        <div class="rq-timeline">
-          {d.lessons.map((l) => (
-            <div class={d.date === clock.date && l === current ? 'active' : ''}>
-              <time>{l.start}</time>
-              <span>{l.title}</span>
-              <small>{l.room}</small>
-            </div>
-          ))}
-          {!first && <p>Свободный день</p>}
-        </div>
-      </>
-    ),
+    bells: () => <DayLine lessons={d.lessons} date={d.date}
+      records={d.records} open={openLesson} />,
     travel: () => (
       <TravelCard
         d={d}
@@ -169,9 +179,12 @@ export function Dashboard({
           .sort((a, b) => (a.percent ?? 0) - (b.percent ?? 0))
           .slice(0, 5)
           .map((s) => (
-            <p>
-              {d.subjects[s.subject].short} <b>{s.percent}%</b>
-            </p>
+            <button key={s.subject} class="risk-row" onClick={stats}>
+              <span>{d.subjects[s.subject]?.short ?? s.subject}</span>
+              <progress max={100} value={s.percent ?? 0} />
+              <b>{s.percent == null ? '—' : s.percent + '%'}</b>
+              <Icon name="caret-right" size={16} />
+            </button>
           ))}
         {!d.stats.some((s) => s.total) && (
           <p>Первая отметка в журнале откроет статистику.</p>
@@ -216,41 +229,51 @@ export function Dashboard({
     Nocturne: 'tomorrow',
   };
   const ordered = pref.order.filter((k) => k in panels);
-  const focus = preferred[context];
+  const focus = onDate ? preferred[context] : 'bells';
   return (
     <>
       <div class="rq-cover">
-        {onDate && <LessonTimer lessons={d.lessons} date={d.date} />}
-        <p>
-          {onDate ? contexts.find((c) => c.id === context)?.label + ' · ' : ''}
-          {d.date.split('-').reverse().join('.')}
-        </p>
-        <h1>
-          {!onDate
-            ? 'План дня'
-            : !d.lessons.length
-              ? 'День без занятий'
-              : {
-                  Dawn: 'Перед дорогой',
-                  Execution: 'Учебный день',
-                  Departure: 'Пора домой',
-                  Nocturne: 'Вечерний обзор',
-                }[context]}
-        </h1>
+        <Silk compact />
+        <div class="day-caption">
+          <h1>{onDate ? 'Сегодня' : 'План дня'}</h1>
+          <time dateTime={d.date}>{d.date.split('-').reverse().join('.')}</time>
+        </div>
+        <div class="day-focus">
+          {onDate && <LessonTimer lessons={d.lessons} date={d.date} openLesson={openLesson} />}
+          <div class="day-lead">
+            {featured ? <>
+              <small>{!onDate ? 'Первый урок' : current ? 'Сейчас' : next === first ? 'Начало занятий' : 'После перемены'}</small>
+              <button onClick={() => openLesson(featured.start)} aria-haspopup="dialog">
+                {featured.title}<Icon name="caret-right" size={19} />
+              </button>
+              <div>{featured.start}–{featured.end} · {roomLabel(featured.room)}</div>
+              {featured.teacher && <div>{featured.teacher}</div>}
+              {onDate && current && next && <p>Далее · {next.start} {next.title} · {roomLabel(next.room)}</p>}
+            </> : <>
+              <small>{first ? 'Занятия завершены' : 'Расписание'}</small>
+              <strong>{!first ? 'День без занятий' : pending.length
+                ? 'Без отметки · ' + pending.length : 'День закрыт'}</strong>
+              {onDate && d.tomorrow[0] && <p>Завтра в {d.tomorrow[0].start} · {d.tomorrow[0].title} · {roomLabel(d.tomorrow[0].room)}</p>}
+            </>}
+          </div>
+        </div>
         <div class="inline">
           <Choice
             title="Режим обзора"
             value={pref.context}
             options={contexts}
-            change={(context) => update({ context })}
+            change={(context) => {
+              const lead = preferred[context === 'auto' ? auto : context];
+              update({ context, order: [lead, ...ordered.filter(k => k !== lead)] });
+            }}
           />
-          <button onClick={() => customize(!custom)}>Компоновка</button>
+          <button aria-haspopup="dialog" onClick={() => customize(true)}><Icon name="gear-six" size={17} />Компоновка</button>
         </div>
       </div>
       <div class="desk-shortcuts">
-        <button onClick={journal}>
+        <button onClick={() => quick ? openLesson(quick.start) : journal()}>
           <Icon name="check-circle" size={19} />
-          Отметить урок
+          {quick ? 'Отметить урок' : 'Журнал'}
         </button>
         <button onClick={stats}>
           <Icon name="trend-up" size={19} />
@@ -258,9 +281,10 @@ export function Dashboard({
         </button>
       </div>
       {custom && (
-        <section class="rq-card">
-          <h2>Компоновка</h2>
-          <p>Выбери готовый набор карточек или настрой порядок вручную.</p>
+        <Sheet title="Компоновка" close={() => customize(false)}>
+          {layoutError && <p role="alert">{layoutError}</p>}
+          <fieldset class="layout-options" disabled={saving} aria-busy={saving}>
+          <p>Выбери набор или измени порядок карточек. Ширина применяется на больших экранах.</p>
           <div class="rq-presets">
             {[
               { name: 'Все карточки', keys: defaultLayout.order },
@@ -292,7 +316,7 @@ export function Dashboard({
             ))}
           </div>
           {ordered.map((k, i) => (
-            <div class="line">
+            <div class="layout-item" key={k}>
               <span>{panels[k as keyof typeof panels]}</span>
               <button
                 disabled={i === 0}
@@ -302,7 +326,14 @@ export function Dashboard({
                   update({ order: a });
                 }}
               >
-                Выше
+                <Icon name="caret-up" label={'Выше · ' + panels[k as keyof typeof panels]} size={18} />
+              </button>
+              <button disabled={i === ordered.length - 1} onClick={() => {
+                const a = [...ordered];
+                [a[i + 1], a[i]] = [a[i], a[i + 1]];
+                update({ order: a });
+              }}>
+                <Icon name="caret-down" label={'Ниже · ' + panels[k as keyof typeof panels]} size={18} />
               </button>
               <button
                 onClick={() =>
@@ -328,12 +359,12 @@ export function Dashboard({
               </button>
             </div>
           ))}
-        </section>
+          </fieldset>
+        </Sheet>
       )}
       <div class="rq-grid">
         {[...ordered]
           .sort((a, b) =>
-            pref.context === 'auto' &&
             !d.records.some((r) => r.kind === 'layout')
               ? Number(b === focus) - Number(a === focus)
               : 0,
@@ -423,8 +454,15 @@ export function TravelCard({
     </>
   );
 }
-export function Attendance({ d, run, reload }: Props) {
-  const [active, choose] = useState<string | null>(null);
+export function Attendance({ d, run, reload, initial, consumed }: Props & {
+  initial?: string;
+  consumed: () => void;
+}) {
+  const [active, choose] = useState<string | null>(initial ?? null);
+  const [selected] = useState(initial);
+  useEffect(() => {
+    if (initial) consumed();
+  }, [initial]);
   const [busy, setBusy] = useState(false);
   const now = useClock();
   const lock = useRef(false);
@@ -450,6 +488,8 @@ export function Attendance({ d, run, reload }: Props) {
     return value?.data.subject === l.subject ? value : undefined;
   }
   const lesson = d.lessons.find((l) => l.start === active);
+  const logged = d.lessons.filter(l => marks.has(l.start) && !marks.get(l.start)?.schedule_conflict);
+  const missed = logged.filter(l => marks.get(l.start)?.data.status === 'absent');
   const [undo, setUndo] = useState<Change[] | null>(null);
   async function revert() {
     if (!undo || lock.current) return;
@@ -530,16 +570,21 @@ export function Attendance({ d, run, reload }: Props) {
       )}
       {d.lessons.length ? (
         <>
-          <p>
-            Отмечено{' '}
-            {
-              d.lessons.filter(
-                (l) =>
-                  marks.has(l.start) && !marks.get(l.start)?.schedule_conflict,
-              ).length
-            }{' '}
-            из {d.lessons.length} · {d.date.split('-').reverse().join('.')}
-          </p>
+          <div class="journal-overview">
+            <span>Отмечено <b>{logged.length} из {d.lessons.length}</b></span>
+            <span>Пропуски <b>{missed.length}</b></span>
+          </div>
+          <div class="day-strip" aria-label="Отметки за день">
+            {d.lessons.map(l => {
+              const m = marks.get(l.start);
+              const status = !m || m.schedule_conflict ? '' : String(m.data.status);
+              return <button key={l.start} data-tone={status} aria-haspopup="dialog"
+                aria-label={l.title + ' · ' + l.start + ' · ' + (words[status] ?? 'Без отметки')}
+                disabled={busy} onClick={() => choose(l.start)}>
+                <span/>{l.start}
+              </button>;
+            })}
+          </div>
           {remaining.length > 0 && (
             <button
               class="journal-bulk"
@@ -563,7 +608,7 @@ export function Attendance({ d, run, reload }: Props) {
             <details
               class="lesson-pair"
               key={pair.lessons[0].start}
-              open={pi === 0}
+              open={selected ? pair.lessons.some(l => l.start === selected) : pi === 0}
             >
               <summary>
                 <strong>
@@ -571,12 +616,13 @@ export function Attendance({ d, run, reload }: Props) {
                   {[...new Set(pair.lessons.map((l) => l.title))].join(' / ')}
                 </strong>
                 <small>
-                  {pair.lessons[0].start}–{pair.lessons.at(-1)?.end} · уроков{' '}
-                  {pair.lessons.length}
+                  {pair.lessons[0].start}–{pair.lessons.at(-1)?.end} ·{' '}
+                  {[...new Set(pair.lessons.map(l => roomLabel(l.room)))].join(' / ')}
+                  {' · '}{pair.lessons.filter(l => logged.includes(l)).length}/{pair.lessons.length}
                 </small>
               </summary>
               {pair.lessons.length > 1 &&
-                pair.lessons.every((l) => allowed(l.start)) && (
+                pair.lessons.every((l) => allowed(l.start) && !marks.has(l.start)) && (
                   <button
                     disabled={busy}
                     onClick={() =>
@@ -640,10 +686,10 @@ export function Attendance({ d, run, reload }: Props) {
                           }
                         }}
                       >
-                        <div>
+                        <button class="lesson-info" disabled={busy} onClick={() => choose(l.start)} aria-haspopup="dialog">
                           <small>
                             {l.start} – {l.end}
-                            {l.room && ' · ' + l.room}
+                            {' · ' + roomLabel(l.room)}
                             {l.teacher && ' · ' + l.teacher}
                           </small>
                           <strong>{l.title}</strong>
@@ -663,7 +709,7 @@ export function Attendance({ d, run, reload }: Props) {
                                 .join('.')}
                             </small>
                           )}
-                        </div>
+                        </button>
                         <div class="mark-actions">
                           {!status && allowed(l.start) && (
                             <button
@@ -706,15 +752,26 @@ export function Attendance({ d, run, reload }: Props) {
         <p>В расписании на этот день нет уроков.</p>
       )}
       {lesson && (
-        <Sheet title={'Отметка · ' + lesson.start} close={() => choose(null)}>
-          <p>{lesson.title}</p>
+        <Sheet title={lesson.title} close={() => choose(null)}>
+          <p class="lesson-meta">
+            {d.date.split('-').reverse().join('.')} · {lesson.start}–{lesson.end}<br/>
+            {roomLabel(lesson.room)}{lesson.teacher && ' · ' + lesson.teacher}
+          </p>
+          {!allowed(lesson.start) ? <p>{marks.get(lesson.start)?.schedule_conflict
+            ? 'Расписание изменилось. Старая отметка осталась в истории.'
+            : 'Отметить посещение можно с начала урока.'}</p> : <>
+          <h3>Посещение</h3>
           <div class="mark-options">
             {['present', 'absent', 'late', 'excused'].map((s) => (
               <button
                 key={s}
+                data-tone={s}
+                disabled={busy}
                 aria-pressed={marks.get(lesson.start)?.data.status === s}
                 onClick={() => mark([lesson.start], s)}
               >
+                <Icon name={s === 'present' ? 'check-circle' : s === 'absent' ? 'calendar-x' :
+                  s === 'late' ? 'clock' : 'shield-check'} size={20} />
                 {words[s]}
               </button>
             ))}
@@ -749,6 +806,7 @@ export function Attendance({ d, run, reload }: Props) {
               await reload();
             }}
           />
+          </>}
         </Sheet>
       )}
     </section>

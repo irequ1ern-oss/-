@@ -5,6 +5,8 @@ import {
   studyInsights,
   type Counts,
 } from './studyInsights';
+import { Icon } from '../ui/Icon';
+import { Sheet } from './Sheet';
 import type { Desk } from './client';
 
 const fmt = (n: number) =>
@@ -38,7 +40,12 @@ function Breakdown({ title, c }: { title: string; c: Counts }) {
     </li>
   );
 }
-export function Statistics({ d, journal }: { d: Desk; journal: () => void }) {
+export function Statistics({ d, journal, openLesson }: {
+  d: Desk;
+  journal: () => void;
+  openLesson: (day: string, start: string) => void;
+}) {
+  const [detail, inspect] = useState(false);
   const [length, choose] = useState(
     Number(d.records.find((r) => r.kind === 'workshop')?.data.stats_days ?? 28),
   );
@@ -56,9 +63,12 @@ export function Statistics({ d, journal }: { d: Desk; journal: () => void }) {
   const subjects = [...current.subjects.entries()].sort(
     (a, b) => (percentage(a[1]) ?? 101) - (percentage(b[1]) ?? 101),
   );
+  const absences = d.records.filter(r => r.kind === 'attendance' && !r.schedule_conflict &&
+    r.data.status === 'absent' && String(r.data.date) >= start && String(r.data.date) <= end)
+    .sort((a,b) => b.id.localeCompare(a.id));
   return (
     <section class="rq-card study-stats">
-      <h2>Посещаемость за период</h2>
+      <h1 class="page-title">Аналитика</h1><h2>Посещаемость за период</h2>
       <div class="rq-segment" aria-label="Период статистики">
         {[7, 28, 90].map((n) => (
           <button key={n} aria-pressed={length === n} onClick={() => choose(n)}>
@@ -110,19 +120,37 @@ export function Statistics({ d, journal }: { d: Desk; journal: () => void }) {
                 counted(previous.total) +
                 ')'}
           </small>
+          <div class="stat-spectrum" aria-label="Распределение отметок">
+            {([['present','Был'],['absent','Пропуск'],['late','Опоздал'],
+              ['partial','Частично'],['excused','Уважительная']] as const).map(([key,label]) =>
+              total[key] > 0 && <span key={key} data-tone={key} style={{flex:total[key]}}
+                title={label + ' · ' + total[key]} />)}
+          </div>
+          {absences.length > 0 && <button class="absences" onClick={() => inspect(true)} aria-haspopup="dialog">
+            <Icon name="calendar-x" size={20}/>Пропуски · {absences.length}<Icon name="caret-right" size={18}/>
+          </button>}
+          {detail && <Sheet title="Пропуски" close={() => inspect(false)}>
+            <p>{dateLabel(start)} — {dateLabel(end)}</p>
+            {absences.map(({id,data}) => <button key={id} class="absence-link"
+              onClick={() => openLesson(String(data.date),String(data.start))}>
+              <span>{d.subjects[String(data.subject)]?.short ?? String(data.subject)}
+                <small>{dateLabel(String(data.date))} · {data.start}–{data.end}</small></span>
+              <Icon name="caret-right" size={18}/>
+            </button>)}
+          </Sheet>}
           <div class="study-numbers">
             {[
               ['Дней с отметками', current.days],
-              ['Пропущено уроков', total.absent],
+              ['Был весь урок', total.present],
               [
-                'Известно пропущенных минут',
+                'Пропущено минут¹',
                 total.present + total.absent + total.partial
                   ? current.missedMinutes
                   : '—',
               ],
               ['Частично посещено', total.partial],
               [
-                'Минут присутствия с известной длительностью',
+                'Минут на уроках¹',
                 total.present + total.absent + total.partial
                   ? current.knownMinutes
                   : '—',
@@ -197,7 +225,7 @@ export function Statistics({ d, journal }: { d: Desk; journal: () => void }) {
         </>
       )}
       <small>
-        Расчёт по отмеченным урокам. Опоздание и частичное присутствие
+        ¹ Минуты учтены только для уроков с известной длительностью присутствия. Расчёт по отмеченным урокам. Опоздание и частичное присутствие
         засчитывают урок. Для опоздания фактическое число минут неизвестно.
         Уважительные и незаполненные уроки исключены из этого показателя. В бюджете дисциплины действуют выбранные для неё правила.
       </small>

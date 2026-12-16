@@ -66,6 +66,7 @@ export default function Account({
       'journal',
     ),
     [focus, filter] = useState(false);
+  const [target, selectLesson] = useState<{day: string; start: string} | null>(null);
   const [restore, stage] = useState<{
     format: number;
     records: unknown[];
@@ -75,6 +76,7 @@ export default function Account({
   const valid = Object.keys(sections).filter((k) => k !== 'admin' || canAdmin);
   const selected = valid.includes(page) ? page : initial;
   const navigate = (k: string) => {
+    if (k !== 'academy') selectLesson(null);
     if (k === 'desk') date(moscowClock().date);
     if (location.hash.slice(1) !== k) location.hash = k;
     go(k);
@@ -213,6 +215,11 @@ export default function Account({
     setStudy('journal');
     navigate(view === 'stats' ? 'stats' : 'academy');
   };
+  const lesson = (day: string, start: string) => {
+    date(day);
+    selectLesson({day, start});
+    academy('journal');
+  };
   const props = d ? { d, edit, run, reload } : null;
   function notebook(file: File | undefined) {
     if (file)
@@ -259,7 +266,7 @@ export default function Account({
     >
       <div class="rq-body">
         <header class="rq-top">
-          <strong class="wordmark">Requiem</strong>
+          <strong class="wordmark" title="Requiem">NYX</strong>
           <div class="inline">
             {<DatePicker label="Учебная дата" value={day} onChange={date} />}
             {u.permissions.ai && selected !== 'shay' && (
@@ -275,7 +282,7 @@ export default function Account({
               onClick={() => showMenu('search')}
               aria-label="Поиск и команды"
             >
-              Поиск <kbd>⌘ K</kbd>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg><kbd>⌘ K</kbd>
             </button>
           </div>
         </header>
@@ -336,17 +343,19 @@ export default function Account({
           <>
             {selected === 'tools' && <Launcher navigate={navigate} />}
             {selected === 'stats' && (
-              <Statistics d={d} journal={() => academy('journal')} />
+              <Statistics d={d} openLesson={lesson} journal={() => academy('journal')} />
             )}
             {selected === 'desk' && (
               <Dashboard
                 {...props}
+                openLesson={(start) => lesson(d.date, start)}
                 journal={() => academy('journal')}
                 stats={() => academy('stats')}
               />
             )}
             {selected === 'academy' && (
               <>
+                <h1 class="page-title">Учёба</h1>
                 <div class="rq-segment academy-tabs" aria-label="Разделы учёбы">
                   {(
                     [
@@ -375,7 +384,9 @@ export default function Account({
                     }}
                   />
                 )}
-                {study === 'journal' && <Attendance key={d.date} {...props} />}
+                {study === 'journal' && <Attendance key={d.date} {...props}
+                  initial={target?.day === d.date ? target.start : undefined}
+                  consumed={() => selectLesson(null)} />}
                 <div class="study-links">
                   <button onClick={() => navigate('tasks')}>Задачи</button>
                   <button onClick={() => navigate('sanctum')}>Материалы</button>

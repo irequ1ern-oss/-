@@ -1,0 +1,277 @@
+/* NYX: a warm reading surface and one accented primary action per view. */
+:root {
+  --title: 'Gateway Cormorant', Georgia, serif;
+  --night: #0b070b;
+  --base: #150f15;
+  --ink: #fff3f1;
+  --muted: #c6b4bd;
+  --line: #ffd9df20;
+}
+.rq-shell, .rq-shell[data-custom-theme=true] {
+  --rose: color-mix(in srgb,var(--user-accent),#fff1e8 66%);
+  --petal: color-mix(in srgb,var(--user-accent),#fff5ed 84%);
+  --tint: color-mix(in srgb,var(--user-accent) 20%,#1a131b);
+  --paper: color-mix(in srgb,var(--user-ground) 70%,#1a0e17);
+  background: radial-gradient(ellipse 75% 440px at 85% 0,
+    color-mix(in srgb,var(--user-accent) calc(25% * var(--aurora-strength)),transparent),transparent),
+    var(--canvas);
+}
+.rq-shell .rq-body {max-width:88rem;padding-top:max(.7rem, env(safe-area-inset-top));padding-bottom:calc(7rem + env(safe-area-inset-bottom))}
+.rq-body .rq-top {margin:0 auto 1rem;min-height:48px;align-items:center}
+.rq-top .wordmark {font:600 1.75rem/1 var(--title)!important;letter-spacing:.16em}
+.rq-top .inline > button {
+  border-radius:99px;background:#ffe5ef09;padding-inline:.8rem;color:var(--ink);
+  gap:.5rem;align-items:center;justify-content:center;min-height:44px;
+}
+.rq-top .date-trigger,.rq-top button[aria-label="Поиск и команды"] {display:inline-flex}
+.rq-top kbd {font:inherit;font-size:.78rem;color:var(--muted)}
+.rq-body .rq-card,.rq-shell[data-custom-theme=true] .rq-body .rq-card {
+  background:linear-gradient(137deg,var(--paper),color-mix(in srgb,var(--user-ground),#08070b 56%));
+  border:1px solid var(--line);border-radius:1.35rem;
+}
+.rq-body h2,.rq-sheet h2,.rq-body .page-title,.rq-body .day-caption h1 {
+  font:600 clamp(1.7rem,3vw,2rem)/1.07 var(--title);letter-spacing:-.02em;
+  overflow-wrap:anywhere;
+}
+.rq-body .page-title,.rq-body .day-caption h1 {
+  font-size:clamp(2.2rem,4vw,3.2rem);margin-bottom:1rem;
+}
+.rq-body .day-caption h1 {margin:0}
+.rq-shell button,.rq-shell summary {touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.rq-shell button {transition:background-color .17s,transform .15s,box-shadow .17s}
+.rq-shell button:enabled:active {transform:scale(.977)}
+.rq-shell :is(button,input,textarea,select):focus-visible {outline-color:var(--rose)}
+.rq-shell :where(input:not([type=checkbox],[type=range]),textarea,select) {background:#0b080cc9}
+.rq-shell button.primary,.rq-shell .desk-shortcuts button:first-child {
+  background:linear-gradient(110deg,#fff1eb,var(--petal));color:#231018;border-color:transparent;font-weight:600;
+}
+.rq-shell .desk-shortcuts button:first-child svg {color:inherit}
+.rq-shell .desk-shortcuts button {border-radius:99px;min-height:46px;background:var(--paper)}
+.rq-shell .rq-dock {
+  background:linear-gradient(126deg,rgb(37 25 32 / var(--glass-alpha,.88)),#110c12ef);
+  border-color:#ffdae42e;box-shadow:0 12px 32px #0008,inset 0 1px #ffdee610;
+  backdrop-filter:blur(24px) saturate(135%);
+}
+.rq-dock button[aria-current=page] {
+  background:linear-gradient(160deg,var(--tint),#ffeff008);
+  color:var(--petal);box-shadow:inset 0 1px #ffffff18;
+}
+.rq-dock button span {font-weight:500;line-height:1.3}
+.rq-dock button svg {transition:transform .23s}
+.rq-dock button[aria-current] svg {transform:translateY(-1px)}
+.rq-shell .rq-segment {border-radius:1.3rem;background:#110d12}
+.rq-shell .rq-segment button {border-radius:1rem;min-width:0;min-height:44px;white-space:normal;overflow-wrap:anywhere}
+.rq-shell .rq-segment button[aria-pressed=true] {background:var(--tint);color:var(--petal)}
+.rq-shell .rq-modal:not(.date-panel) {
+  background:linear-gradient(160deg,var(--paper),#100c11 75%);border-color:#ffe1ee28;
+  box-shadow:0 -16px 70px #0005;color:var(--ink);
+}
+.rq-modal::backdrop {background:#07040893;backdrop-filter:blur(5px)}
+.rq-shell .rq-modal > header {
+  top:-1rem;z-index:2;background:var(--paper);padding:.75rem 0;
+  border-bottom:1px solid var(--line);align-items:center;
+}
+.rq-sheet > header > button {padding:0;border-radius:50%;background:#fff1f309}
+.rq-shell .rq-choice-options {gap:0}
+.rq-shell .rq-choice-options button {min-height:54px;background:none;border:0;border-radius:0;border-bottom:1px solid var(--line)}
+.rq-shell .rq-choice-options button[aria-pressed=true] {color:var(--rose);box-shadow:none;background:#ffc6d809}
+
+/* The overview has a live or next lesson, and a quiet, non-counting end state. */
+.rq-shell .rq-body .rq-cover {
+  padding:clamp(1rem,3vw,2rem);border-radius:1.55rem;border-color:var(--line);
+  background:radial-gradient(ellipse at 85% 4%,var(--tint),transparent 65%),#120b12;
+  display:block;
+}
+.silk.ribbon {height:100%;opacity:calc(var(--aurora-strength,.65) * .68);mask-image:linear-gradient(110deg,transparent 9%,#0009 60%,#000)}
+.rq-shell[data-custom-theme=true] .ribbon {filter:grayscale(.85);mix-blend-mode:luminosity}
+.day-caption,.day-focus,.rq-cover > .inline {display:flex;align-items:center;justify-content:space-between;gap:.6rem}
+.day-caption time {font-size:.84rem;color:var(--petal)}
+.day-focus {padding-block:clamp(.85rem,2vw,1.5rem);justify-content:flex-start;gap:clamp(1rem,4vw,3.5rem)}
+.day-lead {min-width:0;overflow-wrap:anywhere;font-size:.93rem;line-height:1.5;color:var(--muted)}
+.day-lead > small,.launcher section h2 {
+  font:600 .7rem/1.3 Onest,sans-serif;letter-spacing:.13em;text-transform:uppercase;color:var(--rose);
+}
+.day-lead button,.day-lead strong {
+  display:block;text-align:left;background:none;border:0;padding:0;min-height:0;
+  margin:.28rem 0;color:var(--ink);font:550 clamp(1.5rem,3.1vw,2.4rem)/1.15 Onest,sans-serif;
+  letter-spacing:-.04em;overflow-wrap:anywhere;max-width:100%;
+}
+.day-lead button {min-height:44px}
+.day-lead svg {color:var(--rose);vertical-align:middle;margin-left:.4rem}
+.day-lead p {margin:.5rem 0 0;font-size:.85rem;color:var(--petal)}
+.rq-cover > .inline {margin:0;padding-top:.45rem;border-top:1px solid var(--line);justify-content:space-between}
+.rq-cover > .inline > button {display:flex;gap:.45rem;align-items:center;border:0;background:none;color:var(--muted);font-size:.84rem;padding:.3rem;min-height:44px}
+.rq-cover .lesson-hero {
+  flex:none;float:none;margin:0;aspect-ratio:1;width:clamp(11rem,19vw,14rem);
+  background:radial-gradient(circle,#100910 30%,var(--tint) 100%);box-shadow:0 0 42px #770e2c29;
+}
+.rq-cover .lesson-hero svg {width:100%;height:100%}
+.rq-cover .lesson-hero circle {stroke-width:.65}
+.rq-cover .lesson-hero circle+circle {stroke:url(#nyx-clock);stroke-width:1.7;stroke-linecap:round}
+.rq-cover .lesson-hero b {font:350 clamp(2.35rem,4vw,3.6rem)/1.18 Onest,sans-serif;font-variant-numeric:tabular-nums}
+.rq-cover .lesson-hero span {color:var(--rose)}
+.rq-cover .lesson-hero small {display:none}
+.rq-cover .lesson-hero:has(b.long) b {font-size:1.33rem}
+.live-capsule {color:var(--petal)}
+.layout-options .rq-presets {grid-template-columns:1fr}
+.layout-item {
+  display:grid;gap:.35rem;grid-template-columns:44px 44px 1fr 1.2fr;
+  border-top:1px solid var(--line);padding:.75rem 0;
+}
+.layout-item span {grid-column:1/-1;margin-bottom:.3rem;font-weight:550}
+.layout-item button {display:grid;place-items:center;min-height:44px;padding:.2rem;font-size:.85rem}
+.day-line {display:grid;min-width:0}
+.day-line .slot,.risk-row,.absence-link,.absences {
+  display:flex;align-items:center;gap:.65rem;background:none;border:0;
+  text-align:left;padding:.6rem 0;width:100%;min-width:0;
+}
+.day-line .slot {position:relative;min-height:64px}
+.slot-hours {display:grid;flex:none;gap:.16rem;line-height:1.25;font-size:.88rem}
+.slot-hours time+time {color:var(--muted);font-size:.79rem}
+.slot-name {min-width:0;flex:1;overflow-wrap:anywhere;display:grid;gap:.14rem;padding-left:.73rem;border-left:2px solid var(--line)}
+.slot-name strong {font-weight:560}
+.slot-name small,.slot-state small {font-size:.79rem}
+.slot-state {display:grid;text-align:right;max-width:31%;overflow-wrap:anywhere}
+.slot-state:empty {display:none}
+.slot > svg,.risk-row svg,.absence-link svg,.absences svg {color:var(--rose);flex:none}
+.slot-gap {display:flex;align-items:center;gap:.45rem;margin-left:3.3rem;color:var(--muted);font-size:.74rem}
+.slot-gap::after,.break-line::after {content:"";flex:1;height:1px;background:var(--line)}
+.slot[aria-current=time] .slot-name {border-color:var(--rose)}
+.slot[aria-current=time] .slot-hours,.slot-state small:first-child:not([data-tone]),.slot-gap.now {color:var(--rose)}
+.slot[aria-current=time] {background:linear-gradient(90deg,transparent,var(--tint),transparent)}
+.rq-shell.compact .slot {min-height:50px;padding-block:.3rem}
+.risk-row {border-bottom:1px solid var(--line);font-size:.9rem;min-height:48px}
+.risk-row span {min-width:0;flex:1;overflow-wrap:anywhere}
+.risk-row progress {width:30%;accent-color:var(--rose);height:.5rem}
+.risk-row b {font-variant-numeric:tabular-nums}
+
+/* Each attendance state has a text label in addition to colour. */
+[data-tone="present"] {--tone:var(--mint)}
+[data-tone="absent"] {--tone:#ffa1af}
+[data-tone="late"] {--tone:var(--amber)}
+[data-tone="partial"] {--tone:#ceb7ff}
+[data-tone="excused"] {--tone:#a9cef0}
+.slot-state [data-tone],.mark-options button svg {color:var(--tone)}
+.journal-overview {display:flex;flex-wrap:wrap;justify-content:space-between;font-size:.88rem;color:var(--muted)}
+.journal-overview b {color:var(--ink);font-weight:550}
+.day-strip {display:grid;grid-template-columns:repeat(auto-fit,minmax(44px,1fr));gap:3px;margin:.55rem 0 1rem}
+.day-strip button {border:none;background:none;min-height:44px;font-size:.74rem;line-height:1;padding:0;color:var(--tone,var(--muted));font-variant-numeric:tabular-nums}
+.day-strip button span {display:block;height:5px;border-radius:4px;background:var(--tone,#ffffff30);margin-bottom:7px}
+.journal-bulk {margin-bottom:1rem;border-radius:2rem;font-size:.9rem;min-height:44px}
+.rq-journal .lesson-pair {padding:.4rem 0;border:none}
+.lesson-pair > summary,.attendance-fact > summary,.context-settings > summary,.grade-breakdown > summary {
+  list-style:none;position:relative;padding:.7rem 1.65rem .7rem 0;overflow-wrap:anywhere;
+}
+:is(.lesson-pair,.attendance-fact,.context-settings,.grade-breakdown) > summary::-webkit-details-marker {display:none}
+:is(.lesson-pair,.attendance-fact,.context-settings,.grade-breakdown) > summary::after {
+  content:"";position:absolute;right:.45rem;top:calc(50% - .4rem);
+  border:solid var(--rose);border-width:0 1.5px 1.5px 0;width:.45rem;height:.45rem;
+  transform:rotate(45deg);transition:transform .2s ease;
+}
+:is(.lesson-pair,.attendance-fact,.context-settings,.grade-breakdown)[open] > summary::after {transform:rotate(225deg)}
+.lesson-pair summary strong {font-weight:580}
+.lesson-pair summary small {margin:.28rem 0 0}
+.lesson-pair > button {min-height:44px;color:var(--petal);background:none;border-radius:99px;font-size:.85rem}
+.rq-journal .break-line {display:flex;gap:.55rem;align-items:center;font-size:.76rem;padding:.45rem 0}
+.rq-journal .swipe-row {--swipe-bg:var(--paper);border-radius:1rem;margin-top:.35rem}
+.rq-journal .journal-row {margin:0;border:0;align-items:center;padding:.5rem;gap:.45rem}
+.rq-journal .lesson-info {min-width:0;flex:1;text-align:left;background:none;border:0;padding:.3rem;overflow-wrap:anywhere}
+.mark-actions {max-width:48%}
+.mark-actions button {border-radius:1rem;overflow-wrap:anywhere;background:#fff2f407;font-size:.8rem}
+.mark-actions [data-status=present] {background:#4b9b801a;border-color:#84d5a92a}
+.mark-actions [data-status=absent] {background:#ac305123;border-color:#ff8ca83c}
+.mark-actions [data-status=excused] {color:#abd2ff}
+.mark-actions [data-status=partial] {color:#d8bfff}
+.lesson-meta {font-size:.94rem;line-height:1.75}
+.rq-sheet .mark-options {margin:1rem 0}
+.mark-options button {
+  display:flex;flex-direction:column;justify-content:center;align-items:flex-start;
+  min-height:78px;background:#ffe5ef06;gap:.5rem;padding:.7rem;font-size:.9rem;overflow-wrap:anywhere;
+}
+.mark-options button[aria-pressed=true] {
+  border-color:var(--tone);background:color-mix(in srgb,var(--tone) 12%,transparent);
+}
+.rq-body > :is(.rq-journal,.study-stats,.academy-tabs,.page-title,.study-links) {max-width:60rem;margin-inline:auto}
+.rq-body > .academy-tabs {width:100%}
+.rq-body > .study-stats h2 {font:500 1rem Onest,sans-serif;letter-spacing:0;color:var(--muted)}
+.study-rate strong {color:var(--petal);font-variant-numeric:tabular-nums}
+.study-numbers {grid-template-columns:repeat(4,minmax(0,1fr))}
+.study-numbers div {background:var(--paper);overflow-wrap:anywhere}
+.study-numbers b {font-weight:500;color:var(--petal)}
+.study-stats .study-bars strong {overflow-wrap:anywhere;font-weight:550}
+.study-stats .study-bars progress::-webkit-progress-value {background:linear-gradient(90deg,var(--user-accent),var(--rose))}
+.stat-spectrum {display:flex;gap:3px;margin:1rem 0 .4rem}
+.stat-spectrum span {height:7px;border-radius:8px;background:var(--tone)}
+.absences {color:#ffb5c2;min-height:48px}
+.absences svg:last-child,.absence-link svg {margin-left:auto}
+.absence-link {border-radius:0;border-bottom:1px solid var(--line);padding:.9rem 0}
+.absence-link small,.launcher button small {display:block;margin-top:.22rem}
+.rq-body .launcher {max-width:60rem}
+.launcher > input {width:100%;max-width:none;min-height:50px;border-radius:2rem;padding-inline:1.2rem;margin:.25rem 0 .4rem}
+.launcher section > div {grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr))}
+.launcher section button {min-width:0;border-radius:1.15rem;background:linear-gradient(135deg,var(--paper),#120e14);gap:.9rem}
+.launcher section button span {flex:1;min-width:0;overflow-wrap:anywhere;font-weight:550}
+.launcher section button small {font-weight:400}
+.launcher section button svg {flex:none;color:var(--rose)}
+.rq-body .rq-card.assistant-view {background:none;border:none;padding-top:0}
+.assistant-view .assistant-orb {position:relative;min-height:clamp(7.5rem,21svh,15rem);isolation:isolate}
+.assistant-orb .silk {mask-image:radial-gradient(ellipse,#000,transparent 71%);height:140%;top:-10%}
+.assistant-view header button {font-size:.84rem;background:transparent;color:var(--muted);border:0}
+.assistant-view h2 {margin-bottom:0}
+.assistant-view .prompt-list {display:flex;flex-wrap:wrap;justify-content:center;gap:.45rem;margin-top:.75rem}
+.prompt-list button {display:flex;align-items:center;justify-content:space-between;gap:.8rem;font-size:.86rem;background:var(--paper);border-radius:2rem;min-height:44px}
+.prompt-list svg {color:var(--rose)}
+.assistant-view form {border-radius:1.4rem;background:var(--paper);padding:1rem;margin-top:1rem}
+.assistant-view form:focus-within {border-color:var(--rose)}
+.assistant-view form > label {margin:0;font-size:.8rem}
+.assistant-view form textarea {font-size:1rem;padding:.7rem 0;background:none;outline-offset:0}
+.assistant-view form .primary {border-radius:2rem;min-height:44px;padding-inline:1.4rem}
+.assistant-view form > .inline {justify-content:flex-end}
+.assistant-view .context-settings {font-size:.88rem}
+.assistant-view .chat {background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:1rem 0}
+.assistant-view .chat > strong {display:block;margin-left:auto;width:fit-content;max-width:92%;background:var(--tint);padding:.85rem 1rem;border-radius:1.25rem 1.25rem .25rem 1.25rem;overflow-wrap:anywhere;font-weight:500}
+.assistant-view .chat > p {color:var(--ink);line-height:1.65}
+@media (hover:hover) {
+  :is(.slot,.risk-row,.absence-link,.layout-item button,.prompt-list button,.launcher section button,.rq-choice-options button,.day-strip button):enabled:hover {background-color:#ffc2d410;box-shadow:inset 0 0 0 1px #ffd9df20}
+  .day-lead button:hover,.rq-cover > .inline button:hover {color:var(--rose)}
+}
+@media(max-width:760px) {
+  .rq-shell .rq-body {padding-inline:max(.8rem,env(safe-area-inset-left)) max(.8rem,env(safe-area-inset-right))}
+  .rq-body .rq-top {margin-bottom:.55rem}
+  .rq-top .inline > button {padding-inline:.65rem}
+  .rq-top button[aria-label="Поиск и команды"] {width:44px}
+  .rq-shell .rq-body .rq-cover {padding:1rem 1rem .5rem}
+  .rq-body .rq-cover .day-caption h1 {font-size:2rem}
+  .day-focus {gap:.8rem}
+  .rq-cover .lesson-hero {width:clamp(120px,35vw,166px);padding:.65rem}
+  .rq-cover .lesson-hero b {font-size:clamp(1.9rem,8vw,2.4rem)}
+  .rq-cover .lesson-hero span {font-size:.7rem;max-width:90%}
+  .rq-cover .lesson-hero:has(b.long) b {font-size:1rem}
+  .day-lead {font-size:.85rem}
+  .day-lead button {font-size:1.28rem}
+  .day-lead p {font-size:.77rem}
+  .rq-cover > .inline {gap:.14rem}
+  .rq-cover > .inline > button {font-size:.8rem;gap:.3rem;padding:.1rem}
+  .study-numbers {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .rq-dock {grid-template-columns:1fr .85fr 1.05fr 1fr 1.19fr}
+  .rq-dock button {font-size:clamp(.61rem,2.65vw,.78rem)}
+  .rq-dock button span {max-width:100%;overflow-wrap:anywhere}
+  .assistant-view .prompt-list {display:grid;grid-template-columns:1fr}
+  .rq-shell .rq-modal > header {top:-.82rem}
+}
+@media(max-width:360px) {
+  .rq-shell .rq-body .rq-card {padding:.82rem}
+  .day-focus {gap:.5rem}
+  .rq-cover .lesson-hero {width:110px}
+  .day-line .slot {gap:.4rem}
+  .slot-name {padding-left:.45rem}
+  .slot-state small {font-size:.7rem}
+  .mark-options button {font-size:.8rem;padding:.55rem}
+  .rq-shell .desk-shortcuts {gap:.3rem}
+  .rq-shell .desk-shortcuts button {font-size:.77rem;gap:.2rem}
+}
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after {transition:none!important;animation:none!important}
+  .rq-shell button:enabled:active,.gate-submit:active,.gate-submit:hover svg {transform:none}
+}
+.layout-options {min-inline-size:0;padding:0;border:0;margin:0}
