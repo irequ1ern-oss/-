@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { Silk } from './Silk';
 import { flushSync } from 'preact/compat';
 import { api, type Identity } from './client';
 import { Offline } from './Offline';
@@ -12,6 +13,8 @@ export function Gateway({
   unavailable: boolean;
   retry: () => void;
 }) {
+  const [focus, light] = useState(0);
+  const [entering, sweep] = useState(false);
   const [visible, reveal] = useState(false);
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
@@ -33,24 +36,19 @@ export function Gateway({
     return () => viewport?.removeEventListener('resize', fit);
   }, []);
 
+  const arrival = useRef<number>();
+  useEffect(() => () => clearTimeout(arrival.current), []);
+
   function enter(user: Identity) {
-    const root = document.documentElement;
-    if (
-      !document.startViewTransition ||
-      document.hidden ||
-      root.classList.contains('quiet-motion') ||
-      matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
+    if (document.hidden || user.must_change ||
+        document.documentElement.classList.contains('quiet-motion') ||
+        matchMedia('(prefers-reduced-motion: reduce)').matches) {
       onLogin(user);
       return;
     }
-    root.classList.add('gate-entering');
-    const transition = document.startViewTransition(() =>
-      flushSync(() => onLogin(user)),
-    );
-    void transition.finished.finally(() =>
-      root.classList.remove('gate-entering'),
-    );
+    reveal(false);
+    sweep(true);
+    arrival.current = window.setTimeout(() => onLogin(user), 820);
   }
 
   function togglePassword() {
@@ -73,11 +71,8 @@ export function Gateway({
   }
 
   return (
-    <div class="gateway" ref={screen}>
-      <div class="aurora" aria-hidden="true">
-        <i />
-        <b />
-      </div>
+    <div class={'gateway' + (entering ? ' arriving' : '')} ref={screen}>
+      <Silk entering={entering} focus={focus} />
       <div class="gate-stack">
         <form
           class="gate-glass"
@@ -102,7 +97,7 @@ export function Gateway({
             }
           }}
         >
-          <h1>REQUIEM</h1>
+          <h1>NYX</h1>
           {unavailable ? (
             <>
               <p role="status">
@@ -118,6 +113,7 @@ export function Gateway({
               <div class="gate-field">
                 <input
                   id="gateway-username"
+                  onFocus={() => light(.5)} onBlur={() => light(0)}
                   name="username"
                   autoComplete="username"
                   autoCapitalize="none"
@@ -132,6 +128,7 @@ export function Gateway({
                 <input
                   ref={password}
                   id="gateway-password"
+                  onFocus={() => light(1)} onBlur={() => light(0)}
                   name="password"
                   type={visible ? 'text' : 'password'}
                   autoComplete="current-password"
@@ -167,8 +164,8 @@ export function Gateway({
                 </button>
               </div>
               <button type="submit" class="gate-submit" disabled={busy}>
-                {busy && <i aria-hidden="true" />}
                 {busy ? 'Входим…' : 'Войти'}
+                {busy ? <i aria-hidden="true" /> : <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>}
               </button>
               <div class="gate-notice">
                 <p role="alert">{error}</p>

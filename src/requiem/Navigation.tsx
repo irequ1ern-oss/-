@@ -36,6 +36,12 @@ const icons: Record<string, IconName> = {
   workshop: 'gear',
   admin: 'shield',
 };
+const hints: Record<string, string> = {
+  chronos: 'Сравнить варианты дня', transit: 'Маршрут и время выхода',
+  ledger: 'Куда уходит время', tasks: 'Дедлайны и дела',
+  sanctum: 'Записи по предметам', oracle: 'Напоминания и события',
+  workshop: 'Оформление и аккаунт',
+};
 const primary = ['desk', 'academy', 'shay', 'stats', 'tools'];
 const groups = [
   ['Планирование', 'chronos', 'transit', 'ledger'],
@@ -76,7 +82,7 @@ export function Launcher({ navigate }: { navigate: Navigate }) {
     .map(([title, ...ids]) => ({
       title,
       ids: ids.filter((id) =>
-        sections[id]
+        (sections[id] + ' ' + (hints[id] ?? ''))
           .toLocaleLowerCase('ru')
           .includes(q.trim().toLocaleLowerCase('ru')),
       ),
@@ -84,7 +90,7 @@ export function Launcher({ navigate }: { navigate: Navigate }) {
     .filter((g) => g.ids.length);
   return (
     <section class="launcher">
-      <h1>Инструменты</h1>
+      <h1 class="page-title">Инструменты</h1>
       <input
         type="search"
         aria-label="Найти инструмент"
@@ -97,9 +103,10 @@ export function Launcher({ navigate }: { navigate: Navigate }) {
           <h2>{g.title}</h2>
           <div>
             {g.ids.map((id) => (
-              <button key={id} onClick={() => navigate(id)}>
-                <Icon name={icons[id]} size={24} />
-                {sections[id]}
+              <button key={id} aria-label={sections[id]} onClick={() => navigate(id)}>
+                <Icon name={icons[id]} size={23} />
+                <span>{sections[id]}<small>{hints[id]}</small></span>
+                <Icon name="caret-right" size={16} />
               </button>
             ))}
           </div>
