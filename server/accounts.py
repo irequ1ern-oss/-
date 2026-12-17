@@ -10,6 +10,7 @@ from pydantic import Field
 from .auth import account_manager, permissions, role, hash_password, throttle
 from .db import audit, connect, transaction
 from .models import Model
+from .ai_config import MAX_MONTHLY_TOKENS, maximum_owner
 
 router = APIRouter(prefix="/api/admin/accounts")
 
@@ -22,7 +23,8 @@ def list_accounts(actor=Depends(account_manager)):
             (SELECT COUNT(*) FROM sessions WHERE user_id=u.id AND expires>unixepoch()) AS sessions
             FROM users u ORDER BY username COLLATE NOCASE""")
         return [dict(id=u["id"], username=u["username"], role=role(u), blocked=bool(u["blocked"]),
-                     permissions=permissions(u), token_limit=u["token_limit"], revision=u["epoch"],
+                     permissions=permissions(u), revision=u["epoch"],
+                     token_limit=MAX_MONTHLY_TOKENS if maximum_owner(u) else u["token_limit"],
                      last_login=u["last_login"], sessions=u["sessions"]) for u in users]
 
 
@@ -36,7 +38,7 @@ class Policy(Revision):
     ai: bool
     schedule: bool
     catalog: bool
-    token_limit: int | None = Field(default=None, ge=0, le=100000000)
+    token_limit: int | None = Field(default=None, ge=0, le=MAX_MONTHLY_TOKENS)
 
 
 class Reset(Revision):

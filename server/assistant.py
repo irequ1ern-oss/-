@@ -10,7 +10,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from .ai_stream import completion_events
-from .ai_config import PROVIDERS, available_models, default_provider
+from .ai_config import PROVIDERS, available_models, default_provider, monthly_tokens
 from pydantic import Field, ValidationError
 from .auth import ai_user, throttle
 from .calendar import school_now, lessons, minute, subjects
@@ -358,13 +358,12 @@ def provider_error(provider, exc):
     return "Провайдер не вернул полный ответ. Проверь доступность модели и лимит."
 
 
-def reserve(uid, month, amount, limit):
+def reserve(uid, month, amount):
     with transaction(True) as db:
-        user = db.execute("SELECT blocked,ai_allowed,token_limit,admin,owner FROM users WHERE id=?", (uid,)).fetchone()
+        user = db.execute("SELECT username,blocked,ai_allowed,token_limit,admin,owner FROM users WHERE id=?", (uid,)).fetchone()
         if not user or user["blocked"] or not (user["ai_allowed"] or user["owner"] and user["admin"]):
             raise HTTPException(403, "Доступ к ИИ отозван")
-        if user["token_limit"] is not None:
-            limit = min(limit, user["token_limit"])
+        limit = monthly_tokens(user)
         db.execute("INSERT OR IGNORE INTO ai_usage VALUES(?,?,0)", (uid, month))
         if not db.execute(
             "UPDATE ai_usage SET tokens=tokens+? WHERE user_id=? AND month=? AND tokens+?<=?",
@@ -459,9 +458,7 @@ async def ask(form: Ask, user=Depends(ai_user)):
                 )
                 # Upper envelope in UTF-8 bytes plus provider framing and max output.
                 held = len(json.dumps(payload, ensure_ascii=False).encode()) + 2048
-                reserve(
-                    uid, month, held, int(os.getenv("SHAY_MONTHLY_TOKENS", "200000"))
-                )
+                reserve(uid, month, held)
                 url = PROVIDERS[provider] + "/chat/completions"
                 headers = {"Authorization": "Bearer " + key}
                 try:

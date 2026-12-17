@@ -41,7 +41,7 @@ async def complete(client, route, uid, system, memory, lines):
     )
     month = str(school_now().date())[:7]
     held = len(json.dumps(payload, ensure_ascii=False).encode()) + 2048
-    reserve(uid, month, held, int(os.getenv("SHAY_MONTHLY_TOKENS", "200000")))
+    reserve(uid, month, held)
     usage = held
     try:
         response = await client.post(
