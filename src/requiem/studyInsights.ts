@@ -170,3 +170,21 @@ export function trainPresets(d: {
     })
     .sort((a, b) => a.departure - b.departure);
 }
+
+// Buckets are consecutive calendar intervals. An unmarked interval is a gap, never a zero.
+export function attendanceTrend(records: Entry[], end: string, length: number) {
+  const start = addDays(end, 1 - length);
+  const step = Math.ceil(length / (length === 90 ? 9 : 7));
+  return Array.from({ length: Math.ceil(length / step) }, (_, i) => {
+    const from = addDays(start, i * step),
+      to = addDays(start, Math.min(length, (i + 1) * step) - 1);
+    const { total } = aggregate(records, from, to);
+    return {
+      from,
+      to,
+      rate: percentage(total),
+      attended: counted(total) - total.absent,
+      total: counted(total),
+    };
+  });
+}

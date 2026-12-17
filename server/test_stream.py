@@ -12,9 +12,11 @@ import tempfile
 from fastapi.testclient import TestClient
 
 
-def fixture_stream(rounds):
+def fixture_stream(rounds, requests=None):
     @asynccontextmanager
     async def stream(client, method, url, **kw):
+        if requests is not None:
+            requests.append(kw["json"]["messages"].copy())
         frames = rounds.pop(0)
         response = httpx.Response(
             200,
@@ -121,6 +123,18 @@ class StreamTest(TestCase):
             self.assertEqual(
                 db.execute("SELECT tokens FROM ai_usage").fetchone()[0], 74
             )
+
+    def test_alias_sent_as_preference_without_rewriting_chat(self):
+        requests = []
+        change = dict(kind="assistant_profile", id="default", version=0, data={"name": "Луна"})
+        self.assertEqual(self.c.post("/api/changes", json={"changes": [change]}).status_code, 200)
+        frames = [[chunk({"content": "Привет"}, "stop"), {"choices": [], "usage": {"total_tokens": 4}}]]
+        with patch("httpx.AsyncClient.stream", fixture_stream(frames, requests)):
+            self.c.post("/api/ai/ask", json={"text": "Вопрос", "stream": True})
+        self.assertNotIn("Луна", requests[0][0]["content"])
+        self.assertIn("Луна", requests[0][-2]["content"])
+        self.assertEqual(requests[0][-2]["role"], "user")
+        self.assertEqual(self.c.get("/api/ai/history").json()[0]["question"], "Вопрос")
 
     def test_interrupted_stream_keeps_history_clean(self):
         with patch(

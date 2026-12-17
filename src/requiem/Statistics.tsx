@@ -3,41 +3,243 @@ import {
   counted,
   percentage,
   studyInsights,
+  attendanceTrend,
   type Counts,
 } from './studyInsights';
-import type { Desk } from './client';
+import { weekdayIndex } from '../core/time';
+import { Icon } from '../ui/Icon';
+import { Sheet } from './Sheet';
+import type { Desk, Entry } from './client';
+import './analytics.css';
 
 const fmt = (n: number) =>
   n.toLocaleString('ru-RU', { maximumFractionDigits: 1 });
 const pct = (n: number | null) => (n === null ? '—' : fmt(n) + '%');
 const dateLabel = (d: string) =>
-  new Date(d + 'T12:00:00Z').toLocaleDateString('ru-RU', {
+  new Date(d + 'T12:00Z').toLocaleDateString('ru-RU', {
     day: 'numeric',
     month: 'short',
-    year: 'numeric',
     timeZone: 'UTC',
   });
-function Breakdown({ title, c }: { title: string; c: Counts }) {
-  const n = percentage(c);
+const statuses = {
+  present: 'Был весь урок',
+  absent: 'Пропуски',
+  late: 'Опоздания',
+  partial: 'Часть урока',
+  excused: 'По уважительной причине',
+};
+const days = [
+  'Понедельник',
+  'Вторник',
+  'Среда',
+  'Четверг',
+  'Пятница',
+  'Суббота',
+  'Воскресенье',
+];
+
+function Orbit({
+  rate,
+  children,
+}: {
+  rate: number | null;
+  children: preact.ComponentChildren;
+}) {
+  const a = ((rate ?? 0) * Math.PI) / 50;
   return (
-    <li>
-      <div>
-        <strong>{title}</strong>
-        <b>{pct(n)}</b>
-      </div>
-      <progress
-        max={100}
-        value={n ?? 0}
-        aria-label={'Посещаемость · ' + title}
-      />
-      <small>
-        Посещено {c.present + c.late + c.partial} из {counted(c)} · пропуски{' '}
-        {c.absent} · опоздания {c.late}
-        {c.excused ? ' · уважительные ' + c.excused : ''}
-      </small>
-    </li>
+    <div class="na-orbit">
+      <svg viewBox="0 0 240 240" aria-hidden="true">
+        <defs>
+          <linearGradient id="na-gradient" x1="0" x2="1" y1=".9" y2=".2">
+            <stop stop-color="var(--user-accent)" />
+            <stop offset=".58" stop-color="var(--rose)" />
+            <stop offset="1" stop-color="#ffe7cc" />
+          </linearGradient>
+          <radialGradient id="na-lens" cx=".35" cy=".2" r=".82">
+            <stop stop-color="var(--user-accent)" stop-opacity=".21" />
+            <stop offset="1" stop-color="#12070f" stop-opacity=".18" />
+          </radialGradient>
+        </defs>
+        <circle
+          cx="120"
+          cy="120"
+          r="95"
+          fill="url(#na-lens)"
+          stroke="#ffdfef22"
+        />
+        <circle
+          cx="120"
+          cy="120"
+          r="110"
+          pathLength="300"
+          stroke-dasharray=".65 2.35"
+          fill="none"
+          stroke="#ffe0ec5c"
+          stroke-width="4"
+        />
+        <circle
+          cx="120"
+          cy="120"
+          r="101"
+          stroke="#fdd6d921"
+          fill="none"
+          stroke-width="7"
+        />
+        {!!rate && (
+          <g transform="rotate(-90 120 120)" fill="none" stroke-linecap="round">
+            <circle
+              class="na-arc"
+              cx="120"
+              cy="120"
+              r="101"
+              stroke="url(#na-gradient)"
+              stroke-width="7"
+              pathLength="100"
+              stroke-dasharray={rate + ' 100'}
+            />
+            <circle
+              cx={120 + 101 * Math.cos(a)}
+              cy={120 + 101 * Math.sin(a)}
+              r="4"
+              fill="white"
+              class="na-dot"
+            />
+          </g>
+        )}
+      </svg>
+      <div>{children}</div>
+    </div>
   );
 }
+
+function Trend({
+  records,
+  end,
+  length,
+}: {
+  records: Entry[];
+  end: string;
+  length: number;
+}) {
+  const series = useMemo(
+    () => attendanceTrend(records, end, length),
+    [records, end, length],
+  );
+  const [picked, pick] = useState<number | null>(null);
+  const selected = picked === null ? null : series[picked];
+  const x = (i: number) => ((i + 0.5) * 320) / series.length;
+  const y = (n: number) => 106 - n * 0.94;
+  const label = (b: (typeof series)[number]) =>
+    dateLabel(b.from) + (b.to === b.from ? '' : ' – ' + dateLabel(b.to));
+  return (
+    <section class="na-trend">
+      <header>
+        <h2>Динамика</h2>
+        <small>
+          {selected
+            ? label(selected)
+            : length === 7
+              ? 'По дням'
+              : length === 28
+                ? 'По 4 дня'
+                : 'По 10 дней'}
+        </small>
+      </header>
+      <div class="na-chart">
+        <svg
+          viewBox="0 0 320 118"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <defs>
+            <linearGradient id="na-fill" x1="0" y1="0" x2="0" y2="1">
+              <stop stop-color="var(--rose)" stop-opacity=".28" />
+              <stop
+                offset="1"
+                stop-color="var(--user-accent)"
+                stop-opacity="0"
+              />
+            </linearGradient>
+          </defs>
+          {[0, 50, 100].map((n) => (
+            <path
+              d={'M0 ' + y(n) + 'h320'}
+              stroke="#ffe2f125"
+              stroke-dasharray="3 4"
+            />
+          ))}
+          {series.map((b, i) => {
+            const previous = series[i - 1]?.rate;
+            if (previous == null || b.rate === null) return null;
+            const line =
+              'M' + x(i - 1) + ' ' + y(previous) + 'L' + x(i) + ' ' + y(b.rate);
+            return (
+              <g>
+                <path
+                  d={line + ' V116 H' + x(i - 1) + 'Z'}
+                  fill="url(#na-fill)"
+                />
+                <path
+                  d={line}
+                  stroke="var(--rose)"
+                  stroke-width="2.1"
+                  stroke-linecap="round"
+                />
+              </g>
+            );
+          })}
+          {series.map((b, i) => (
+            <g>
+              {picked === i && (
+                <path
+                  d={'M' + x(i) + ' 0v118'}
+                  stroke="var(--rose)"
+                  stroke-opacity=".5"
+                />
+              )}
+              {b.rate !== null && (
+                <circle
+                  cx={x(i)}
+                  cy={y(b.rate)}
+                  r={picked === i ? 5 : 3.3}
+                  fill={picked === i ? '#fff' : 'var(--rose)'}
+                  stroke="var(--ny-paper)"
+                  stroke-width="1.5"
+                />
+              )}
+            </g>
+          ))}
+        </svg>
+        {series.map((b, i) => (
+          <button
+            aria-pressed={i === picked}
+            aria-label={
+              label(b) + ' · ' + (b.rate === null ? 'нет отметок' : pct(b.rate))
+            }
+            onClick={() => pick(picked === i ? null : i)}
+          >
+            <span>{pct(b.rate)}</span>
+            <small>{Number(b.from.slice(-2))}</small>
+          </button>
+        ))}
+      </div>
+      {selected && (
+        <p aria-live="polite">
+          {selected.total
+            ? 'Посещено ' +
+              selected.attended +
+              ' из ' +
+              selected.total +
+              ' · ' +
+              pct(selected.rate)
+            : 'Нет учтённых уроков'}
+        </p>
+      )}
+    </section>
+  );
+}
+
+type Detail = { title: string; rows: Entry[] };
 export function Statistics({
   d,
   journal,
@@ -49,6 +251,9 @@ export function Statistics({
     Number(d.records.find((r) => r.kind === 'workshop')?.data.stats_days ?? 28),
   );
   const [group, by] = useState<'subject' | 'day'>('subject');
+  const [grades, showGrades] = useState(false);
+  const [detail, show] = useState<Detail | null>(null);
+  const [info, explain] = useState(false);
   const end = d.date < d.today ? d.date : d.today;
   const { start, current, previous } = useMemo(
     () => studyInsights(d.records, end, length),
@@ -59,12 +264,14 @@ export function Statistics({
     prev = percentage(previous.total);
   const delta =
     rate === null || prev === null ? null : Math.round((rate - prev) * 10) / 10;
-  const missed = d.records
+  const subjects = [...current.subjects.entries()].sort(
+    (a, b) => (percentage(a[1]) ?? 101) - (percentage(b[1]) ?? 101),
+  );
+  const rows = d.records
     .filter(
       (r) =>
         r.kind === 'attendance' &&
         !r.schedule_conflict &&
-        r.data.status === 'absent' &&
         String(r.data.date) >= start &&
         String(r.data.date) <= end,
     )
@@ -73,267 +280,317 @@ export function Statistics({
         String(a.data.date) + a.data.start,
       ),
     );
-  const subjects = [...current.subjects.entries()].sort(
-    (a, b) => (percentage(a[1]) ?? 101) - (percentage(b[1]) ?? 101),
-  );
-  return (
-    <section class="rq-card study-stats">
-      <h1 class="page-title">Посещаемость</h1>
-      <div class="rq-segment" aria-label="Период статистики">
-        {[7, 28, 90].map((n) => (
-          <button key={n} aria-pressed={length === n} onClick={() => choose(n)}>
-            {n} дней
-          </button>
-        ))}
-      </div>
-      <p class="subtle">
-        {dateLabel(start)} — {dateLabel(end)}
-      </p>
-      {current.makeupCount > 0 && (
-        <p>
-          Закрыто отработок за период · {current.makeupCount}
-          {current.makeupMinutes > 0 &&
-            ' · записано ' + current.makeupMinutes + ' мин'}
-        </p>
-      )}
-      {!current.days ? (
-        <div class="study-empty">
-          <h3>За эти дни нет отметок</h3>
-          <p>Заполни прошедшие уроки или выбери другой период.</p>
-          <button onClick={() => journal()}>Открыть журнал</button>
-        </div>
-      ) : (
-        <>
-          <div class="study-rate">
-            <svg class="ny-rate" viewBox="0 0 100 100" aria-hidden="true">
-              <circle cx="50" cy="50" r="44" />
-              <circle
-                cx="50"
-                cy="50"
-                r="44"
-                pathLength="100"
-                stroke-dasharray={String(rate ?? 0) + ' 100'}
-              />
-            </svg>
-            <strong>{pct(rate)}</strong>
-            <span>
-              Посещено {total.present + total.late + total.partial} из{' '}
-              {counted(total)}
-            </span>
-          </div>
-          <small>
-            {delta === null
-              ? 'Для сравнения нужны учтённые уроки в обоих периодах.'
-              : (delta > 0 ? '+' : '') +
-                fmt(delta) +
-                ' п. п. к предыдущим ' +
-                length +
-                ' дням (' +
-                pct(prev) +
-                ', уроков: ' +
-                counted(previous.total) +
-                ')'}
-          </small>
-          <div class="stat-spectrum" aria-label="Распределение отметок">
-            {(
-              [
-                ['present', 'Был'],
-                ['absent', 'Пропуск'],
-                ['late', 'Опоздал'],
-                ['partial', 'Частично'],
-                ['excused', 'Уважительная'],
-              ] as const
-            ).map(
-              ([key, label]) =>
-                total[key] > 0 && (
-                  <span
-                    key={key}
-                    data-tone={key}
-                    style={{ flex: total[key] }}
-                    title={label + ' · ' + total[key]}
-                  />
-                ),
-            )}
-          </div>
-          {missed.length > 0 && (
-            <details class="ny-misses">
-              <summary>Пропуски · {missed.length}</summary>
-              {missed.map((r) => (
-                <button
-                  key={r.id}
-                  onClick={() =>
-                    journal(String(r.data.date), String(r.data.start))
-                  }
-                >
-                  <span>
-                    {d.subjects[String(r.data.subject)]?.short ??
-                      String(r.data.subject)}
-                  </span>
-                  <small>
-                    {dateLabel(String(r.data.date))} · {String(r.data.start)} ›
-                  </small>
-                </button>
-              ))}
-            </details>
-          )}
-          <details class="ny-metrics">
-            <summary>Подробная статистика</summary>
-            <div class="study-numbers">
-              {[
-                ['Дней с отметками', current.days],
-                ['Пропущено уроков', total.absent],
-                [
-                  'Известно пропущенных минут',
-                  total.present + total.absent + total.partial
-                    ? current.missedMinutes
-                    : '—',
-                ],
-                ['Частично посещено', total.partial],
-                [
-                  'Минут присутствия с известной длительностью',
-                  total.present + total.absent + total.partial
-                    ? current.knownMinutes
-                    : '—',
-                ],
-                ['Опозданий', total.late],
-                ['По уважительной', total.excused],
-                ['Предметов', subjects.length],
-              ].map(([label, value]) => (
-                <div key={label}>
-                  <b>{value}</b>
-                  <small>{label}</small>
-                </div>
-              ))}
-            </div>
-          </details>
-          <div class="rq-segment">
-            <button
-              aria-pressed={group === 'subject'}
-              onClick={() => by('subject')}
-            >
-              По предметам
-            </button>
-            <button aria-pressed={group === 'day'} onClick={() => by('day')}>
-              По дням недели
-            </button>
-          </div>
-          {group === 'day' &&
-            current.weeklyDates.some((w) => w.missed >= 2) && (
-              <div class="study-pattern">
-                <strong>Повторяющиеся пропуски</strong>
-                {current.weeklyDates.map(
-                  (w, i) =>
-                    w.missed >= 2 && (
-                      <p key={i}>
-                        {['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'][i]} · хотя
-                        бы один пропуск в {w.missed} из {w.logged} отмеченных
-                        дней.
-                      </p>
-                    ),
-                )}
-              </div>
-            )}
-          <ul class="study-bars">
-            {group === 'subject'
-              ? subjects.map(([id, c]) => (
-                  <Breakdown
-                    key={id}
-                    title={d.subjects[id]?.full ?? id}
-                    c={c}
-                  />
-                ))
-              : current.weekdays.map(
-                  (c, i) =>
-                    counted(c) + c.excused > 0 && (
-                      <Breakdown
-                        key={i}
-                        title={
-                          [
-                            'Понедельник',
-                            'Вторник',
-                            'Среда',
-                            'Четверг',
-                            'Пятница',
-                            'Суббота',
-                            'Воскресенье',
-                          ][i]
-                        }
-                        c={c}
-                      />
-                    ),
-                )}
-          </ul>
-        </>
-      )}
-      <GradeSummary
-        records={d.records}
-        subjects={d.subjects}
-        start={start}
-        end={end}
-      />
-      <small>
-        Расчёт по отмеченным урокам. Опоздание и частичное присутствие
-        засчитывают урок. Для опоздания фактическое число минут неизвестно.
-        Уважительные и незаполненные уроки исключены из этого показателя. В
-        бюджете дисциплины действуют выбранные для неё правила.
-      </small>
-    </section>
-  );
-}
-
-function GradeSummary({
-  records,
-  subjects,
-  start,
-  end,
-}: {
-  records: Desk['records'];
-  subjects: Desk['subjects'];
-  start: string;
-  end: string;
-}) {
-  const grades = records.filter(
+  const inspect = (title: string, filter: (r: Entry) => boolean) =>
+    show({ title, rows: rows.filter(filter) });
+  const entries = d.records.filter(
     (r) =>
       r.kind === 'grade' &&
       String(r.data.date) >= start &&
       String(r.data.date) <= end,
   );
-  const groups = new Map<string, number[]>();
-  for (const r of grades) {
-    const key = String(r.data.subject);
-    const values = groups.get(key) ?? [];
-    values.push(Number(r.data.grade));
-    groups.set(key, values);
+  function breakdown(title: string, c: Counts, filter: (r: Entry) => boolean) {
+    const n = percentage(c);
+    return (
+      <li key={title}>
+        <button onClick={() => inspect(title, filter)}>
+          <span>{title}</span>
+          <small>
+            {counted(c) - c.absent} из {counted(c)}
+          </small>
+          <b>{pct(n)}</b>
+          <Icon name="caret-right" size={14} />
+          <progress
+            max={100}
+            value={n ?? 0}
+            aria-label={'Посещаемость · ' + title}
+          />
+        </button>
+      </li>
+    );
   }
-  const mean = (values: number[]) =>
-    fmt(values.reduce((a, b) => a + b, 0) / values.length);
   return (
-    <details class="grade-breakdown">
-      <summary>Оценки за период · {grades.length}</summary>
-      {grades.length ? (
-        <>
+    <section class="rq-card study-stats">
+      <div class="na-tabs">
+        <button aria-pressed={!grades} onClick={() => showGrades(false)}>
+          Посещаемость
+        </button>
+        <button aria-pressed={grades} onClick={() => showGrades(true)}>
+          Оценки
+        </button>
+      </div>
+      <div class="na-period">
+        {[7, 28, 90].map((n) => (
+          <button aria-pressed={n === length} onClick={() => choose(n)}>
+            {n} дней
+          </button>
+        ))}
+      </div>
+      <div class="na-range">
+        {dateLabel(start)}
+        {start.slice(0, 4) !== end.slice(0, 4)
+          ? ' ' + start.slice(0, 4)
+          : ''} — {dateLabel(end)} {end.slice(0, 4)}
+      </div>
+      {grades ? (
+        <Grades entries={entries} subjects={d.subjects} />
+      ) : !current.days ? (
+        <div class="na-empty">
+          <Orbit rate={null}>
+            <strong>—</strong>
+            <small>Нет отметок</small>
+          </Orbit>
+          <button onClick={() => journal()}>Открыть журнал</button>
+        </div>
+      ) : (
+        <div class="na-board" key={start}>
+          <div>
+            <button
+              class="na-summary"
+              aria-label={
+                'Посещено ' +
+                (counted(total) - total.absent) +
+                ' из ' +
+                counted(total) +
+                ' · ' +
+                pct(rate) +
+                '. Как рассчитана посещаемость'
+              }
+              onClick={() => explain(true)}
+            >
+              <Orbit rate={rate}>
+                <strong>{pct(rate)}</strong>
+                <span>
+                  {rate === null
+                    ? 'Нет учтённых уроков'
+                    : 'Посещено ' +
+                      (counted(total) - total.absent) +
+                      ' из ' +
+                      counted(total)}
+                </span>
+                {delta !== null ? (
+                  <small class={delta > 0 ? 'positive' : ''}>
+                    {delta > 0 ? '↑ +' : delta < 0 ? '↓ ' : ''}
+                    {fmt(delta)} п. п.
+                  </small>
+                ) : (
+                  <small>
+                    Как считается <Icon name="info" size={14} />
+                  </small>
+                )}
+              </Orbit>
+            </button>
+            <div class="na-facts">
+              {(['absent', 'late', 'excused'] as const).map((key) => (
+                <button
+                  data-tone={key}
+                  disabled={!total[key]}
+                  onClick={() =>
+                    inspect(statuses[key], (r) => r.data.status === key)
+                  }
+                >
+                  <b>{total[key]}</b>
+                  <span>
+                    {key === 'excused' ? 'Уважительные' : statuses[key]}
+                    {total[key] > 0 && <Icon name="caret-right" size={12} />}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            {rate !== null && (
+              <Trend records={d.records} end={end} length={length} />
+            )}
+            <div class="na-switch">
+              <button
+                aria-pressed={group === 'subject'}
+                onClick={() => by('subject')}
+              >
+                По предметам
+              </button>
+              <button aria-pressed={group === 'day'} onClick={() => by('day')}>
+                По дням недели
+              </button>
+            </div>
+            <ul class="study-bars">
+              {group === 'subject'
+                ? subjects.map(([id, c]) =>
+                    breakdown(
+                      d.subjects[id]?.short ?? id,
+                      c,
+                      (r) => r.data.subject === id,
+                    ),
+                  )
+                : current.weekdays.map(
+                    (c, i) =>
+                      counted(c) + c.excused > 0 &&
+                      breakdown(
+                        days[i],
+                        c,
+                        (r) => weekdayIndex(String(r.data.date)) === i,
+                      ),
+                  )}
+            </ul>
+            {group === 'day' &&
+              current.weeklyDates.map(
+                (w, i) =>
+                  w.missed >= 2 && (
+                    <p>
+                      {days[i]} · с пропусками {w.missed} из {w.logged}{' '}
+                      отмеченных дней
+                    </p>
+                  ),
+              )}
+          </div>
+        </div>
+      )}
+      {info && (
+        <Sheet title="Посещаемость" close={() => explain(false)}>
           <p>
-            Средний балл <b>{mean(grades.map((r) => Number(r.data.grade)))}</b>
+            {dateLabel(start)} — {dateLabel(end)} · {pct(rate)}
           </p>
-          <div class="grade-counts">
-            {[5, 4, 3, 2].map((n) => (
-              <span key={n}>
-                «{n}» × {grades.filter((r) => r.data.grade === n).length}
-              </span>
+          <p>
+            В расчёт входят полные и частичные посещения, опоздания и пропуски.
+            Уважительные причины и уроки без отметок исключены. У отдельных
+            дисциплин могут быть свои правила.
+          </p>
+          <p>
+            {prev === null
+              ? 'За предыдущий период нет данных.'
+              : 'Предыдущие ' +
+                length +
+                ' дней · ' +
+                pct(prev) +
+                ' (' +
+                counted(previous.total) +
+                ' ур.)'}
+          </p>
+          <div class="na-ledger">
+            {Object.entries(statuses).map(([k, label]) => (
+              <div>
+                {label}
+                <b>{total[k as keyof Counts]}</b>
+              </div>
+            ))}
+            <div>
+              Дней с отметками<b>{current.days}</b>
+            </div>
+            <div>
+              Минут на уроках
+              <b>
+                {total.present + total.absent + total.partial
+                  ? current.knownMinutes
+                  : '—'}
+              </b>
+            </div>
+            <div>
+              Пропущено минут
+              <b>
+                {total.present + total.absent + total.partial
+                  ? current.missedMinutes
+                  : '—'}
+              </b>
+            </div>
+            <div>
+              Отработок
+              <b>
+                {current.makeupCount} · {current.makeupMinutes} мин
+              </b>
+            </div>
+          </div>
+          <p>
+            Минуты подсчитаны только для записей с известной длительностью
+            присутствия.
+          </p>
+        </Sheet>
+      )}
+      {detail && (
+        <Sheet title={detail.title} close={() => show(null)}>
+          <div class="na-list">
+            {detail.rows.map((r) => (
+              <button
+                key={r.id}
+                onClick={() =>
+                  journal(String(r.data.date), String(r.data.start))
+                }
+              >
+                <span>
+                  {d.subjects[String(r.data.subject)]?.short ?? r.data.subject}
+                  <small>
+                    {dateLabel(String(r.data.date))} · {r.data.start}–
+                    {r.data.end}
+                  </small>
+                </span>
+                <small data-tone={r.data.status}>
+                  {statuses[r.data.status as keyof Counts]}
+                </small>
+                <Icon name="caret-right" size={16} />
+              </button>
             ))}
           </div>
-          <ul>
-            {[...groups].map(([key, values]) => (
-              <li key={key}>
-                {subjects[key]?.short ?? key} · {mean(values)}{' '}
-                <small>({values.length} оц.)</small>
-              </li>
-            ))}
-          </ul>
+        </Sheet>
+      )}
+    </section>
+  );
+}
+
+function Grades({
+  entries,
+  subjects,
+}: {
+  entries: Entry[];
+  subjects: Desk['subjects'];
+}) {
+  const mean = (values: Entry[]) =>
+    fmt(
+      values.reduce((sum, r) => sum + Number(r.data.grade), 0) / values.length,
+    );
+  const groups = [...new Set(entries.map((r) => String(r.data.subject)))];
+  return (
+    <div class="na-grades">
+      {entries.length ? (
+        <>
+          <header>
+            <strong>{mean(entries)}</strong>
+            <span>
+              Средний балл<small>Оценок за период · {entries.length}</small>
+            </span>
+          </header>
+          <div class="na-hist">
+            {[5, 4, 3, 2].map((n) => {
+              const count = entries.filter(
+                (r) => Number(r.data.grade) === n,
+              ).length;
+              return (
+                <div>
+                  <b>{count}</b>
+                  <i
+                    style={{ height: (112 * count) / entries.length + 'px' }}
+                  />
+                  <small>{n}</small>
+                </div>
+              );
+            })}
+          </div>
+          {groups.map((key) => {
+            const values = entries.filter((r) => r.data.subject === key);
+            return (
+              <details key={key}>
+                <summary>
+                  {subjects[key]?.short ?? key} · {mean(values)}
+                </summary>
+                {values.map((r) => (
+                  <p>
+                    {dateLabel(String(r.data.date))} · {r.data.grade}
+                  </p>
+                ))}
+              </details>
+            );
+          })}
         </>
       ) : (
         <p>За выбранный период оценок пока нет.</p>
       )}
-    </details>
+    </div>
   );
 }

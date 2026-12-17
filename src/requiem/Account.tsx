@@ -282,40 +282,42 @@ export default function Account({
       }
     >
       <div class="rq-body" data-page={selected}>
-        <header class="rq-top">
-          <strong class="wordmark">NYX</strong>
-          <div class="inline">
-            {<DatePicker label="Учебная дата" value={day} onChange={date} />}
-            {u.permissions.ai && selected !== 'shay' && (
+        {(selected !== 'shay' || !u.permissions.ai) && (
+          <header class="rq-top">
+            <strong class="wordmark">NYX</strong>
+            <div class="inline">
+              {<DatePicker label="Учебная дата" value={day} onChange={date} />}
+              {u.permissions.ai && selected !== 'shay' && (
+                <button
+                  class="rq-assistant-toggle"
+                  aria-expanded={assistantPanel}
+                  onClick={() => showAssistant((v) => !v)}
+                >
+                  ИИ-ассистент
+                </button>
+              )}
               <button
-                class="rq-assistant-toggle"
-                aria-expanded={assistantPanel}
-                onClick={() => showAssistant((v) => !v)}
+                onClick={() => showMenu('search')}
+                aria-label="Поиск и команды"
               >
-                ИИ-ассистент
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  aria-hidden="true"
+                >
+                  <circle cx="10" cy="10" r="7" />
+                  <path d="M15 15l6 6" />
+                </svg>
+                <kbd>⌘ K</kbd>
               </button>
-            )}
-            <button
-              onClick={() => showMenu('search')}
-              aria-label="Поиск и команды"
-            >
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.7"
-                aria-hidden="true"
-              >
-                <circle cx="10" cy="10" r="7" />
-                <path d="M15 15l6 6" />
-              </svg>
-              <kbd>⌘ K</kbd>
-            </button>
-          </div>
-        </header>
-        {selected !== 'desk' && d && (
+            </div>
+          </header>
+        )}
+        {!['desk', 'shay', 'stats'].includes(selected) && d && (
           <LessonTimer
             lessons={d.lessons}
             date={d.date}
@@ -584,7 +586,7 @@ export default function Account({
             )}
             {selected === 'shay' &&
               (u.permissions.ai ? (
-                <Shay edit={edit} reload={reload} />
+                <Shay d={d} edit={edit} reload={reload} />
               ) : (
                 <section class="rq-card">
                   <h2>Ассистент</h2>
@@ -655,8 +657,12 @@ export default function Account({
       </div>
       {assistantPanel && selected !== 'shay' && u.permissions.ai && d && (
         <aside class="rq-assistant-panel" aria-label="Ассистент">
-          <button onClick={() => showAssistant(false)}>Закрыть панель</button>
-          <Shay edit={edit} reload={reload} />
+          <Shay
+            d={d}
+            edit={edit}
+            reload={reload}
+            close={() => showAssistant(false)}
+          />
         </aside>
       )}
       <Dock selected={selected} navigate={navigate} />

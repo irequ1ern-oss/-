@@ -1,7 +1,8 @@
 import { Silk } from './Silk';
 import { Icon } from '../ui/Icon';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { api, apiResponse, hm } from './client';
+import { Sheet } from './Sheet';
+import { useLayoutEffect, useEffect, useRef, useState } from 'preact/hooks';
+import { api, apiResponse, hm, type Desk } from './client';
 import { readEvents } from './stream';
 import { Core } from './Core';
 import type { Edit } from './Desk';
@@ -25,9 +26,13 @@ interface Message {
   tools: Call[];
 }
 export function Shay({
+  d,
+  close,
   edit,
   reload,
 }: {
+  d: Desk;
+  close?: () => void;
   edit: Edit;
   reload: () => Promise<void>;
 }) {
@@ -42,24 +47,114 @@ export function Shay({
       null,
     );
   const [applied, markApplied] = useState<string[]>([]);
+  const [dialog, open] = useState<'name' | 'more' | null>(null);
+  const [draft, rename] = useState('');
+  const [saving, save] = useState(false);
+  const [problem, report] = useState('');
+  const [pending, send] = useState('');
+  const [ready, loaded] = useState(false);
+  const [copied, confirm] = useState<number | null>(null);
+  const [away, scrolled] = useState(false);
+  const log = useRef<HTMLDivElement>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const pin = useRef(true);
+  const profile = d.records.find(
+    (r) => r.kind === 'assistant_profile' && r.id === 'default',
+  );
+  const name = String(profile?.data.name ?? 'Ассистент');
+  function changeName() {
+    rename(String(profile?.data.name ?? ''));
+    report('');
+    open('name');
+  }
+  async function persist(value: string | null) {
+    if (saving) return;
+    if (
+      value !== null &&
+      !/^[\p{L}\p{N}][\p{L}\p{M}\p{N} .’'_-]*$/u.test(value)
+    ) {
+      report(
+        'Начни с буквы или цифры. Можно добавить пробел, точку, дефис или апостроф.',
+      );
+      return;
+    }
+    save(true);
+    try {
+      await api('changes', {
+        username: d.username,
+        changes: [
+          {
+            kind: 'assistant_profile',
+            id: 'default',
+            version: profile?.version ?? 0,
+            data: value ? { name: value } : null,
+          },
+        ],
+      });
+      await reload();
+      open(null);
+    } catch (e) {
+      report((e as Error).message);
+    } finally {
+      save(false);
+    }
+  }
+  function bottom() {
+    pin.current = true;
+    scrolled(false);
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }
+  useLayoutEffect(() => {
+    if (pin.current) bottom();
+  }, [items, partial, busy, ready, error]);
   const field = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = field.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = Math.min(136, el.scrollHeight) + 'px';
+  }, [text]);
+  useEffect(() => {
+    const host = log.current?.closest<HTMLElement>('.rq-body');
+    const view = window.visualViewport;
+    if (!host || !view) return;
+    const resize = () => {
+      if (view.scale !== 1) return;
+      host.style.setProperty('--chat-height', view.height + 'px');
+      host.classList.toggle('typing', window.innerHeight - view.height > 120);
+      if (pin.current) bottom();
+    };
+    resize();
+    view.addEventListener('resize', resize);
+    return () => {
+      view.removeEventListener('resize', resize);
+      host.classList.remove('typing');
+      host.style.removeProperty('--chat-height');
+    };
+  }, []);
   const controller = useRef<AbortController | null>(null);
   useEffect(() => {
     let alive = true;
     api<Message[]>('ai/history')
       .then((x) => {
-        if (alive) set(x);
+        if (alive) set((current) => [...x, ...current]);
       })
       .catch((e) => {
         if (alive) fail(e.message);
+      })
+      .finally(() => {
+        if (alive) loaded(true);
       });
     return () => {
       alive = false;
       controller.current?.abort();
     };
   }, []);
-  async function ask(question: string) {
+  async function ask(question: string, retry = false) {
     if (!question.trim() || controller.current) return;
+    pin.current = true;
+    send(question);
+    if (!retry) write('');
     work(true);
     setPartial('');
     setActions([]);
@@ -73,7 +168,7 @@ export function Shay({
           text: question,
           stream: true,
           include_history: useHistory,
-          attachment: attachment?.text ?? '',
+          attachment: retry ? '' : (attachment?.text ?? ''),
         },
         req.signal,
       );
@@ -97,8 +192,7 @@ export function Shay({
               tools: event.tools,
             },
           ]);
-          write('');
-          attach(null);
+          if (!retry) attach(null);
         }
       }
       if (!complete)
@@ -106,6 +200,7 @@ export function Shay({
           'Соединение прервалось до завершения ответа. Запрос сохранён в форме.',
         );
     } catch (e) {
+      if (!retry) write(question);
       if (!req.signal.aborted) fail((e as Error).message);
     } finally {
       work(false);
@@ -127,197 +222,338 @@ export function Shay({
     }
   }
   return (
-    <section
-      class={
-        'rq-card assistant-view' + (items.length || busy ? ' conversation' : '')
-      }
-    >
-      <div class="assistant-orb">
-        {!items.length && !busy && <Silk />}
-        <Core
-          state={
-            error
-              ? 'error'
-              : busy
-                ? partial
-                  ? 'generating'
-                  : actions.length
-                    ? 'tool'
-                    : 'thinking'
-                : 'idle'
-          }
-        />
-      </div>
-      <header>
-        <h2>{items.length || busy ? 'Шэй' : 'Чем помочь с учёбой?'}</h2>
-        <button onClick={() => edit('chat_settings', 'default')}>
-          Модель и стиль
+    <section class="ny-chat">
+      <header class="nc-head">
+        <button
+          class="nc-name"
+          aria-label="Изменить имя ассистента"
+          aria-haspopup="dialog"
+          onClick={changeName}
+        >
+          <Core state={busy ? 'thinking' : 'idle'} />
+          <span>{name}</span>
+          <Icon name="pencil-simple" size={16} />
         </button>
+        <button aria-label="Параметры чата" onClick={() => open('more')}>
+          <svg aria-hidden="true" width="23" height="22" fill="currentColor">
+            {[4, 11.5, 19].map((x) => (
+              <circle cx={x} cy="11" r="1.7" />
+            ))}
+          </svg>
+        </button>
+        {close && (
+          <button aria-label="Закрыть панель" onClick={close}>
+            <Icon name="x" size={20} />
+          </button>
+        )}
       </header>
-      {!items.length && !busy && !text && (
-        <div class="ny-prompts">
-          {[
-            'Что у меня завтра по расписанию?',
-            'Какие работы сдать в первую очередь?',
-            'Где больше всего пропусков?',
-          ].map((q) => (
-            <button
-              key={q}
-              type="button"
-              onClick={() => {
-                write(q);
-                field.current?.focus();
-              }}
-            >
-              <Icon name="sparkle" size={16} />
-              {q}
-              <Icon name="arrow-right" size={16} />
-            </button>
-          ))}
-        </div>
-      )}
-      {items.map((i) => (
-        <article class="chat" key={i.id}>
-          <strong>{i.question}</strong>
-          <p>{i.answer}</p>
-          {i.tools.map((c) => (
-            <details>
-              <summary>{c.name}</summary>
-              {c.plans?.map((plan) => (
-                <div class="rq-scenario">
-                  <strong>
-                    {plan.blocked.length
-                      ? 'Ограничение стратегии'
-                      : 'Расчёт Chronos'}
-                  </strong>
-                  <p>
-                    Пропущено по сценарию {plan.minutes} мин · Окончание{' '}
-                    {hm(plan.end)} · Чистая экономия{' '}
-                    {plan.net === null ? 'пока неизвестна' : plan.net + ' мин'}
-                  </p>
-                  {[...plan.blocked, ...plan.unknown, ...plan.reasons]
-                    .slice(0, 4)
-                    .map((r) => (
-                      <small>{r}</small>
-                    ))}
-                </div>
-              ))}
-              {c.proposal && (
-                <>
-                  <pre>{JSON.stringify(c.change, null, 2)}</pre>
-                  <button
-                    disabled={applied.includes(c.proposal)}
-                    onClick={async () => {
-                      try {
-                        await api('ai/apply', { id: c.proposal });
-                        markApplied((s) => [...s, c.proposal!]);
-                        await reload();
-                        fail('Изменение применено');
-                      } catch (e) {
-                        fail((e as Error).message);
-                      }
-                    }}
-                  >
-                    {applied.includes(c.proposal)
-                      ? 'Применено'
-                      : 'Подтвердить изменение'}
-                  </button>
-                </>
-              )}
-            </details>
-          ))}
-          <div class="inline">
-            <button
-              onClick={() =>
-                navigator.clipboard
-                  .writeText(i.answer)
-                  .catch(() => fail('Копирование недоступно'))
-              }
-            >
-              Копировать
-            </button>
-            <button disabled={busy} onClick={() => ask(i.question)}>
-              Повторить
-            </button>
-          </div>
-        </article>
-      ))}
-      {busy && (
-        <article class="chat" aria-busy="true">
-          <small role="status">
-            {actions.length
-              ? 'Вызвано инструментов: ' +
-                actions.length +
-                ' · ' +
-                actions[actions.length - 1]
-              : 'Ассистент отвечает…'}
-          </small>
-          {partial && <p>{partial}</p>}
-        </article>
-      )}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void ask(text);
+      <div
+        class="nc-log"
+        ref={log}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          pin.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+          scrolled(!pin.current);
         }}
       >
-        <label>
+        {!items.length && !busy && ready && (
+          <div class="nc-welcome">
+            <div class="nc-art">
+              <Silk />
+              <svg viewBox="0 0 64 64" aria-hidden="true">
+                <path
+                  d="M32 1Q34 30 63 32Q34 34 32 63Q30 34 1 32Q30 30 32 1"
+                  fill="currentColor"
+                />
+              </svg>
+            </div>
+            <h1>С чего начнём?</h1>
+            <div class="ny-prompts">
+              {[
+                'Что у меня завтра?',
+                'Где больше пропусков?',
+                'Что сдавать первым?',
+              ].map((q, i) => (
+                <button
+                  key={q}
+                  onClick={() => {
+                    write(q);
+                    field.current?.focus();
+                  }}
+                >
+                  <Icon
+                    name={
+                      i === 0
+                        ? 'calendar'
+                        : i === 1
+                          ? 'trend-up'
+                          : 'check-square'
+                    }
+                    size={18}
+                  />
+                  {q}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {!ready && <p>Загружаю переписку…</p>}
+        {items.map((i) => (
+          <article key={i.id}>
+            <div class="nc-question">{i.question}</div>
+            <div class="nc-answer">{i.answer}</div>
+            {i.tools.map((c) => (
+              <details>
+                <summary>{c.name}</summary>
+                {c.plans?.map((plan) => (
+                  <div class="rq-scenario">
+                    <strong>
+                      {plan.blocked.length
+                        ? 'Ограничение стратегии'
+                        : 'Расчёт Chronos'}
+                    </strong>
+                    <p>
+                      Пропущено по сценарию {plan.minutes} мин · Окончание{' '}
+                      {hm(plan.end)} · Чистая экономия{' '}
+                      {plan.net === null
+                        ? 'пока неизвестна'
+                        : plan.net + ' мин'}
+                    </p>
+                    {[...plan.blocked, ...plan.unknown, ...plan.reasons]
+                      .slice(0, 4)
+                      .map((r) => (
+                        <small>{r}</small>
+                      ))}
+                  </div>
+                ))}
+                {c.proposal && (
+                  <>
+                    <pre>{JSON.stringify(c.change, null, 2)}</pre>
+                    <button
+                      disabled={applied.includes(c.proposal)}
+                      onClick={async () => {
+                        try {
+                          await api('ai/apply', { id: c.proposal });
+                          markApplied((s) => [...s, c.proposal!]);
+                          await reload();
+                          fail('Изменение применено');
+                        } catch (e) {
+                          fail((e as Error).message);
+                        }
+                      }}
+                    >
+                      {applied.includes(c.proposal)
+                        ? 'Применено'
+                        : 'Подтвердить изменение'}
+                    </button>
+                  </>
+                )}
+              </details>
+            ))}
+
+            <div class="nc-actions">
+              <button
+                aria-label="Копировать ответ"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(i.answer);
+                    confirm(i.id);
+                  } catch {
+                    fail('Копирование недоступно');
+                  }
+                }}
+              >
+                {copied === i.id ? (
+                  <Icon name="check" size={18} />
+                ) : (
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                  >
+                    <rect x="8" y="8" width="13" height="13" rx="3" />
+                    <path d="M15 5V4a2 2 0 0 0-2-2H5a3 3 0 0 0-3 3v8a2 2 0 0 0 2 2h1" />
+                  </svg>
+                )}
+              </button>
+              <button
+                aria-label="Повторить вопрос"
+                disabled={busy}
+                onClick={() => ask(i.question, true)}
+              >
+                <Icon name="arrows-clockwise" size={18} />
+              </button>
+            </div>
+          </article>
+        ))}
+        {busy && (
+          <article aria-busy="true">
+            <div class="nc-question">{pending}</div>
+            {!partial && (
+              <small class="nc-thinking">
+                {actions.length ? 'Проверяю данные…' : 'Думаю…'}
+              </small>
+            )}
+            <div class="nc-answer">{partial}</div>
+          </article>
+        )}
+      </div>
+      <footer>
+        {away && (
+          <button
+            class="nc-jump"
+            aria-label="К последнему сообщению"
+            onClick={bottom}
+          >
+            <Icon name="caret-down" size={18} />
+          </button>
+        )}
+        {error && <p role="status">{error}</p>}
+        {attachment && (
+          <button class="nc-file" disabled={busy} onClick={() => attach(null)}>
+            {attachment.name} <Icon name="x" size={16} />
+          </button>
+        )}
+        <form
+          class="nc-compose"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void ask(text.trim());
+          }}
+        >
+          <input
+            type="file"
+            ref={file}
+            hidden
+            accept=".txt,.md,.csv"
+            onChange={(e) => {
+              void attachText(e.currentTarget.files?.[0]);
+              e.currentTarget.value = '';
+            }}
+          />
+          <button
+            type="button"
+            disabled={busy}
+            aria-label="Прикрепить текстовый файл"
+            onClick={() => file.current?.click()}
+          >
+            <Icon name="plus" size={23} />
+          </button>
           <textarea
+            rows={1}
             ref={field}
             aria-label="Запрос к ассистенту"
             value={text}
+            readOnly={busy}
             maxLength={3500}
-            placeholder="Спроси Шэй…"
+            placeholder="Сообщение…"
             onInput={(e) => write(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (
+                e.key === 'Enter' &&
+                !e.shiftKey &&
+                !e.isComposing &&
+                !busy &&
+                (e.ctrlKey || e.metaKey || matchMedia('(pointer:fine)').matches)
+              ) {
+                e.preventDefault();
+                void ask(text.trim());
+              }
+            }}
           />
-        </label>
-        <details class="context-settings">
-          <summary>Контекст и вложения</summary>
+          {busy ? (
+            <button
+              type="button"
+              key="stop"
+              class="nc-send"
+              aria-label="Остановить ответ"
+              onClick={() => controller.current?.abort()}
+            >
+              <i />
+            </button>
+          ) : (
+            <button
+              key="send"
+              class="nc-send"
+              disabled={!text.trim() || !ready}
+              aria-label="Спросить"
+            >
+              <Icon name="arrow-right" size={23} />
+            </button>
+          )}
+        </form>
+      </footer>
+      {dialog === 'name' && (
+        <Sheet
+          title="Как меня называть?"
+          close={() => {
+            if (!saving) open(null);
+          }}
+        >
+          <form
+            class="nc-identity"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void persist(draft.trim());
+            }}
+          >
+            <label>
+              Имя ассистента
+              <input
+                value={draft}
+                placeholder="Ассистент"
+                maxLength={32}
+                required
+                onInput={(e) => rename(e.currentTarget.value)}
+              />
+            </label>
+            <p>
+              Имя сохранится только в твоём аккаунте и будет передаваться модели
+              вместе с вопросом.
+            </p>
+            {problem && <p role="alert">{problem}</p>}
+            <button class="primary" disabled={saving || !draft.trim()}>
+              Сохранить имя
+            </button>
+            {profile && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => persist(null)}
+              >
+                Вернуть стандартное имя
+              </button>
+            )}
+          </form>
+        </Sheet>
+      )}
+      {dialog === 'more' && (
+        <Sheet title="Параметры чата" close={() => open(null)}>
           <label class="check">
             <input
               type="checkbox"
               checked={useHistory}
               onChange={(e) => setHistory(e.currentTarget.checked)}
             />
-            Учитывать последние три сообщения с ответами
+            Учитывать три последних вопроса и ответа
           </label>
-          <label class="file">
-            Приложить текст
-            <input
-              type="file"
-              accept=".txt,.md,.csv"
-              disabled={busy}
-              onChange={(e) => {
-                void attachText(e.currentTarget.files?.[0]);
-                e.currentTarget.value = '';
-              }}
-            />
-          </label>
-          {attachment && (
-            <p>
-              {attachment.name} · {attachment.text.length} символов{' '}
-              <button type="button" onClick={() => attach(null)}>
-                Убрать
-              </button>
-            </p>
-          )}
-          <small>
-            Запрос, выбранный контекст и результаты инструментов передаются
-            провайдеру модели.
-          </small>
-        </details>
-        <div class="inline">
-          <button class="primary" disabled={busy || !text.trim()}>
-            Спросить
+          <button
+            onClick={() => {
+              open(null);
+              edit('chat_settings', 'default');
+            }}
+          >
+            Модель и стиль
           </button>
-          {busy && (
-            <button type="button" onClick={() => controller.current?.abort()}>
-              Остановить ответ
-            </button>
-          )}
-        </div>
-      </form>
-      {error && <p role="status">{error}</p>}
+          <p>
+            Модель получает вопрос, выбранный контекст, вложение и результаты
+            инструментов. Можно прикрепить TXT, MD или CSV до 6000 символов.
+          </p>
+        </Sheet>
+      )}
     </section>
   );
 }

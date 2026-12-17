@@ -13,6 +13,7 @@ import './mobile.css';
 import './glass.css';
 import './gateway.css';
 import './silk.css';
+import './conversation.css';
 import { Silk } from './Silk';
 
 const Account = lazy(() => import('./Account'));

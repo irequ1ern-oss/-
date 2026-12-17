@@ -293,6 +293,33 @@ class ClosedAccessTests(unittest.TestCase):
         self.assertEqual(save("participant").status_code, 409)
         self.assertEqual(self.client.get("/api/workspace").json()["records"][0]["data"]["title"], "original")
 
+    def test_assistant_name_per_account(self):
+        def names():
+            rows = self.client.get("/api/workspace").json()["records"]
+            return [r["data"]["name"] for r in rows if r["kind"] == "assistant_profile"]
+
+        def update(name, version=0):
+            change = dict(kind="assistant_profile", id="default", version=version,
+                          data={"name": name} if name is not None else None)
+            return self.client.post("/api/changes", json={"changes": [change]}).status_code
+
+        self.login("operator")
+        for invalid in ("   ", "a"*33, "x\ny", "<script>"):
+            self.assertEqual(update(invalid), 422)
+        self.assertEqual(update(" Луна "), 200)
+        self.assertEqual(names(), ["Луна"])
+        self.login("participant")
+        self.assertEqual(names(), [])
+        self.assertEqual(update("Орион"), 200)
+        self.login("operator")
+        self.assertEqual(names(), ["Луна"])
+        self.assertEqual(update("Астра"), 409)
+        self.assertEqual(update("Астра", 1), 200)
+        self.assertEqual(update(None, 2), 200)
+        self.assertEqual(names(), [])
+        self.login("participant")
+        self.assertEqual(names(), ["Орион"])
+
     def test_workspace_reuses_only_current_form_schemas(self):
         self.login("participant")
         first = self.client.get("/api/workspace").json()

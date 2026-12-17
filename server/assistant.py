@@ -414,6 +414,10 @@ async def ask(form: Ask, user=Depends(ai_user)):
         )
     ]
     with transaction() as db:
+        profile = db.execute(
+            "SELECT body FROM entries WHERE user_id=? AND kind='assistant_profile' AND id='default'",
+            (uid,),
+        ).fetchone()
         prev = db.execute(
             "SELECT question,answer FROM chat WHERE user_id=? ORDER BY id DESC LIMIT 3",
             (uid,),
@@ -425,6 +429,10 @@ async def ask(form: Ask, user=Depends(ai_user)):
                 dict(role="assistant", content=p["answer"][:1600]),
             ]
         )
+    if profile:
+        # Keep user-authored display names out of privileged instructions.
+        alias = json.loads(profile[0])["name"]
+        messages.append(dict(role="user", content=f"Твоё имя в этом чате — «{alias}»."))
     messages.append(dict(role="user", content=form.text))
     if form.attachment:
         messages.append(

@@ -229,6 +229,10 @@ class Decision(Model):
     note: str = Field(default="", max_length=1000)
 
 
+class AssistantProfile(Model):
+    name: str = Field(min_length=1, max_length=32, pattern=r"^[\p{L}\p{N}][\p{L}\p{M}\p{N} .’'_-]*$")
+
+
 class ChatSettings(Model):
     provider: Literal["openai", "gemini", "openrouter"] = "openai"
     model: Title
@@ -255,6 +259,7 @@ MODELS = dict(
     layout=Layout,
     decision=Decision,
     chat_settings=ChatSettings,
+    assistant_profile=AssistantProfile,
 )
 
 

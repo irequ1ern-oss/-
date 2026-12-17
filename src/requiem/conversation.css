@@ -1,0 +1,252 @@
+.rq-shell .rq-body[data-page='shay']:has(.ny-chat) {
+  display: flex;
+  flex-direction: column;
+  height: var(--chat-height, 100dvh);
+  padding: max(8px, env(safe-area-inset-top)) 0
+    calc(81px + env(safe-area-inset-bottom));
+  max-width: 52rem;
+}
+.rq-shell .rq-body[data-page='shay'].typing {
+  padding-bottom: 6px;
+}
+.rq-shell:has(.typing) .rq-dock {
+  display: none;
+}
+.rq-shell .rq-assistant-panel {
+  padding: 0.75rem 0 1rem;
+}
+.ny-chat {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  position: relative;
+  isolation: isolate;
+  --space: clamp(16px, 5vw, 26px);
+}
+.ny-chat :is(.nc-head, .nc-compose, .nc-actions) {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.ny-chat :is(.nc-head, .nc-compose, .nc-actions) button,
+.nc-file {
+  border: none;
+  background: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  gap: 10px;
+  padding: 0;
+}
+.ny-chat :is(.nc-head, .nc-compose, .nc-actions) button:enabled:hover {
+  background: #ffdae20d;
+}
+.nc-head {
+  padding: 0 10px 8px;
+  min-height: 56px;
+}
+.nc-head .nc-name {
+  margin-right: auto;
+  min-width: 0 !important;
+  padding: 0 8px !important;
+  letter-spacing: -0.02em;
+  font-weight: 550;
+  font-size: 1.12rem;
+}
+.nc-name span:not(.rq-core) {
+  min-width: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.nc-name .rq-core {
+  width: 30px;
+  flex: none;
+  margin: 0 3px 0 0;
+}
+.nc-name svg {
+  color: var(--muted);
+  flex: none;
+}
+.nc-log {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 0 var(--space);
+  scrollbar-color: #87657444 transparent;
+}
+.nc-welcome {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding-bottom: min(5vh, 40px);
+  animation: ny-rise 0.4s ease;
+}
+.nc-art {
+  position: relative;
+  width: 100%;
+  display: grid;
+  place-items: center;
+  height: clamp(96px, 18svh, 200px);
+}
+.nc-art canvas {
+  mask-image:
+    linear-gradient(90deg, transparent, #000 36%, #000 64%, transparent),
+    linear-gradient(transparent, #000 40%, #000 70%, transparent);
+  mask-composite: intersect;
+}
+.nc-art svg {
+  z-index: 1;
+  width: 46px;
+  color: #ffe9e8;
+  filter: drop-shadow(0 0 10px var(--rose));
+}
+.nc-welcome h1 {
+  font:
+    600 clamp(2.2rem, 7vw, 3rem)/1.2 NYX,
+    serif;
+  text-align: center;
+  margin: 0 0 1.6rem;
+}
+.nc-welcome .ny-prompts {
+  margin: 0;
+  gap: 9px;
+  justify-items: center;
+}
+.nc-welcome .ny-prompts button {
+  padding: 8px 18px;
+  min-height: 44px;
+  border-radius: 26px;
+  border: 1px solid var(--line);
+  background: #f9ddff06;
+  color: #eadbe0;
+  font-size: 0.88rem;
+}
+.nc-welcome .ny-prompts button svg {
+  margin: 0;
+  color: var(--rose);
+}
+.nc-log article {
+  padding: 1rem 0 0;
+  overflow-wrap: anywhere;
+  line-height: 1.58;
+}
+.nc-log article:last-child {
+  animation: ny-rise 0.18s ease;
+}
+.nc-question,
+.nc-answer {
+  white-space: pre-wrap;
+}
+.nc-question {
+  width: fit-content;
+  max-width: 85%;
+  margin: 0 0 1.4rem auto;
+  background:
+    linear-gradient(125deg, #ffffff06, var(--ny-tint)), var(--ny-paper);
+  padding: 10px 16px;
+  border-radius: 21px 21px 5px 21px;
+}
+.nc-answer {
+  line-height: 1.62;
+}
+.nc-actions {
+  margin-left: -10px;
+  color: var(--muted);
+}
+.ny-chat .nc-actions button {
+  color: inherit;
+}
+.nc-thinking {
+  color: var(--rose);
+  animation: ny-rise 0.9s alternate infinite;
+}
+.ny-chat footer {
+  position: relative;
+  padding: 10px 13px 0;
+}
+.ny-chat footer p {
+  font-size: 0.84rem;
+  margin: 0 6px 8px;
+  color: var(--rose);
+}
+.ny-chat .nc-compose {
+  padding: 6px 7px;
+  align-items: flex-end;
+  border-radius: 29px;
+  background: linear-gradient(140deg, #ffe2eb0d, #ffd3dd04), var(--ny-paper);
+  border: 1px solid #fff1f321;
+  box-shadow: 0 4px 22px #0002;
+}
+.ny-chat .nc-compose:focus-within {
+  border-color: color-mix(in srgb, var(--rose), transparent 55%);
+}
+.rq-shell .ny-chat .nc-compose textarea {
+  background: none;
+  box-shadow: none;
+  border: 0;
+  outline: 0;
+  resize: none;
+  flex: 1;
+  padding: 10px 5px;
+  line-height: 24px;
+  font-size: 16px;
+  min-height: 44px;
+  margin: 0;
+}
+.nc-compose input[hidden] {
+  display: none;
+}
+.ny-chat .nc-compose button.nc-send {
+  background: #ffe5e6;
+  color: #280c14;
+  border-radius: 50%;
+  min-height: 40px;
+  min-width: 40px;
+  margin: 2px;
+}
+.nc-send svg {
+  transform: rotate(-90deg);
+}
+.nc-send i {
+  background: currentColor;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+}
+.ny-chat .nc-compose button.nc-send:hover:enabled {
+  background: white;
+}
+.nc-file {
+  margin: 0 5px;
+  overflow-wrap: anywhere;
+  color: var(--rose);
+}
+.nc-jump {
+  position: absolute;
+  bottom: 100%;
+  left: calc(50% - 22px);
+  width: 44px;
+  border-radius: 50%;
+  background: var(--ny-paper);
+  box-shadow: 0 5px 20px #0007;
+}
+.nc-identity {
+  display: grid;
+  gap: 10px;
+}
+.nc-identity p {
+  font-size: 0.9rem;
+}
+@media (min-width: 761px) {
+  .rq-shell .rq-body[data-page='shay']:has(.ny-chat) {
+    padding-bottom: 110px;
+  }
+}

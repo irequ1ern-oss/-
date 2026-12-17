@@ -3,6 +3,7 @@ import { calendarDays } from '../ui/DatePicker';
 import {
   percentage,
   studyInsights,
+  attendanceTrend,
   dayPresets,
   trainPresets,
 } from './studyInsights';
@@ -160,4 +161,28 @@ describe('Календарь', () => {
     expect(calendarDays('2024-02-01')).toContain('2024-02-29');
     expect(calendarDays('2027-01-01')[0]).toBe('2026-12-28');
   });
+});
+
+it('отличает пропуск от пустого интервала и считает по урокам', () => {
+  const rows = [
+    mark(date, 'absent'),
+    mark('2026-11-26', 'excused'),
+    mark('2026-11-25', 'present'),
+    mark('2026-11-25', 'partial', '09:55'),
+  ];
+  expect(
+    attendanceTrend(rows, date, 7)
+      .slice(-3)
+      .map((b) => b.rate),
+  ).toEqual([100, null, 0]);
+  for (const n of [28, 90]) {
+    const result = attendanceTrend(rows, date, n);
+    expect(result.at(-1)).toMatchObject({
+      rate: 66.7,
+      attended: 2,
+      total: 3,
+      to: date,
+    });
+    expect(result.reduce((a, b) => a + b.total, 0)).toBe(3);
+  }
 });

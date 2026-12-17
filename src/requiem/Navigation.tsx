@@ -9,7 +9,7 @@ import type { Edit } from './Desk';
 export const sections: Record<string, string> = {
   desk: 'Сегодня',
   academy: 'Учёба',
-  shay: 'Ассистент',
+  shay: 'ИИ',
   stats: 'Аналитика',
   tools: 'Инструменты',
   tasks: 'Задачи',
@@ -74,9 +74,7 @@ export function Dock({
           onClick={() => navigate(id)}
         >
           {id === 'shay' ? <Core /> : <Icon name={icons[id]} size={22} />}
-          <span>
-            {id === 'shay' ? 'Шэй' : id === 'tools' ? 'Ещё' : sections[id]}
-          </span>
+          <span>{id === 'tools' ? 'Ещё' : sections[id]}</span>
         </button>
       ))}
     </nav>
@@ -157,7 +155,12 @@ export function Search({
     : [];
   const results =
     d?.records
-      .filter((r) => q.trim() && matches(Object.values(r.data).join(' ')))
+      .filter(
+        (r) =>
+          r.kind !== 'assistant_profile' &&
+          q.trim() &&
+          matches(Object.values(r.data).join(' ')),
+      )
       .slice(0, 12) ?? [];
   return (
     <Sheet title="Поиск и команды" close={close}>

@@ -207,6 +207,7 @@ export const titles: Record<string, string> = {
   term: 'Семестр',
   decision: 'Решение',
   workshop: 'Рабочее пространство',
+  assistant_profile:'Имя ассистента',
   chat_settings: 'Настройки ИИ-ассистента',
   rule: 'Правило',
 };

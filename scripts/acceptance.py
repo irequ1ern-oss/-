@@ -156,19 +156,38 @@ def check(page, context, origin, database):
     panel.get_by_role("button", name="Закрыть панель").click()
 
     nav = page.get_by_role("navigation", name="Основная навигация")
-    assert nav.get_by_role("button").all_text_contents() == ["Сегодня","Учёба","Шэй","Аналитика","Ещё"]
-    for name in ["Сегодня", "Учёба", "Ассистент", "Аналитика", "Инструменты"]:
+    assert nav.get_by_role("button").all_text_contents() == ["Сегодня","Учёба","ИИ","Аналитика","Ещё"]
+    for name in ["Сегодня", "Учёба", "ИИ", "Аналитика", "Инструменты"]:
         expect(nav.get_by_role("button", name=name, exact=True)).to_be_visible()
     def tool(name):
         nav.get_by_role("button",name="Инструменты",exact=True).click()
         page.locator(".launcher").get_by_role("button",name=name,exact=True).click()
-    nav.get_by_role("button",name="Ассистент",exact=True).click()
+    nav.get_by_role("button",name="ИИ",exact=True).click()
+    identity = page.get_by_role("button", name="Изменить имя ассистента")
+    expect(identity).to_contain_text("Ассистент")
+    identity.click()
+    page.get_by_label("Имя ассистента", exact=True).fill("Луна")
+    page.get_by_role("button", name="Сохранить имя").click()
+    expect(identity).to_contain_text("Луна")
+    page.reload()
+    expect(identity).to_contain_text("Луна")
+    identity.click()
+    page.get_by_role("button", name="Вернуть стандартное имя").click()
+    expect(identity).to_contain_text("Ассистент")
     expect(page.get_by_label("Запрос к ассистенту")).to_be_visible()
     suggestion = page.locator(".ny-prompts button").first
     prompt = suggestion.inner_text().strip()
     suggestion.click()
     expect(page.get_by_label("Запрос к ассистенту")).to_have_value(prompt)
-    page.get_by_label("Запрос к ассистенту").fill("")
+    page.route("**/api/ai/ask", lambda r: r.fulfill(
+        content_type="application/x-ndjson",
+        body='{"type":"delta","text":"Тест"}\n{"type":"complete","answer":"Тестовый ответ","tools":[]}\n',
+    ))
+    page.get_by_role("button", name="Спросить", exact=True).click()
+    expect(page.locator(".nc-question")).to_have_text(prompt)
+    expect(page.locator(".nc-answer")).to_have_text("Тестовый ответ")
+    expect(page.get_by_label("Запрос к ассистенту")).to_have_value("")
+    page.unroute("**/api/ai/ask")
     nav.get_by_role("button",name="Сегодня",exact=True).click()
     select_date(page, "2026-11-27")
     expect(page.locator(".rq-cover")).to_contain_text("27.11.2026")
@@ -276,13 +295,22 @@ def check(page, context, origin, database):
     page.get_by_role("button", name="Журнал", exact=True).click()
     nav.get_by_role("button", name="Аналитика", exact=True).click()
     stats = page.locator(".study-stats")
-    expect(stats.locator(".study-rate")).to_contain_text("Посещено")
-    stats.locator(".ny-misses summary").click()
-    expect(stats.locator(".ny-misses button").first).to_be_visible()
+    expect(stats.locator(".na-summary")).to_contain_text("Посещено")
+    stats.locator(".na-summary").click()
+    expect(page.get_by_role("dialog")).to_contain_text("Минут на уроках")
+    page.keyboard.press("Escape")
+    stats.get_by_role("button", name="90 дней").click()
+    expect(stats.locator(".na-chart button")).to_have_count(9)
+    assert stats.locator(".na-chart button").evaluate_all(
+        "buttons => buttons.every(b => b.offsetTop === buttons[0].offsetTop)"
+    )
+    stats.locator(".na-chart button").last.click()
+    expect(stats.locator(".na-trend p")).to_contain_text("Посещено")
     stats.get_by_role("button", name="По дням недели").click()
     expect(stats.locator(".study-bars")).to_contain_text("Пятница")
     assert page.evaluate("document.documentElement.scrollWidth") <= 320
-    stats.locator(".ny-misses button").first.click()
+    stats.locator(".na-facts button").first.click()
+    page.get_by_role("dialog").locator(".na-list button").first.click()
     mark = page.get_by_role("dialog")
     expect(mark.get_by_role("button", name="Пропуск", exact=True)).to_have_attribute("aria-pressed", "true")
     mark.get_by_role("button", name="Закрыть", exact=True).click()
@@ -378,7 +406,8 @@ def check(page, context, origin, database):
     nav.get_by_role("button", name="Учёба", exact=True).click()
     nav.get_by_role("button", name="Аналитика", exact=True).click()
     expect(page.get_by_role("button", name="7 дней", exact=True)).to_have_attribute("aria-pressed", "true")
-    expect(page.get_by_text("Оценки за период", exact=False)).to_be_visible()
+    stats.get_by_role("button", name="Оценки", exact=True).click()
+    expect(stats.locator(".na-grades")).to_be_visible()
     tool("Настройки")
     page.get_by_label("Фраза офлайн-доступа").fill(phrase)
     page.get_by_role("button", name="Сохранить на устройстве").click()
