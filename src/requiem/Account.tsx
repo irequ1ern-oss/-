@@ -6,13 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { moscowClock, toMinutes } from '../core/time';
 import { api, download, type Identity, type Desk, type Fields } from './client';
 import { Editor } from './Editor';
-import {
-  Attendance,
-  Dashboard,
-  layout,
-  defaultLayout,
-  type Edit,
-} from './Desk';
+import { Attendance, Dashboard, layout, type Edit } from './Desk';
 import {
   AdminCatalog,
   ArchiveList,
@@ -66,9 +60,6 @@ export default function Account({
       initial?: Fields;
     } | null>(null),
     [menu, showMenu] = useState<'search' | null>(null),
-    [study, setStudy] = useState<'journal' | 'subjects' | 'calendar'>(
-      'journal',
-    ),
     [focus, filter] = useState(false);
   const [restore, stage] = useState<{
     format: number;
@@ -77,7 +68,8 @@ export default function Account({
   const canAdmin =
     u.permissions.accounts || u.permissions.schedule || u.permissions.catalog;
   const valid = Object.keys(sections).filter((k) => k !== 'admin' || canAdmin);
-  const selected = valid.includes(page) ? page : initial;
+  const selected =
+    page === 'academy' ? 'journal' : valid.includes(page) ? page : initial;
   const [target, selectLesson] = useState<{
     day: string;
     start: string;
@@ -85,11 +77,11 @@ export default function Account({
   const openLesson = (when: string, start: string) => {
     date(when);
     selectLesson({ day: when, start });
-    academy('journal');
+    navigate('journal');
   };
   const navigate = (k: string) => {
     showArchive(false);
-    if (k !== 'academy') selectLesson(null);
+    if (k !== 'journal') selectLesson(null);
     if (k === 'desk') date(moscowClock().date);
     if (location.hash.slice(1) !== k) location.hash = k;
     go(k);
@@ -235,10 +227,6 @@ export default function Account({
     showMenu(null);
     open({ kind, id, initial });
   };
-  const academy = (view: 'journal' | 'stats') => {
-    setStudy('journal');
-    navigate(view === 'stats' ? 'stats' : 'academy');
-  };
   const props = d ? { d, edit, run, reload } : null;
   function records(kinds: string[]) {
     return props && <ArchiveList {...props} kinds={kinds} />;
@@ -255,6 +243,14 @@ export default function Account({
     });
   const settings = d?.records.find((r) => r.kind === 'workshop');
   const config = settings?.data;
+  const defaultDays = Number(config?.stats_days ?? 28);
+  const [period, choosePeriod] = useState<{
+    days: number;
+    preference: number;
+  } | null>(null);
+  const statsDays =
+    period?.preference === defaultDays ? period.days : defaultDays;
+
   useEffect(() => {
     if (d) setDeviceLook(config ?? {});
   }, [config, d]);
@@ -334,7 +330,13 @@ export default function Account({
             {u.permissions.schedule && d && (
               <ScheduleEditor subjects={d.subjects} reload={reload} />
             )}
-            {u.permissions.catalog && <AdminCatalog run={run} owner={u.role === 'Owner'} reload={reload} />}
+            {u.permissions.catalog && (
+              <AdminCatalog
+                run={run}
+                owner={u.role === 'Owner'}
+                reload={reload}
+              />
+            )}
           </>
         )}
         {selected === 'workshop' && d && (
@@ -377,76 +379,66 @@ export default function Account({
             {selected === 'tools' && <Launcher navigate={navigate} />}
             {selected === 'stats' && (
               <Statistics
+                length={statsDays}
+                choose={(days) =>
+                  choosePeriod({ days, preference: defaultDays })
+                }
                 d={d}
                 editSubject={(id) => edit('subject', id, { subject: id })}
                 journal={(when, start) => {
                   if (when && start) return openLesson(when, start);
-                  academy('journal');
+                  navigate('journal');
                 }}
               />
             )}
             {selected === 'desk' && (
               <Dashboard
+                period={statsDays}
+                travel={() => navigate('transit')}
+                openMark={openLesson}
                 openLesson={(start) => openLesson(d.date, start)}
                 select={date}
                 {...props}
-                journal={() => academy('journal')}
-                stats={() => academy('stats')}
+                journal={() => navigate('journal')}
+                stats={() => navigate('stats')}
               />
             )}
-            {selected === 'academy' && (
+            {selected === 'calendar' && (
               <>
-                <h1 class="page-title">Учёба</h1>
-                <div class="rq-segment academy-tabs" aria-label="Разделы учёбы">
-                  {(
-                    [
-                      ['journal', 'Журнал'],
-                      ['calendar', 'Календарь'],
-                      ['subjects', 'Дисциплины'],
-                    ] as const
-                  ).map(([key, name]) => (
-                    <button
-                      key={key}
-                      aria-pressed={study === key}
-                      onClick={() => setStudy(key)}
-                    >
-                      {name}
-                    </button>
-                  ))}
-                </div>
-                {study === 'calendar' && (
-                  <StudyCalendar
-                    date={d.date}
-                    today={d.today}
-                    revision={d.calendar_revision}
-                    openDay={(chosen) => {
-                      date(chosen);
-                      setStudy('journal');
-                    }}
-                  />
-                )}
-                {study === 'journal' && (
-                  <>
-                    <WeekStrip date={d.date} today={d.today} select={date} />
-                    <Attendance
-                      key={d.date}
-                      {...props}
-                      initial={
-                        target?.day === d.date ? target.start : undefined
-                      }
-                      consumed={() => selectLesson(null)}
-                    />
-                  </>
-                )}
+                <h1 class="page-title">Календарь</h1>
+                <StudyCalendar
+                  date={d.date}
+                  today={d.today}
+                  revision={d.calendar_revision}
+                  openDay={(chosen) => {
+                    date(chosen);
+                    navigate('journal');
+                  }}
+                />
+              </>
+            )}
+            {selected === 'journal' && (
+              <>
+                <WeekStrip date={d.date} today={d.today} select={date} />
+                <Attendance
+                  key={d.date}
+                  {...props}
+                  initial={target?.day === d.date ? target.start : undefined}
+                  consumed={() => selectLesson(null)}
+                />
                 <div class="study-links">
+                  <button onClick={() => navigate('calendar')}>
+                    Календарь
+                  </button>
                   <button onClick={() => navigate('tasks')}>Задачи</button>
                 </div>
-                {study === 'subjects' && (
-                  <>
-                    <Twin d={d} edit={edit} />
-                    {records(['grade', 'teacher', 'observation', 'critical'])}
-                  </>
-                )}
+              </>
+            )}
+            {selected === 'subjects' && (
+              <>
+                <h1 class="page-title">Дисциплины</h1>
+                <Twin d={d} edit={edit} />
+                {records(['grade', 'teacher', 'observation', 'critical'])}
               </>
             )}
             {selected === 'chronos' && (
@@ -469,8 +461,7 @@ export default function Account({
                               id: 'default',
                               version: item?.version ?? 0,
                               data: {
-                                ...defaultLayout,
-                                ...item?.data,
+                                ...layout(d),
                                 strategy,
                               },
                             },
@@ -653,7 +644,6 @@ export default function Account({
       <Dock selected={selected} navigate={navigate} />
       {menu && (
         <Search
-          journal={() => academy('journal')}
           valid={valid}
           navigate={navigate}
           d={d}

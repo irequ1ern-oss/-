@@ -1,5 +1,5 @@
-import { attendanceTone } from './studyInsights';
-import { DirectJourney, commute } from './Commute';
+import { MiniAttendance } from './Statistics';
+import { HomeJourney } from './HomeJourney';
 import { Choice, contexts } from './Choice';
 import { AttendanceFacts } from './AttendanceFacts';
 import { Silk } from './Silk';
@@ -13,7 +13,7 @@ import { Fragment } from 'preact';
 import { Sheet } from './Sheet';
 import { Icon } from '../ui/Icon';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { addDays as nextDay, toMinutes } from '../core/time';
+import { toMinutes } from '../core/time';
 import {
   api,
   hm,
@@ -37,21 +37,28 @@ const panels = {
   travel: 'Дорога домой',
   risks: 'Посещаемость',
   tasks: 'Ближайшие дела',
-  plan: 'Сценарий дня',
-  tomorrow: 'Завтра',
 };
 export const defaultLayout = {
   context: 'auto',
   order: Object.keys(panels),
-  wide: ['bells', 'plan'],
+  wide: ['bells'],
   hidden: [] as string[],
   strategy: 'Balance',
 };
 export function layout(d: Desk) {
-  return {
+  const saved = {
     ...defaultLayout,
     ...d.records.find((r) => r.kind === 'layout')?.data,
   } as typeof defaultLayout;
+  const active = (key: string) => Object.hasOwn(panels, key);
+  return {
+    ...saved,
+    order: [
+      ...new Set([...saved.order.filter(active), ...defaultLayout.order]),
+    ],
+    hidden: saved.hidden.filter(active),
+    wide: saved.wide.filter(active),
+  };
 }
 export function Summary({
   p,
@@ -110,7 +117,13 @@ export function Dashboard({
   openLesson,
   select,
   stats,
+  travel,
+  period,
+  openMark,
 }: Props & {
+  travel: () => void;
+  period: number;
+  openMark: (date: string, start: string) => void;
   select: (date: string) => void;
   journal: () => void;
   openLesson: (start: string) => void;
@@ -130,7 +143,6 @@ export function Dashboard({
           ? 'Departure'
           : 'Nocturne';
   const context = pref.context === 'auto' ? auto : pref.context;
-  const plan = d.scenario;
   const [custom, customize] = useState(false);
   const [saving, save] = useState(false);
   const [layoutError, report] = useState('');
@@ -171,31 +183,23 @@ export function Dashboard({
         summary
       />
     ),
-    travel: () => <TravelCard d={d} edit={edit} />,
+    travel: () => (
+      <HomeJourney
+        key={d.date}
+        d={d}
+        open={travel}
+        add={() => edit('trip', undefined, { date: d.date, direction: 'out' })}
+      />
+    ),
     risks: () => (
-      <>
-        {d.stats
-          .filter((s) => s.total)
-          .slice()
-          .sort((a, b) => (a.percent ?? 0) - (b.percent ?? 0))
-          .slice(0, 5)
-          .map((s) => (
-            <button
-              key={s.subject}
-              class="risk-row"
-              data-attendance={attendanceTone(s.percent, s.target)}
-              onClick={stats}
-            >
-              <span>{d.subjects[s.subject]?.short ?? s.subject}</span>
-              <progress max={100} value={s.percent ?? 0} />
-              <b>{s.percent == null ? '—' : s.percent + '%'}</b>
-              <Icon name="caret-right" size={16} />
-            </button>
-          ))}
-        {!d.stats.some((s) => s.total) && (
-          <p>Первая отметка в журнале откроет статистику.</p>
-        )}
-      </>
+      <MiniAttendance
+        key={d.date}
+        d={d}
+        length={period}
+        stats={stats}
+        journal={openMark}
+        editSubject={(id) => edit('subject', id, { subject: id })}
+      />
     ),
     tasks: () => (
       <>
@@ -209,35 +213,16 @@ export function Dashboard({
         <button onClick={() => edit('task')}>Добавить задачу</button>
       </>
     ),
-    plan: () =>
-      d.lessons.length ? (
-        <Summary p={plan} subjects={d.subjects} />
-      ) : (
-        <p>На выбранный день занятий нет.</p>
-      ),
-    tomorrow: () => (
-      <>
-        {d.tomorrow.length ? (
-          <p>
-            {d.tomorrow[0].start} – {d.tomorrow.at(-1)?.end} ·{' '}
-            {d.tomorrow.length} уроков
-          </p>
-        ) : (
-          <p>Занятий нет.</p>
-        )}
-      </>
-    ),
   };
   const preferred: Record<string, string> = {
-    Dawn: 'plan',
+    Dawn: 'bells',
     Execution: 'bells',
     Departure: 'travel',
-    Nocturne: 'tomorrow',
+    Nocturne: 'tasks',
   };
   const ordered = pref.order.filter((k) => k in panels);
   const focus = !onDate ? 'bells' : preferred[context];
   const ended = !!last && onDate && clock.minutes >= toMinutes(last.end);
-  const tomorrow = d.tomorrow[0];
   const pendingCount = ended
     ? d.lessons.filter(
         (l) =>
@@ -295,28 +280,16 @@ export function Dashboard({
                 <Icon name="caret-right" size={14} />
               </button>
             )}
-            {onDate ? (
-              <button onClick={() => select(nextDay(d.date, 1))}>
-                Завтра
-                {tomorrow
-                  ? ' · ' +
-                    tomorrow.start +
-                    ' · ' +
-                    tomorrow.title +
-                    ' · ' +
-                    roomLabel(tomorrow.room)
-                  : ' без занятий'}{' '}
-                <Icon name="caret-right" size={14} />
-              </button>
-            ) : first ? (
-              <span>
-                Первый урок · {first.title} · {roomLabel(first.room)}
-              </span>
-            ) : (
-              <button onClick={() => select(clock.date)}>
-                Вернуться к сегодняшнему дню
-              </button>
-            )}
+            {!onDate &&
+              (first ? (
+                <span>
+                  Первый урок · {first.title} · {roomLabel(first.room)}
+                </span>
+              ) : (
+                <button onClick={() => select(clock.date)}>
+                  Вернуться к сегодняшнему дню
+                </button>
+              ))}
           </div>
         )}
       </div>
@@ -344,11 +317,11 @@ export function Dashboard({
                 { name: 'Все карточки', keys: defaultLayout.order },
                 {
                   name: 'Учёба и дедлайны',
-                  keys: ['bells', 'tasks', 'risks', 'tomorrow'],
+                  keys: ['bells', 'tasks', 'risks'],
                 },
                 {
                   name: 'День с поездкой',
-                  keys: ['travel', 'bells', 'plan', 'tomorrow'],
+                  keys: ['travel', 'bells', 'risks'],
                 },
               ].map(({ name, keys }) => (
                 <button
@@ -452,69 +425,6 @@ export function Dashboard({
           Посещаемость
         </button>
       </div>
-    </>
-  );
-}
-export function TravelCard({ d, edit }: { d: Desk; edit: Edit }) {
-  const scheduled = commute(d).scheduled;
-  const current = useClock(scheduled);
-  const clock = current.seconds / 60;
-  if (!scheduled) return <DirectJourney key={d.date} d={d} />;
-  const p = d.records.find((e) => e.kind === 'travel')?.data ?? {};
-  const legacy = !commute(d).entry;
-  const access =
-      Number(p.metro ?? (legacy ? 28 : 0)) +
-      Number(p.walk ?? (legacy ? 12 : 0)),
-    ideal = Number(p.cushion ?? (legacy ? 20 : 0)),
-    boarding = Number(p.boarding ?? (legacy ? 15 : 0));
-  const train = d.records
-    .filter(
-      (e) =>
-        e.kind === 'trip' &&
-        e.data.date === d.date &&
-        e.data.direction === 'out' &&
-        !e.data.cancelled,
-    )
-    .map((e) => ({
-      ...e,
-      dep: toMinutes(String(e.data.departure)) + Number(e.data.delay),
-    }))
-    .filter(
-      (e) => e.dep - access - boarding >= (d.date === current.date ? clock : 0),
-    )
-    .sort((a, b) => a.dep - b.dep)[0];
-  if (!train)
-    return (
-      <>
-        <p>На эту дату доступных обратных рейсов нет.</p>
-        <button onClick={() => edit('trip')}>Добавить рейс</button>
-      </>
-    );
-  const leave = train.dep - access - ideal,
-    remaining = Math.ceil(leave - clock);
-  return (
-    <>
-      <p>
-        {String(p.station ?? 'Место посадки')} →{' '}
-        {String(p.destination ?? 'Место высадки')}
-      </p>
-      <div class="rq-big">{hm(leave)}</div>
-      <p>
-        {d.date !== current.date
-          ? 'Комфортный выход'
-          : remaining > 0
-            ? 'Выйти через ' + remaining + ' мин'
-            : remaining === 0
-              ? 'Пора выходить'
-              : 'Выходи сейчас, запас до посадки сокращается'}
-      </p>
-      <p>
-        Рейс {String(train.data.number)} в {hm(train.dep)} · выход к посадке до{' '}
-        {hm(train.dep - access - boarding)}
-      </p>
-      <small>
-        Ручное расписание на {d.date} · запись от {train.updated.slice(0, 10)}
-      </small>
     </>
   );
 }

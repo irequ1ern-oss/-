@@ -41,77 +41,66 @@ const days = [
   'Воскресенье',
 ];
 
-function Orbit({
-  rate,
-  children,
-}: {
-  rate: number | null;
-  children: preact.ComponentChildren;
-}) {
-  const a = ((rate ?? 0) * Math.PI) / 50;
+function SilkSummary() {
   return (
-    <div class="na-orbit">
-      <svg viewBox="0 0 240 240" aria-hidden="true">
-        <defs>
-          <linearGradient id="na-gradient" x1="0" x2="1" y1=".9" y2=".2">
-            <stop stop-color="var(--user-accent)" />
-            <stop offset=".58" stop-color="var(--rose)" />
-            <stop offset="1" stop-color="#ffe7cc" />
-          </linearGradient>
-          <radialGradient id="na-lens" cx=".35" cy=".2" r=".82">
-            <stop stop-color="var(--user-accent)" stop-opacity=".21" />
-            <stop offset="1" stop-color="#12070f" stop-opacity=".18" />
-          </radialGradient>
-        </defs>
-        <circle
-          cx="120"
-          cy="120"
-          r="95"
-          fill="url(#na-lens)"
-          stroke="#ffdfef22"
-        />
-        <circle
-          cx="120"
-          cy="120"
-          r="110"
-          pathLength="300"
-          stroke-dasharray=".65 2.35"
-          fill="none"
-          stroke="#ffe0ec5c"
-          stroke-width="4"
-        />
-        <circle
-          cx="120"
-          cy="120"
-          r="101"
-          stroke="#fdd6d921"
-          fill="none"
-          stroke-width="7"
-        />
-        {!!rate && (
-          <g transform="rotate(-90 120 120)" fill="none" stroke-linecap="round">
-            <circle
-              class="na-arc"
-              cx="120"
-              cy="120"
-              r="101"
-              stroke="url(#na-gradient)"
-              stroke-width="7"
-              pathLength="100"
-              stroke-dasharray={rate + ' 100'}
+    <svg
+      class="na-silk"
+      viewBox="0 0 360 134"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id="na-strand" x1="0" x2="1" y1="0" y2="0">
+          <stop stop-color="var(--user-accent)" stop-opacity="0" />
+          <stop offset=".34" stop-color="var(--rose)" stop-opacity=".28" />
+          <stop offset=".7" stop-color="#ffe2ce" />
+          <stop offset="1" stop-color="var(--user-accent)" stop-opacity=".28" />
+        </linearGradient>
+      </defs>
+      {[0, 1].map((layer) => (
+        <g key={layer} fill="none" stroke="url(#na-strand)" stroke-width=".72">
+          {Array.from({ length: 36 }, (_, i) => (
+            <path
+              key={i}
+              opacity={0.56 - i * 0.013}
+              d={
+                layer === 0
+                  ? 'M75 132 C163 ' +
+                    (139 - i * 2) +
+                    ' 197 ' +
+                    (110 + i * 1.6) +
+                    ' 253 ' +
+                    (44 + i * 0.9) +
+                    ' S340 ' +
+                    (20 + i * 2.7) +
+                    ' 390 88'
+                  : 'M110 100 C200 ' +
+                    (32 + i * 2.2) +
+                    ' 239 ' +
+                    (115 + i * 0.7) +
+                    ' 290 ' +
+                    (76 - i * 0.55) +
+                    ' S350 ' +
+                    (30 - i * 2) +
+                    ' 398 46'
+              }
             />
-            <circle
-              cx={120 + 101 * Math.cos(a)}
-              cy={120 + 101 * Math.sin(a)}
-              r="4"
-              fill="white"
-              class="na-dot"
-            />
-          </g>
-        )}
-      </svg>
-      <div>{children}</div>
-    </div>
+          ))}
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+type Interval = ReturnType<typeof attendanceTrend>[number];
+function intervalLabel(b: Interval) {
+  if (b.from === b.to) return dateLabel(b.from);
+  return (
+    (b.from.slice(0, 7) === b.to.slice(0, 7)
+      ? Number(b.from.slice(-2))
+      : dateLabel(b.from)) +
+    '–' +
+    dateLabel(b.to)
   );
 }
 
@@ -119,125 +108,243 @@ function Trend({
   records,
   end,
   length,
+  open,
 }: {
   records: Entry[];
   end: string;
   length: number;
+  open: (b: Interval, missed: boolean) => void;
 }) {
   const series = useMemo(
     () => attendanceTrend(records, end, length),
     [records, end, length],
   );
   const [picked, pick] = useState<number | null>(null);
-  const selected = picked === null ? null : series[picked];
+  const [missed, setMissed] = useState(false);
+  const active =
+    picked ??
+    series.reduce((last, b, i) => (b.total ? i : last), series.length - 1);
+  const selected = series[active];
+  const canOpen =
+    selected.total > 0 && (!missed || selected.attended < selected.total);
+  const value = (b: Interval) =>
+    b.rate === null ? null : missed ? b.total - b.attended : b.rate;
+  const label = (b: Interval) =>
+    b.rate === null
+      ? 'Нет отметок'
+      : missed
+        ? String(b.total - b.attended)
+        : pct(b.rate);
+  const max = missed
+    ? Math.max(
+        2,
+        2 * Math.ceil(Math.max(...series.map((b) => value(b) ?? 0)) / 2),
+      )
+    : 100;
   const x = (i: number) => ((i + 0.5) * 320) / series.length;
-  const y = (n: number) => 106 - n * 0.94;
-  const label = (b: (typeof series)[number]) =>
-    dateLabel(b.from) + (b.to === b.from ? '' : ' – ' + dateLabel(b.to));
+  const y = (n: number) => 112 - (n * 100) / max;
+  const paths: { line: string; start: number }[] = [];
+  series.forEach((b, i) => {
+    const n = value(b);
+    if (n === null) return;
+    const prev = i ? value(series[i - 1]) : null;
+    if (prev === null)
+      paths.push({ line: 'M' + x(i) + ' ' + y(n), start: x(i) });
+    else {
+      const dx = (x(i) - x(i - 1)) * 0.42;
+      const path = paths[paths.length - 1];
+      path.line +=
+        ' C' +
+        (x(i - 1) + dx) +
+        ' ' +
+        y(prev) +
+        ' ' +
+        (x(i) - dx) +
+        ' ' +
+        y(n) +
+        ' ' +
+        x(i) +
+        ' ' +
+        y(n);
+    }
+  });
+  const selectAt = (el: HTMLElement, clientX: number) => {
+    const bounds = el.getBoundingClientRect();
+    pick(
+      Math.max(
+        0,
+        Math.min(
+          series.length - 1,
+          Math.floor(((clientX - bounds.left) / bounds.width) * series.length),
+        ),
+      ),
+    );
+  };
   return (
-    <section class="na-trend">
+    <section class="na-trend" data-missed={missed}>
       <header>
         <h2>Динамика</h2>
-        <small>
-          {selected
-            ? label(selected)
-            : length === 7
-              ? 'По дням'
-              : length === 28
-                ? 'По 4 дня'
-                : 'По 10 дней'}
-        </small>
+        <div class="na-metric" role="group" aria-label="Показатель графика">
+          <button
+            aria-pressed={!missed}
+            aria-label="Посещаемость в процентах"
+            onClick={() => setMissed(false)}
+          >
+            %
+          </button>
+          <button aria-pressed={missed} onClick={() => setMissed(true)}>
+            Пропуски
+          </button>
+        </div>
       </header>
-      <div class="na-chart">
-        <svg
-          viewBox="0 0 320 118"
-          preserveAspectRatio="none"
-          aria-hidden="true"
-        >
-          <defs>
-            <linearGradient id="na-fill" x1="0" y1="0" x2="0" y2="1">
-              <stop stop-color="var(--rose)" stop-opacity=".28" />
-              <stop
-                offset="1"
-                stop-color="var(--user-accent)"
-                stop-opacity="0"
-              />
-            </linearGradient>
-          </defs>
-          {[0, 50, 100].map((n) => (
-            <path
-              d={'M0 ' + y(n) + 'h320'}
-              stroke="#ffe2f125"
-              stroke-dasharray="3 4"
-            />
+      <div class="na-plot">
+        <div class="na-scale" aria-hidden="true">
+          {[max, max / 2, 0].map((n) => (
+            <span key={n}>
+              {n}
+              {!missed ? '%' : ''}
+            </span>
           ))}
-          {series.map((b, i) => {
-            const previous = series[i - 1]?.rate;
-            if (previous == null || b.rate === null) return null;
-            const line =
-              'M' + x(i - 1) + ' ' + y(previous) + 'L' + x(i) + ' ' + y(b.rate);
-            return (
-              <g>
+        </div>
+        <div
+          class="na-chart"
+          role="group"
+          aria-label={
+            missed ? 'Пропущенные уроки' : 'Процент посещённых уроков'
+          }
+          onPointerDown={(e) => {
+            if (e.isPrimary && e.button === 0) {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              selectAt(e.currentTarget, e.clientX);
+            }
+          }}
+          onPointerMove={(e) => {
+            if (e.currentTarget.hasPointerCapture(e.pointerId))
+              selectAt(e.currentTarget, e.clientX);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+              e.preventDefault();
+              const next = Math.max(
+                0,
+                Math.min(
+                  series.length - 1,
+                  active + (e.key === 'ArrowRight' ? 1 : -1),
+                ),
+              );
+              e.currentTarget.querySelectorAll('button')[next].focus();
+              pick(next);
+            }
+          }}
+        >
+          <svg
+            viewBox="0 0 320 124"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient
+                id="na-fill"
+                gradientUnits="userSpaceOnUse"
+                x1="0"
+                y1="10"
+                x2="0"
+                y2="115"
+              >
+                <stop stop-color="var(--curve)" stop-opacity=".36" />
+                <stop
+                  offset="1"
+                  stop-color="var(--user-accent)"
+                  stop-opacity=".01"
+                />
+              </linearGradient>
+              <linearGradient
+                id="na-trace"
+                gradientUnits="userSpaceOnUse"
+                x1="0"
+                x2="320"
+                y1="0"
+                y2="0"
+              >
+                <stop stop-color="var(--curve)" />
+                <stop offset=".55" stop-color="var(--shine)" />
+                <stop offset="1" stop-color="var(--curve)" />
+              </linearGradient>
+            </defs>
+            {[12, 62, 112].map((n) => (
+              <path
+                key={n}
+                d={'M0 ' + n + 'h320'}
+                stroke="#ffe2f126"
+                stroke-dasharray="3 5"
+              />
+            ))}
+            {paths.map(({ line, start }, i) => (
+              <g key={i}>
                 <path
-                  d={line + ' V116 H' + x(i - 1) + 'Z'}
+                  d={line + ' V112 H' + start + ' Z'}
                   fill="url(#na-fill)"
                 />
                 <path
                   d={line}
-                  stroke="var(--rose)"
-                  stroke-width="2.1"
+                  fill="none"
+                  stroke="url(#na-trace)"
+                  stroke-width="2.3"
                   stroke-linecap="round"
                 />
               </g>
+            ))}
+            <path
+              d={'M' + x(active) + ' 2V122'}
+              stroke="var(--curve)"
+              opacity=".6"
+              stroke-dasharray="3 3"
+            />
+          </svg>
+          {series.map((b, i) => {
+            const n = value(b);
+            return (
+              <button
+                key={b.from}
+                aria-pressed={i === active}
+                aria-label={
+                  intervalLabel(b) +
+                  ' · ' +
+                  (n === null
+                    ? 'нет учтённых уроков'
+                    : missed
+                      ? 'Пропущено ' + n
+                      : pct(n))
+                }
+                onClick={() => pick(i)}
+                onFocus={() => pick(i)}
+              >
+                {n !== null && <i style={{ top: (y(n) / 124) * 100 + '%' }} />}
+                <small>{Number(b.from.slice(-2))}</small>
+              </button>
             );
           })}
-          {series.map((b, i) => (
-            <g>
-              {picked === i && (
-                <path
-                  d={'M' + x(i) + ' 0v118'}
-                  stroke="var(--rose)"
-                  stroke-opacity=".5"
-                />
-              )}
-              {b.rate !== null && (
-                <circle
-                  cx={x(i)}
-                  cy={y(b.rate)}
-                  r={picked === i ? 5 : 3.3}
-                  fill={picked === i ? '#fff' : 'var(--rose)'}
-                  stroke="var(--ny-paper)"
-                  stroke-width="1.5"
-                />
-              )}
-            </g>
-          ))}
-        </svg>
-        {series.map((b, i) => (
-          <button
-            aria-pressed={i === picked}
-            aria-label={
-              label(b) + ' · ' + (b.rate === null ? 'нет отметок' : pct(b.rate))
-            }
-            onClick={() => pick(picked === i ? null : i)}
-          >
-            <span>{pct(b.rate)}</span>
-            <small>{Number(b.from.slice(-2))}</small>
-          </button>
-        ))}
+        </div>
       </div>
-      {selected && (
-        <p aria-live="polite">
-          {selected.total
-            ? 'Посещено ' +
-              selected.attended +
-              ' из ' +
-              selected.total +
-              ' · ' +
-              pct(selected.rate)
-            : 'Нет учтённых уроков'}
-        </p>
-      )}
+      <button
+        class="na-reading"
+        aria-live="polite"
+        disabled={!canOpen}
+        onClick={() => open(selected, missed)}
+      >
+        <span>
+          {intervalLabel(selected)}
+          <small>
+            {!selected.total
+              ? 'Нет учтённых уроков'
+              : missed
+                ? 'Посещаемость ' + pct(selected.rate)
+                : 'Посещено ' + selected.attended + ' из ' + selected.total}
+          </small>
+        </span>
+        <strong>{selected.total ? label(selected) : '—'}</strong>
+        {canOpen && <Icon name="caret-right" size={16} />}
+      </button>
     </section>
   );
 }
@@ -352,18 +459,122 @@ function DetailSheet({
     </Sheet>
   );
 }
+function attendanceRows(records: Entry[], start: string, end: string) {
+  return records
+    .filter(
+      (r) =>
+        r.kind === 'attendance' &&
+        !r.schedule_conflict &&
+        String(r.data.date) >= start &&
+        String(r.data.date) <= end,
+    )
+    .sort((a, b) =>
+      (String(b.data.date) + b.data.start).localeCompare(
+        String(a.data.date) + a.data.start,
+      ),
+    );
+}
+export function MiniAttendance({
+  d,
+  length,
+  stats,
+  journal,
+  editSubject,
+}: {
+  d: Desk;
+  length: number;
+  stats: () => void;
+  journal: (when: string, start: string) => void;
+  editSubject: (id: string) => void;
+}) {
+  const [detail, show] = useState<Detail | null>(null);
+  const end = d.date < d.today ? d.date : d.today;
+  const { start, current } = useMemo(
+    () => studyInsights(d.records, end, length),
+    [d.records, end, length],
+  );
+  const rate = percentage(current.total);
+  const subjects = [...current.subjects]
+    .filter(([, counts]) => counted(counts) > 0)
+    .sort((a, b) => percentage(a[1])! - percentage(b[1])!)
+    .slice(0, 3);
+  return (
+    <>
+      <button
+        class="mini-total"
+        onClick={stats}
+        aria-label={'Открыть аналитику за ' + length + ' дней'}
+      >
+        <span>
+          <strong>{pct(rate)}</strong>
+          <small>
+            {length} дней · {dateLabel(start)} – {dateLabel(end)}
+          </small>
+        </span>
+        <Icon name="arrow-right" size={22} />
+      </button>
+      {subjects.length > 0 ? (
+        <small class="mini-caption">Самая низкая посещаемость</small>
+      ) : (
+        <small>Нет учтённых уроков за этот период</small>
+      )}
+      {subjects.map(([id, c]) => {
+        const n = percentage(c)!;
+        const title = d.subjects[id]?.short ?? id;
+        const target =
+          d.stats.find((stat) => stat.subject === id)?.target ?? defaultTarget;
+        return (
+          <button
+            key={id}
+            class="risk-row"
+            data-attendance={attendanceTone(n, target)}
+            aria-haspopup="dialog"
+            onClick={() =>
+              show({
+                title,
+                summary: { counts: c, subject: id, target },
+                rows: attendanceRows(d.records, start, end).filter(
+                  (r) => r.data.subject === id,
+                ),
+              })
+            }
+          >
+            <span>{title}</span>
+            <progress
+              value={n}
+              max={100}
+              aria-label={'Посещаемость · ' + title}
+            />
+            <b>{pct(n)}</b>
+            <Icon name="caret-right" size={14} />
+          </button>
+        );
+      })}
+      {detail && (
+        <DetailSheet
+          detail={detail}
+          close={() => show(null)}
+          subjects={d.subjects}
+          journal={journal}
+          editSubject={editSubject}
+        />
+      )}
+    </>
+  );
+}
 export function Statistics({
   d,
+  length,
+  choose,
   editSubject,
   journal,
 }: {
   d: Desk;
+  length: number;
+  choose: (n: number) => void;
   editSubject: (id: string) => void;
   journal: (when?: string, start?: string) => void;
 }) {
-  const [length, choose] = useState(
-    Number(d.records.find((r) => r.kind === 'workshop')?.data.stats_days ?? 28),
-  );
   const [group, by] = useState<'subject' | 'day'>('subject');
   const [grades, showGrades] = useState(false);
   const [detail, show] = useState<Detail | null>(null);
@@ -378,19 +589,7 @@ export function Statistics({
     prev = percentage(previous.total);
   const delta =
     rate === null || prev === null ? null : Math.round((rate - prev) * 10) / 10;
-  const rows = d.records
-    .filter(
-      (r) =>
-        r.kind === 'attendance' &&
-        !r.schedule_conflict &&
-        String(r.data.date) >= start &&
-        String(r.data.date) <= end,
-    )
-    .sort((a, b) =>
-      (String(b.data.date) + b.data.start).localeCompare(
-        String(a.data.date) + a.data.start,
-      ),
-    );
+  const rows = attendanceRows(d.records, start, end);
   const inspect = (title: string, filter: (r: Entry) => boolean) =>
     show({ title, rows: rows.filter(filter) });
   const entries = d.records.filter(
@@ -469,10 +668,7 @@ export function Statistics({
         <Grades entries={entries} subjects={d.subjects} />
       ) : !current.days ? (
         <div class="na-empty">
-          <Orbit rate={null}>
-            <strong>—</strong>
-            <small>Нет отметок</small>
-          </Orbit>
+          <p>Нет отметок за выбранный период</p>
           <button onClick={() => journal()}>Открыть журнал</button>
         </div>
       ) : (
@@ -491,27 +687,43 @@ export function Statistics({
               }
               onClick={() => explain(true)}
             >
-              <Orbit rate={rate}>
+              <SilkSummary />
+              <span class="na-headline">
                 <strong>{pct(rate)}</strong>
-                <span>
-                  {rate === null
-                    ? 'Нет учтённых уроков'
-                    : 'Посещено ' +
-                      (counted(total) - total.absent) +
-                      ' из ' +
-                      counted(total)}
-                </span>
-                {delta !== null ? (
-                  <small class={delta > 0 ? 'positive' : ''}>
-                    {delta > 0 ? '↑ +' : delta < 0 ? '↓ ' : ''}
+                {delta !== null && (
+                  <small class="na-delta" data-direction={Math.sign(delta)}>
+                    {delta > 0 ? '+' : ''}
                     {fmt(delta)} п. п.
                   </small>
-                ) : (
-                  <small>
-                    Как считается <Icon name="info" size={14} />
-                  </small>
                 )}
-              </Orbit>
+              </span>
+              <span class="na-count">
+                {rate === null
+                  ? 'Нет учтённых уроков'
+                  : 'Посещено ' +
+                    (counted(total) - total.absent) +
+                    ' из ' +
+                    counted(total)}
+                <Icon name="info" size={16} />
+              </span>
+              {rate !== null && (
+                <>
+                  <span class="na-gauge" aria-hidden="true">
+                    <i style={{ width: rate + '%' }} />
+                    <b style={{ left: defaultTarget + '%' }} />
+                  </span>
+                  <span class="na-guide">
+                    <span>Ориентир {defaultTarget}%</span>
+                    <span>
+                      {rate === defaultTarget
+                        ? 'Достигнут'
+                        : (rate > defaultTarget ? 'Выше на ' : 'Ниже на ') +
+                          fmt(Math.abs(defaultTarget - rate)) +
+                          ' п. п.'}
+                    </span>
+                  </span>
+                </>
+              )}
             </button>
             <div class="na-facts">
               {(['absent', 'late', 'excused'] as const).map((key) => (
@@ -533,7 +745,26 @@ export function Statistics({
           </div>
           <div>
             {rate !== null && (
-              <Trend records={d.records} end={end} length={length} />
+              <Trend
+                records={d.records}
+                end={end}
+                length={length}
+                open={(b, missed) => {
+                  const subset = rows.filter(
+                    (r) =>
+                      String(r.data.date) >= b.from &&
+                      String(r.data.date) <= b.to &&
+                      r.data.status !== 'excused',
+                  );
+                  show({
+                    title:
+                      (missed ? 'Пропуски · ' : 'Уроки · ') + intervalLabel(b),
+                    rows: missed
+                      ? subset.filter((r) => r.data.status === 'absent')
+                      : subset,
+                  });
+                }}
+              />
             )}
             <div
               class="na-switch"
@@ -607,7 +838,10 @@ export function Statistics({
           <p>
             В расчёт входят полные и частичные посещения, опоздания и пропуски.
             Уважительные причины и уроки без отметок исключены. У отдельных
-            дисциплин могут быть свои правила.
+            дисциплин могут быть свои правила. Общий ориентир — {defaultTarget}
+            %.
+            {delta !== null &&
+              ' Изменение в процентных пунктах показано относительно предыдущего периода такой же длины.'}
           </p>
           <p>
             {prev === null

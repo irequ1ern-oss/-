@@ -1059,23 +1059,166 @@ summary:active {
   min-height: 50px;
   padding-block: 0.3rem;
 }
-.risk-row {
-  border-bottom: 1px solid var(--line);
-  font-size: 0.9rem;
-  min-height: 48px;
+.rq-shell .mini-total,
+.rq-shell .home-setup,
+.rq-shell .home-route,
+.rq-shell .home-more,
+.rq-shell .home-none button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  justify-content: space-between;
+  background: none;
+  padding: 0;
+  width: 100%;
+  border: 0;
+  gap: 10px;
+}
+.mini-total span,
+.home-route span {
+  display: grid;
+  gap: 3px;
+}
+.mini-total strong {
+  font:
+    400 2.25rem/1.1 Onest,
+    sans-serif;
+  letter-spacing: -0.05em;
+}
+.mini-total svg,
+.home-setup svg,
+.home-more svg,
+.home-none svg {
+  color: var(--rose);
+  flex: none;
+}
+.mini-total small,
+.home-plan small,
+.home-setup small,
+.mini-caption {
+  color: var(--muted);
+  font-size: 0.79rem;
+}
+.mini-caption {
+  display: block;
+  margin: 17px 0 2px;
+}
+.rq-shell .risk-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(36px, 1fr) 4.2em 14px;
+  gap: 8px;
+  font-size: 0.89rem;
+  padding: 7px 0;
+  border-radius: 0;
+  min-height: 44px;
+}
+.risk-row + .risk-row {
+  border-top: 1px solid var(--line);
 }
 .risk-row span {
   min-width: 0;
-  flex: 1;
   overflow-wrap: anywhere;
 }
 .risk-row progress {
-  width: 30%;
-  accent-color: var(--rose);
-  height: 0.5rem;
+  width: 100%;
+  height: 4px;
 }
 .risk-row b {
+  font-weight: 550;
   font-variant-numeric: tabular-nums;
+  color: var(--meter-text);
+  text-align: right;
+}
+.rq-shell .home-setup {
+  padding: 8px 0;
+  min-height: 54px;
+  justify-content: start;
+}
+.home-setup span {
+  display: grid;
+  gap: 5px;
+  flex: 1;
+}
+.home-setup small {
+  line-height: 1.45;
+}
+.home-when {
+  display: flex;
+  padding: 3px;
+  border-radius: 15px;
+  border: 1px solid var(--line);
+  background: #08050b61;
+  margin-bottom: 15px;
+}
+.rq-shell .home-when button {
+  background: none;
+  border: none;
+  min-height: 39px;
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 0.86rem;
+  flex: 1 1 auto;
+  padding: 3px 8px;
+}
+.rq-shell .home-when button[aria-pressed='true'] {
+  background: var(--ny-tint);
+  color: var(--ink);
+}
+.rq-shell .home-route {
+  gap: 7px;
+  padding: 5px 0 14px;
+  align-items: flex-end;
+}
+.home-route b {
+  font-weight: 450;
+  font-size: clamp(1.37rem, 6.6vw, 1.85rem);
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.home-plan sup {
+  font-size: 0.6em;
+  color: var(--rose);
+}
+.home-route span:last-child {
+  text-align: right;
+}
+.home-route .home-line {
+  flex: 1;
+  text-align: center;
+  min-width: 32px;
+  gap: 0;
+  align-self: center;
+}
+.home-route .home-line svg {
+  width: 100%;
+  height: 24px;
+  color: var(--rose);
+}
+.home-line small {
+  color: var(--rose);
+  font-size: 0.74rem;
+}
+.home-ticket,
+.home-none {
+  display: grid;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  gap: 4px;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+.rq-shell .home-more,
+.rq-shell .home-none button {
+  justify-content: start;
+  color: var(--rose);
+  font-size: 0.88rem;
+  gap: 6px;
+  min-height: 44px;
+}
+.rq-shell .home-more {
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+  margin-bottom: -6px;
 }
 [data-tone='present'] {
   --tone: var(--mint);

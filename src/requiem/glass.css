@@ -186,7 +186,8 @@ textarea:focus-visible {
   width: min(calc(100% - 0.8rem), 34rem);
   padding: 0.32rem;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   border: 1px solid #ffffff27;
   border-radius: 1.45rem;
   background: #18151be8;

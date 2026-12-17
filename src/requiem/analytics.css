@@ -68,59 +68,123 @@
   color: var(--muted);
   margin: 14px 0 2px;
 }
-.na-summary {
+.study-stats .na-summary {
   display: block;
   width: 100%;
-  margin: auto;
-}
-.na-orbit {
-  width: clamp(195px, min(64vw, 30svh), 300px);
-  max-width: 100%;
-  aspect-ratio: 1;
+  margin: 12px auto 0;
   position: relative;
-  display: grid;
-  place-items: center;
-  margin: auto;
-  background: radial-gradient(circle, var(--ny-tint), transparent 72%);
+  isolation: isolate;
+  overflow: hidden;
+  text-align: left;
+  padding: 15px 16px;
+  border-radius: 21px;
+  border: 1px solid var(--line);
+  background:
+    radial-gradient(ellipse at 86% 24%, var(--ny-tint), transparent 61%),
+    linear-gradient(137deg, #38222f77, #170f17aa);
 }
-.na-orbit > svg {
+.na-silk {
   position: absolute;
+  right: 0;
+  top: 0;
   width: 100%;
-  height: 100%;
-  overflow: visible;
+  height: 76%;
+  z-index: -1;
+  pointer-events: none;
 }
-.na-arc {
-  filter: drop-shadow(0 0 6px var(--user-accent));
-  animation: ny-ring 0.8s cubic-bezier(0.15, 0.55, 0.3, 1);
+.na-silk g {
+  transform-origin: 75% 50%;
+  animation: na-drift 7s ease-in-out infinite alternate;
 }
-.na-dot {
-  filter: drop-shadow(0 0 6px #fff);
+.na-silk g + g {
+  animation-direction: alternate-reverse;
+  animation-duration: 9s;
 }
-.na-orbit > div {
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-  position: relative;
-  font-size: 0.82rem;
+@keyframes na-drift {
+  from {
+    transform: translateY(-3%) rotate(-4deg);
+  }
+  to {
+    transform: translateY(4%) rotate(5deg);
+  }
 }
-.na-orbit strong {
-  font:
-    320 clamp(2.4rem, min(13vw, 6.6svh), 4.2rem)/1.1 Onest,
-    sans-serif;
-  letter-spacing: -0.065em;
-}
-.na-orbit small {
+.na-headline,
+.na-count,
+.na-guide {
   display: flex;
   align-items: center;
-  gap: 6px;
-  color: var(--glint);
-  font-size: 0.77rem;
+  gap: 8px;
+  flex-wrap: wrap;
 }
-.na-orbit small.positive {
-  color: var(--mint);
+.na-headline strong {
+  font:
+    370 clamp(2.7rem, 13vw, 3.8rem)/1.1 Onest,
+    sans-serif;
+  letter-spacing: -0.065em;
+  text-shadow: 0 2px 8px #170911;
+}
+.na-delta {
+  font-size: 0.77rem;
+  background: #1b111bed;
+  color: var(--ink);
+  border-radius: 1em;
+  padding: 5px 9px;
+}
+.na-delta[data-direction='1'] {
+  color: #92e6c6;
+}
+.na-delta[data-direction='-1'] {
+  color: #ff979f;
+}
+.na-count {
+  font-size: 0.9rem;
+  margin-top: 3px;
+  color: var(--ink);
+}
+.na-count svg {
+  color: var(--rose);
+}
+.na-gauge {
+  margin: 22px 0 11px;
+  display: block;
+  position: relative;
+  background: #ffddea21;
+  height: 6px;
+  border-radius: 10px;
+}
+.na-gauge i {
+  display: block;
+  border-radius: inherit;
+  height: 100%;
+  background: linear-gradient(90deg, var(--user-accent), var(--rose), #ffebda);
+  animation: na-grow 0.65s var(--ease-ios);
+  transform-origin: left;
+  box-shadow: 0 0 12px #fb668e4d;
+}
+@keyframes na-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+.na-gauge b {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  background: #ffe5d9;
+  box-shadow: 0 0 4px #2c0610;
+  border-radius: 1px;
+}
+.na-guide {
+  justify-content: space-between;
+  font-size: clamp(0.71rem, 3vw, 0.8rem);
+  color: var(--muted);
+}
+.na-guide span:first-child {
+  color: var(--glint);
 }
 .na-facts {
-  margin: 8px 0 1.4rem;
+  margin: 18px 0;
 }
 .na-facts button {
   flex: 1;
@@ -153,54 +217,152 @@
   animation: ny-rise 0.3s ease;
 }
 .na-trend {
-  padding: 15px 0 8px;
+  --curve: var(--rose);
+  --shine: #ffefdb;
+  padding: 15px 0 17px;
   border-block: 1px solid var(--line);
+}
+.na-trend[data-missed='true'] {
+  --curve: #ff7487;
+  --shine: #ffc692;
 }
 .na-trend header,
 .na-ledger > div {
   justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 .rq-shell .na-trend h2 {
   margin: 0;
-  font-size: 1.7rem;
+  font: 600 clamp(1.48rem, 6.6vw, 1.9rem)/1.15 var(--display);
 }
-.na-trend small {
-  font-size: 0.76rem;
+.na-metric {
+  display: flex;
+  padding: 2px;
+  background: #ffcada0a;
+  border: 1px solid var(--line);
+  border-radius: 15px;
 }
-.na-trend p {
-  margin: 6px 0;
-  font-size: 0.83rem;
-  color: var(--glint);
-  text-align: center;
+.rq-shell .na-metric button {
+  border: none;
+  background: none;
+  min-height: 37px;
+  min-width: 42px;
+  padding: 0 10px;
+  font-size: 0.81rem;
+  border-radius: 12px;
+  color: var(--muted);
+}
+.rq-shell .na-metric button[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--ny-tint);
+  box-shadow: 0 1px 5px #0001;
+}
+.na-plot {
+  display: flex;
+  gap: 6px;
+  margin: 12px 0 32px;
+  position: relative;
+}
+.na-scale {
+  font-size: 0.68rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: var(--muted);
+  text-align: right;
+  padding: 6px 0;
+  line-height: 12px;
+  min-width: 2.1rem;
 }
 .na-chart {
   display: flex;
   position: relative;
-  margin: 10px 0 3px;
-  height: 146px;
+  height: 124px;
+  flex: 1;
+  touch-action: pan-y;
+  user-select: none;
+  min-width: 0;
 }
 .na-chart svg {
   position: absolute;
+  inset: 0;
   width: 100%;
-  height: 106px;
-  top: 20px;
+  height: 100%;
   pointer-events: none;
 }
 .study-stats .na-chart button {
-  border-radius: 10px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  align-items: center;
+  position: relative;
+  display: block;
   flex: 1;
   min-width: 0;
   height: 100%;
-  font-size: clamp(0.65rem, 2.8vw, 0.8rem);
   color: var(--muted);
+  border-radius: 6px;
+  cursor: crosshair;
+  -webkit-tap-highlight-color: transparent;
 }
-.na-chart [aria-pressed='true'] {
-  background: #ffdcec0e !important;
-  color: var(--glint) !important;
+.na-chart button i {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  border: 1px solid #210f19;
+  border-radius: 50%;
+  background: var(--curve);
+  transition: box-shadow 0.16s;
+}
+.na-chart button[aria-pressed='true'] i {
+  background: var(--shine);
+  box-shadow:
+    0 0 0 5px color-mix(in srgb, var(--curve), transparent 75%),
+    0 0 16px var(--curve);
+  border-color: var(--curve);
+  width: 11px;
+  height: 11px;
+}
+.na-chart button small {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.75rem;
+  line-height: 1.55;
+}
+.na-chart button[aria-pressed='true'] small {
+  color: var(--ink);
+}
+.rq-shell .na-reading {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  text-align: left;
+  gap: 9px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: linear-gradient(110deg, #fda9c10c, #ee91a805);
+  font-size: 0.88rem;
+}
+.na-reading span {
+  flex: 1;
+}
+.na-reading small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.77rem;
+  line-height: 1.6;
+}
+.na-reading strong {
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  font-size: 1.42rem;
+  color: var(--curve);
+}
+.na-reading svg {
+  color: var(--muted);
 }
 .na-switch {
   gap: 1.4rem;
@@ -481,16 +643,10 @@
   .na-trend {
     border-top: none;
   }
-  .na-orbit {
-    width: min(100%, 308px);
-  }
 }
 @media (max-width: 359px) {
   .na-tabs {
     gap: 6px;
-  }
-  .na-chart:has(button:nth-of-type(9)) button span {
-    font-size: 0.61rem;
   }
 }
 @media (hover: hover) {
@@ -500,12 +656,6 @@
   }
 }
 
-.na-trend .na-chart button small {
-  font-size: 0.73rem;
-}
-.na-trend .na-chart button[aria-pressed='true'] small {
-  color: var(--ink);
-}
 .na-chart svg {
   animation: ny-rise 0.4s ease;
 }
@@ -522,9 +672,6 @@
 }
 .na-facts button[data-tone='excused'] span {
   font-size: clamp(0.67rem, 3vw, 0.78rem);
-}
-.na-chart button span {
-  font-variant-numeric: tabular-nums;
 }
 .na-hist small {
   font-size: 1rem;

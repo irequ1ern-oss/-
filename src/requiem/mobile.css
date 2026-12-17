@@ -60,9 +60,6 @@
   color: #ffe5ee;
   box-shadow: inset 0 0 0 1px #c066823d;
 }
-.academy-tabs {
-  margin-bottom: 0.9rem;
-}
 .rq-sheet {
   width: min(32rem, 94vw);
   overscroll-behavior: contain;
@@ -340,8 +337,7 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .rq-sheet[open],
-  .academy-tabs + .rq-card {
+  .rq-sheet[open] {
     animation: rq-surface-in 0.17s ease-out;
   }
   @keyframes rq-surface-in {

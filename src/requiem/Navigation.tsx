@@ -7,7 +7,9 @@ import type { Edit } from './Desk';
 
 export const sections: Record<string, string> = {
   desk: 'Сегодня',
-  academy: 'Учёба',
+  journal: 'Журнал',
+  calendar: 'Календарь',
+  subjects: 'Дисциплины',
   shay: 'ИИ',
   stats: 'Аналитика',
   tools: 'Инструменты',
@@ -21,7 +23,9 @@ export const sections: Record<string, string> = {
 };
 const icons: Record<string, IconName> = {
   desk: 'sun',
-  academy: 'book-open',
+  journal: 'book-open',
+  calendar: 'calendar-dots',
+  subjects: 'book-bookmark',
   shay: 'circle',
   stats: 'trend-up',
   tools: 'toolbox',
@@ -34,6 +38,9 @@ const icons: Record<string, IconName> = {
   admin: 'shield',
 };
 const hints: Record<string, string> = {
+  journal: 'Расписание и отметки по урокам',
+  calendar: 'Заполненность журнала по датам',
+  subjects: 'Цели, оценки и запас пропусков',
   chronos: 'Сравнить варианты учебного дня',
   transit: 'Рейсы и время выхода',
   ledger: 'Нагрузка и свободное время',
@@ -41,8 +48,9 @@ const hints: Record<string, string> = {
   oracle: 'Правила и напоминания',
   workshop: 'Оформление, доступ и данные',
 };
-const primary = ['desk', 'academy', 'shay', 'stats', 'tools'];
+const primary = ['desk', 'shay', 'stats', 'tools'];
 const groups = [
+  ['Занятия', 'journal', 'calendar', 'subjects'],
   ['Планирование', 'tasks', 'chronos', 'transit', 'ledger'],
   ['Приложение', 'oracle', 'workshop'],
 ];
@@ -108,11 +116,7 @@ export function Dock({
   selected: string;
   navigate: Navigate;
 }) {
-  const parent = primary.includes(selected)
-    ? selected
-    : selected === 'tasks'
-      ? 'academy'
-      : 'tools';
+  const parent = primary.includes(selected) ? selected : 'tools';
   return (
     <nav class="rq-dock" aria-label="Основная навигация">
       {primary.map((id) => (
@@ -183,14 +187,12 @@ export function Launcher({ navigate }: { navigate: Navigate }) {
   );
 }
 export function Search({
-  journal,
   valid,
   navigate,
   d,
   edit,
   close,
 }: {
-  journal: () => void;
   valid: string[];
   navigate: Navigate;
   d: Desk | null;
@@ -204,7 +206,7 @@ export function Search({
   const actions: [string, () => void][] = d
     ? [
         ['Новая задача', () => edit('task')],
-        ['Отметить урок', journal],
+        ['Отметить урок', () => navigate('journal')],
         ['Записать оценку', () => edit('grade')],
       ]
     : [];
