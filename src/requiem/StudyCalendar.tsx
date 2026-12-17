@@ -5,20 +5,10 @@ import { api, type Desk } from './client';
 import { Sheet } from './Sheet';
 import './calendar.css';
 
-const metrics = [
-  ['present', 'Был'],
-  ['absent', 'Пропуски'],
-  ['excused', 'Уважит.'],
-  ['pending', 'Не отмечено'],
-] as const;
-type Metric = (typeof metrics)[number][0];
-type Day = Record<Metric, number> & {
-  date: string;
-  lessons: number;
-  automatic: number;
-  tracked: boolean;
-  changed: boolean;
-};
+import { metrics, monthStats, type Metric, type Day } from './journal';
+const pct = (value: number | null) =>
+  value === null ? '—' : value.toLocaleString('ru-RU') + '%';
+const numberOfDay = (date: string) => Number(date.slice(-2));
 interface Period {
   days: Day[];
   since: string | null;
@@ -88,12 +78,23 @@ export function StudyCalendar({
 }) {
   const [result, show] = useState<Period | null>(null);
   const [error, fail] = useState('');
+  const [details, expand] = useState(false);
+  const [filter, setFilter] = useState<Metric | null>(null);
   const [info, explain] = useState(false);
   const [retry, reload] = useState(0);
   const touch = useRef<{ x: number; y: number } | null>(null);
   const start = date.slice(0, 7) + '-01';
   const end = addDays(moveMonth(start, 1), -1);
   const period = result?.days[0]?.date === start ? result : null;
+  const summary = monthStats(period?.days ?? []);
+  const matches =
+    period && filter ? period.days.filter((day) => day[filter] > 0) : [];
+  const active = matches.length ? filter : null;
+  const index = matches.findIndex((day) => day.date === date);
+  useEffect(() => setFilter(null), [start]);
+  useEffect(() => {
+    if (period && filter && !matches.length) setFilter(null);
+  }, [period, filter, matches.length]);
   const current = period?.days.find((day) => day.date === date);
   useEffect(() => {
     if (!desk || desk.date !== date) return;
@@ -131,18 +132,55 @@ export function StudyCalendar({
     month: 'long',
     timeZone: 'UTC',
   });
+  const pick = (when: string) => {
+    if (!matches.some((d) => d.date === when)) setFilter(null);
+    select(when);
+  };
   const jump = (metric: Metric) => {
     const choices = period?.days.filter((d) => d[metric] > 0) ?? [];
     const next = choices.find((d) => d.date > date) ?? choices[0];
+    if (next) {
+      setFilter(metric);
+      select(next.date);
+    }
+  };
+  const step = (by: number) => {
+    const next =
+      by > 0
+        ? (matches.find((d) => d.date > date) ?? matches[0])
+        : (matches
+            .slice()
+            .reverse()
+            .find((d) => d.date < date) ?? matches.at(-1));
     if (next) select(next.date);
   };
   return (
     <section class="study-calendar" aria-label="Журнал посещаемости">
       <div class="cal-intro">
-        <h1>Посещаемость</h1>
+        <h1>Журнал</h1>
         <button aria-label="Как работает журнал" onClick={() => explain(true)}>
-          <Icon name="info" size={20} />
+          <Icon name="info" size={18} />
         </button>
+        {period && (
+          <button
+            class="cal-score"
+            aria-label={'Итоги месяца · ' + pct(summary.rate)}
+            aria-haspopup="dialog"
+            onClick={() => expand(true)}
+          >
+            <span class="cal-spark" aria-hidden="true">
+              {summary.weeks.map((week) => (
+                <i
+                  key={week.first}
+                  data-empty={week.rate === null}
+                  style={{ height: Math.max(14, week.rate ?? 0) + '%' }}
+                />
+              ))}
+            </span>
+            {summary.rate === null ? 'Итоги' : pct(summary.rate)}
+            <Icon name="caret-right" size={14} />
+          </button>
+        )}
       </div>
       <div class="calendar-heading">
         <button aria-label="Предыдущий месяц" onClick={() => turn(-1)}>
@@ -156,8 +194,11 @@ export function StudyCalendar({
         </button>
         <button
           class="cal-today"
-          disabled={today === date}
-          onClick={() => select(today)}
+          disabled={today === date && !active}
+          onClick={() => {
+            setFilter(null);
+            select(today);
+          }}
         >
           Сегодня
         </button>
@@ -177,6 +218,7 @@ export function StudyCalendar({
         <>
           <div
             class="calendar-body month"
+            key={start}
             onTouchStart={(e) => {
               touch.current =
                 e.touches.length === 1
@@ -209,10 +251,16 @@ export function StudyCalendar({
                 key={day.date}
                 data-date={day.date}
                 data-off={!day.lessons}
+                data-dim={!!active && !day[active] && day.date !== date}
+                style={{
+                  '--row': Math.floor(
+                    (weekdayIndex(start) + numberOfDay(day.date) - 1) / 7,
+                  ),
+                }}
                 aria-label={dayLabel(day)}
                 aria-pressed={day.date === date}
                 aria-current={day.date === today ? 'date' : undefined}
-                onClick={() => select(day.date)}
+                onClick={() => pick(day.date)}
               >
                 <Ring day={day} />
                 <span>{Number(day.date.slice(-2))}</span>
@@ -221,13 +269,14 @@ export function StudyCalendar({
           </div>
           <div class="cal-totals" role="group" aria-label="За месяц">
             {metrics.map(([key, label]) => {
-              const count = period.days.reduce((n, d) => n + d[key], 0);
+              const count = summary[key];
               return (
                 <button
                   key={key}
                   disabled={!count}
+                  aria-pressed={active === key}
                   style={{ '--tone': 'var(--' + key + ')' }}
-                  onClick={() => jump(key)}
+                  onClick={() => (active === key ? setFilter(null) : jump(key))}
                   aria-label={
                     label + ' · ' + count + (count ? ' · Перейти к дате' : '')
                   }
@@ -238,10 +287,104 @@ export function StudyCalendar({
               );
             })}
           </div>
+          {active && (
+            <div class="cal-filter">
+              <button
+                aria-label="Предыдущая подходящая дата"
+                disabled={matches.length < 2 && index === 0}
+                onClick={() => step(-1)}
+              >
+                <Icon name="caret-left" size={16} />
+              </button>
+              <span aria-live="polite">
+                {active === 'automatic'
+                  ? 'Автопропуски'
+                  : metrics.find(([k]) => k === active)?.[1]}{' '}
+                ·{' '}
+                {index < 0
+                  ? 'дней ' + matches.length
+                  : index + 1 + ' из ' + matches.length}
+              </span>
+              <button
+                aria-label="Следующая подходящая дата"
+                disabled={matches.length < 2 && index === 0}
+                onClick={() => step(1)}
+              >
+                <Icon name="caret-right" size={16} />
+              </button>
+              <button
+                aria-label="Сбросить фильтр"
+                onClick={() => setFilter(null)}
+              >
+                <Icon name="x" size={16} />
+              </button>
+            </div>
+          )}
           {current?.changed && (
             <small class="cal-changed">Расписание изменено</small>
           )}
         </>
+      )}
+      {details && period && (
+        <Sheet title="Итоги месяца" close={() => expand(false)}>
+          <div class="cal-report">
+            <div class="cal-rate">
+              <strong>{pct(summary.rate)}</strong>
+              <span>
+                {title} {start.slice(0, 4)}
+                <small>
+                  {summary.rate === null
+                    ? 'Нет данных для расчёта'
+                    : 'Посещено ' +
+                      summary.present +
+                      ' из ' +
+                      (summary.present + summary.absent)}
+                </small>
+              </span>
+            </div>
+            <h3>По неделям</h3>
+            {summary.weeks.map((week) => {
+              const label =
+                numberOfDay(week.first) +
+                (week.first === week.last ? '' : '–' + numberOfDay(week.last));
+              return (
+                <button
+                  class="cal-week"
+                  key={week.first}
+                  disabled={!week.target}
+                  onClick={() => {
+                    expand(false);
+                    setFilter(null);
+                    if (week.target) select(week.target);
+                  }}
+                >
+                  <span>{label}</span>
+                  <span class="cal-track">
+                    <i style={{ width: (week.rate ?? 0) + '%' }} />
+                  </span>
+                  <strong>{pct(week.rate)}</strong>
+                  {week.target && <Icon name="caret-right" size={14} />}
+                </button>
+              );
+            })}
+            {summary.automatic > 0 && (
+              <button
+                class="cal-find"
+                onClick={() => {
+                  expand(false);
+                  jump('automatic');
+                }}
+              >
+                Найти автопропуски · {summary.automatic}
+                <Icon name="caret-right" size={16} />
+              </button>
+            )}
+            <p>
+              Уважительные причины и уроки без отметок в процент не входят.
+              Нажми на неделю, чтобы перейти к урокам.
+            </p>
+          </div>
+        </Sheet>
       )}
       {info && (
         <Sheet title="Журнал посещаемости" close={() => explain(false)}>
@@ -250,8 +393,9 @@ export function StudyCalendar({
             входят в «Был». Серый участок — предстоящие уроки.
           </p>
           <p>
-            Нажми на число под календарём, чтобы найти следующий день с такими
-            отметками.
+            Процент сверху открывает итоги по неделям. Нажми на счётчик под
+            календарём, чтобы выделить нужные даты. Повторное нажатие снимает
+            фильтр.
           </p>
           <p>
             В полночь по Москве NYX ставит пропуски за учебный день, если нет ни

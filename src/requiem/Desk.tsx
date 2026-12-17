@@ -1,6 +1,3 @@
-import { MiniAttendance } from './Statistics';
-import { HomeJourney } from './HomeJourney';
-import { Choice, contexts } from './Choice';
 import { AttendanceFacts } from './AttendanceFacts';
 import { Silk } from './Silk';
 import { WeekStrip } from './WeekStrip';
@@ -117,103 +114,15 @@ export function Dashboard({
   journal,
   openLesson,
   select,
-  stats,
-  travel,
-  period,
-  custom,
-  closeLayout,
-  openMark,
 }: Props & {
-  travel: () => void;
-  period: number;
-  custom: boolean;
-  closeLayout: () => void;
-  openMark: (date: string, start: string) => void;
   select: (date: string) => void;
   journal: () => void;
   openLesson: (start: string) => void;
-  stats: () => void;
 }) {
   const clock = useClock();
-  const pref = layout(d),
-    onDate = clock.date === d.date;
+  const onDate = clock.date === d.date;
   const first = d.lessons[0],
     last = d.lessons.at(-1);
-  const auto =
-    clock.minutes < toMinutes(first?.start ?? '09:00')
-      ? 'Dawn'
-      : clock.minutes < toMinutes(last?.end ?? '15:00')
-        ? 'Execution'
-        : clock.minutes < 20 * 60
-          ? 'Departure'
-          : 'Nocturne';
-  const context = pref.context === 'auto' ? auto : pref.context;
-  const [saving, save] = useState(false);
-  const [layoutError, report] = useState('');
-  const update = (patch: Partial<typeof pref>) =>
-    run(async () => {
-      if (saving) return;
-      save(true);
-      report('');
-      try {
-        const entry = d.records.find((r) => r.kind === 'layout');
-        await api('changes', {
-          username: d.username,
-          changes: [
-            {
-              kind: 'layout',
-              id: 'default',
-              version: entry?.version ?? 0,
-              data: { ...pref, ...patch },
-            },
-          ],
-        });
-        await reload();
-      } catch (error) {
-        report((error as Error).message);
-        throw error;
-      } finally {
-        save(false);
-      }
-    });
-  const actions: Record<string, () => preact.ComponentChildren> = {
-    bells: () => (
-      <Attendance
-        key={d.date}
-        d={d}
-        run={run}
-        edit={edit}
-        reload={reload}
-        summary
-      />
-    ),
-    travel: () => (
-      <HomeJourney
-        key={d.date}
-        d={d}
-        open={travel}
-        add={() => edit('trip', undefined, { date: d.date, direction: 'out' })}
-      />
-    ),
-    risks: () => (
-      <MiniAttendance
-        key={d.date}
-        d={d}
-        length={period}
-        stats={stats}
-        journal={openMark}
-        editSubject={(id) => edit('subject', id, { subject: id })}
-      />
-    ),
-  };
-  const preferred: Record<string, string> = {
-    Dawn: 'bells',
-    Execution: 'bells',
-    Departure: 'travel',
-    Nocturne: 'risks',
-  };
-  const ordered = pref.order.filter((k) => k in panels);
-  const focus = !onDate ? 'bells' : preferred[context];
   const ended = !!last && onDate && clock.minutes >= toMinutes(last.end);
   const pendingCount = ended
     ? d.lessons.filter(
@@ -232,13 +141,7 @@ export function Dashboard({
       <div class="rq-cover">
         <Silk />
         <h1 class="ny-day-label">
-          {onDate
-            ? 'Сегодня'
-            : new Date(d.date + 'T12:00Z').toLocaleDateString('ru-RU', {
-                weekday: 'long',
-                timeZone: 'UTC',
-              })}{' '}
-          · {d.date.split('-').reverse().join('.')}
+          Расписание · {d.date.split('-').reverse().join('.')}
         </h1>
         {onDate && first && !ended ? (
           <LessonTimer
@@ -276,131 +179,17 @@ export function Dashboard({
         )}
       </div>
       <WeekStrip date={d.date} today={clock.date} select={select} />
-      {custom && (
-        <Sheet title="Обзор дня" close={closeLayout}>
-          {layoutError && <p role="alert">{layoutError}</p>}
-          <fieldset class="ny-configure" disabled={saving} aria-busy={saving}>
-            <label>Режим обзора</label>
-            <Choice
-              title="Режим обзора"
-              value={pref.context}
-              options={contexts}
-              change={(context) => {
-                const lead = preferred[context === 'auto' ? auto : context];
-                update({
-                  context,
-                  order: [lead, ...ordered.filter((k) => k !== lead)],
-                });
-              }}
-            />
-            <h3>Разделы</h3>
-            <div class="rq-presets">
-              {[
-                { name: 'Все карточки', keys: defaultLayout.order },
-                {
-                  name: 'Только расписание',
-                  keys: ['bells'],
-                },
-                {
-                  name: 'День с поездкой',
-                  keys: ['travel', 'bells', 'risks'],
-                },
-              ].map(({ name, keys }) => (
-                <button
-                  key={name}
-                  onClick={() =>
-                    update({
-                      order: [
-                        ...keys,
-                        ...defaultLayout.order.filter((k) => !keys.includes(k)),
-                      ],
-                      hidden: defaultLayout.order.filter(
-                        (k) => !keys.includes(k),
-                      ),
-                    })
-                  }
-                >
-                  {name}
-                </button>
-              ))}
-            </div>
-            {ordered.map((k, i) => (
-              <div class="ny-config-row" key={k}>
-                <span>{panels[k as keyof typeof panels]}</span>
-                {[-1, 1].map((delta) => (
-                  <button
-                    key={delta}
-                    aria-label={
-                      (delta < 0 ? 'Поднять' : 'Опустить') +
-                      ' · ' +
-                      panels[k as keyof typeof panels]
-                    }
-                    disabled={!ordered[i + delta]}
-                    onClick={() => {
-                      const order = [...ordered];
-                      [order[i + delta], order[i]] = [
-                        order[i],
-                        order[i + delta],
-                      ];
-                      update({ order });
-                    }}
-                  >
-                    <Icon
-                      name={delta < 0 ? 'caret-up' : 'caret-down'}
-                      size={17}
-                    />
-                  </button>
-                ))}
-                <button
-                  onClick={() =>
-                    update({
-                      wide: pref.wide.includes(k)
-                        ? pref.wide.filter((x) => x !== k)
-                        : [...pref.wide, k],
-                    })
-                  }
-                >
-                  {pref.wide.includes(k) ? 'Уже' : 'Шире'}
-                </button>
-                <button
-                  disabled={
-                    !pref.hidden.includes(k) &&
-                    ordered.filter((key) => !pref.hidden.includes(key))
-                      .length === 1
-                  }
-                  onClick={() =>
-                    update({
-                      hidden: pref.hidden.includes(k)
-                        ? pref.hidden.filter((x) => x !== k)
-                        : [...pref.hidden, k],
-                    })
-                  }
-                >
-                  {pref.hidden.includes(k) ? 'Показать' : 'Скрыть'}
-                </button>
-              </div>
-            ))}
-          </fieldset>
-        </Sheet>
-      )}
       <div class="rq-grid ny-grid">
-        {[...ordered]
-          .sort((a, b) =>
-            !onDate || !d.records.some((r) => r.kind === 'layout')
-              ? Number(b === focus) - Number(a === focus)
-              : 0,
-          )
-          .filter((k) => !pref.hidden.includes(k))
-          .map((k) => (
-            <section
-              key={k}
-              data-panel={k}
-              class={'rq-card ' + (pref.wide.includes(k) ? 'wide' : '')}
-            >
-              {k !== 'bells' && <h2>{panels[k as keyof typeof panels]}</h2>}
-              {actions[k]()}
-            </section>
-          ))}
+        <section data-panel="bells" class="rq-card wide">
+          <Attendance
+            key={d.date}
+            d={d}
+            run={run}
+            edit={edit}
+            reload={reload}
+            summary
+          />
+        </section>
       </div>
     </>
   );

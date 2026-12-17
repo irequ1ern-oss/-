@@ -295,13 +295,29 @@ summary:active {
 .lesson-hero small,
 .ny-end :is(button, span) {
   font-size: 0.88rem;
-  text-align: left;
+  text-align: center;
   color: #e4c5cf;
 }
 .lesson-hero i {
   font-style: normal;
   color: var(--rose);
   margin-left: 0.3em;
+}
+.ny-end {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  width: 100%;
+  gap: 6px;
+  text-wrap: balance;
+}
+.rq-cover:has(.ny-end) .ny-silk {
+  mask-image: radial-gradient(
+    ellipse at center,
+    #0009 20%,
+    #0006 54%,
+    transparent 74%
+  );
 }
 .ny-end strong {
   display: block;
@@ -556,33 +572,68 @@ summary:active {
   min-width: 42px;
 }
 .rq-shell .rq-dock {
-  width: min(100%, 36rem);
-  padding: 8px 3px calc(9px + env(safe-area-inset-bottom));
-  bottom: 0;
-  border: none;
-  border-top: 1px solid var(--line);
-  border-radius: 0;
+  width: min(calc(100% - 32px), 26rem);
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  border-radius: 2rem;
+  border: 1px solid #ffe2ed21;
+  padding: 5px;
+  isolation: isolate;
+  background: linear-gradient(165deg, #261920ed, #100c12f2 65%);
+  box-shadow:
+    inset 0 1px #fff1,
+    0 6px 24px #0009;
+  backdrop-filter: blur(20px);
+}
+.rq-shell .rq-dock::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: 5px;
+  top: 5px;
+  bottom: 5px;
+  width: calc((100% - 10px) / 5);
+  transform: translateX(calc(var(--tab) * 100%)) scaleX(0.91);
+  transition:
+    transform 0.36s var(--ease-ios),
+    opacity 0.25s ease;
+  border-radius: 2rem;
   background: linear-gradient(
-    180deg,
-    rgb(20 13 19 / var(--glass-alpha, 0.85)),
-    #100b10
+    155deg,
+    color-mix(in srgb, var(--ruby) 46%, #ffe1ef1c),
+    #ffabca0b
   );
-  box-shadow: 0 -10px 24px #09070c55;
-  backdrop-filter: blur(19px);
+  box-shadow: inset 0 1px #ffe2f02b;
+}
+.rq-shell.still .rq-dock::before {
+  transition: none;
+}
+.rq-dock:has([aria-current] .ny-star)::before {
+  opacity: 0;
 }
 .rq-shell .rq-dock button {
   min-width: 0;
-  min-height: 50px;
-  gap: 4px;
-  font-size: clamp(0.65rem, 2.85vw, 0.76rem);
-  color: var(--muted);
+  min-height: 48px;
+  padding: 0;
+  border-radius: 2rem;
+  color: #cdbdc7;
+  transition: color 0.22s ease;
 }
 .rq-shell .rq-dock button[aria-current='page'] {
-  color: var(--rose);
+  color: #fff1f4;
   background: none;
 }
-.rq-dock button[aria-current='page'] svg {
+.ny-dock-icon {
+  transition:
+    fill 0.2s,
+    transform 0.2s var(--ease-ios);
+  fill: transparent;
+}
+[aria-current='page'] .ny-dock-icon {
+  fill: color-mix(in srgb, var(--rose) 25%, transparent);
   filter: drop-shadow(0 0 7px var(--ruby));
+}
+.rq-dock button:active .ny-dock-icon {
+  transform: scale(0.86);
 }
 .rq-shell .rq-dock button:has(.ny-star) {
   position: relative;
@@ -606,7 +657,7 @@ summary:active {
   opacity: 1;
 }
 .rq-dock .ny-star {
-  width: min(19vw, 78px);
+  width: min(17vw, 72px);
   height: 48px;
   overflow: visible;
   background: radial-gradient(ellipse, #d6366438, transparent 70%);
@@ -877,11 +928,6 @@ summary:active {
   }
 }
 @media (min-width: 761px) {
-  .rq-shell .rq-dock {
-    bottom: 1.1rem;
-    border-radius: 24px;
-    border: 1px solid var(--line);
-  }
   .ny-week {
     max-width: 48rem;
     margin-inline: auto;

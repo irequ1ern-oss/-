@@ -1,4 +1,3 @@
-import { Icon } from '../ui/Icon';
 import { colors, setDeviceLook } from './theme';
 import { Appearance } from './Appearance';
 import { Choice, strategies } from './Choice';
@@ -247,8 +246,6 @@ export default function Account({
   const settings = d?.records.find((r) => r.kind === 'workshop');
   const config = settings?.data;
   const defaultDays = Number(config?.stats_days ?? 28);
-  const [custom, customize] = useState(false);
-  useEffect(() => customize(false), [selected]);
   const [period, choosePeriod] = useState<{
     days: number;
     preference: number;
@@ -279,15 +276,6 @@ export default function Account({
             <strong class="wordmark">NYX</strong>
             <div class="inline">
               <DatePicker label="Учебная дата" value={day} onChange={date} />
-              {selected === 'desk' && d && (
-                <button
-                  aria-label="Настроить обзор"
-                  aria-haspopup="dialog"
-                  onClick={() => customize(true)}
-                >
-                  <Icon name="gear-six" size={20} />
-                </button>
-              )}
               {u.permissions.ai && selected !== 'shay' && (
                 <button
                   class="rq-assistant-toggle"
@@ -427,16 +415,10 @@ export default function Account({
             )}
             {selected === 'desk' && (
               <Dashboard
-                custom={custom}
-                closeLayout={() => customize(false)}
-                period={statsDays}
-                travel={() => navigate('transit')}
-                openMark={openLesson}
                 openLesson={(start) => openLesson(d.date, start)}
                 select={date}
                 {...props}
                 journal={() => navigate('calendar')}
-                stats={() => navigate('stats')}
               />
             )}
             {selected === 'subjects' && (

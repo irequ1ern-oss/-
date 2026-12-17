@@ -6,7 +6,7 @@ import { titles, type Desk } from './client';
 import type { Edit } from './Desk';
 
 export const sections: Record<string, string> = {
-  desk: 'Сегодня',
+  desk: 'Расписание',
   calendar: 'Журнал',
   subjects: 'Дисциплины',
   shay: 'ИИ',
@@ -105,6 +105,16 @@ function AssistantMark() {
     </svg>
   );
 }
+// Shared 24px grid, rounded joins and a tinted fill on the active tab.
+const dockPaths: Record<string, string> = {
+  desk: 'M3 10.1 10.6 3.5Q12 2.3 13.4 3.5L21 10.1V18.5Q21 21 18.5 21H5.5Q3 21 3 18.5ZM9 16.8H15',
+  calendar:
+    'M7.5 2V6M16.5 2V6M3 9H21M6 4H18Q21 4 21 7V18Q21 21 18 21H6Q3 21 3 18V7Q3 4 6 4ZM8.5 14.6 11 17 15.8 12.5',
+  stats:
+    'M3 16.5V19Q3 21 5 21H5.5Q7.5 21 7.5 19V16.5Q7.5 14.5 5.5 14.5H5Q3 14.5 3 16.5ZM9.75 11V19Q9.75 21 12 21T14.25 19V11Q14.25 9 12 9T9.75 11ZM16.5 5V19Q16.5 21 18.75 21T21 19V5Q21 3 18.75 3T16.5 5Z',
+  tools:
+    'M3 6.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0M14 6.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0M3 17.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0M14 17.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0',
+};
 export function Dock({
   selected,
   navigate,
@@ -114,10 +124,15 @@ export function Dock({
 }) {
   const parent = primary.includes(selected) ? selected : 'tools';
   return (
-    <nav class="rq-dock" aria-label="Основная навигация">
+    <nav
+      class="rq-dock"
+      style={{ '--tab': primary.indexOf(parent) }}
+      aria-label="Основная навигация"
+    >
       {primary.map((id) => (
         <button
           key={id}
+          title={sections[id]}
           aria-label={sections[id]}
           aria-current={parent === id ? 'page' : undefined}
           onClick={() => navigate(id)}
@@ -125,10 +140,20 @@ export function Dock({
           {id === 'shay' ? (
             <AssistantMark />
           ) : (
-            <>
-              <Icon name={icons[id]} size={22} />
-              <span>{id === 'tools' ? 'Ещё' : sections[id]}</span>
-            </>
+            <svg
+              class="ny-dock-icon"
+              aria-hidden="true"
+              width="25"
+              height="25"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.65"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d={dockPaths[id]} />
+            </svg>
           )}
         </button>
       ))}
