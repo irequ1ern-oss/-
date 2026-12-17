@@ -1,3 +1,4 @@
+import { useDictation, messageLimit } from './useDictation';
 import { Silk } from './Silk';
 import { Icon } from '../ui/Icon';
 import { Sheet } from './Sheet';
@@ -111,12 +112,25 @@ export function Shay({
     if (pin.current) bottom();
   }, [items, partial, busy, ready, error]);
   const field = useRef<HTMLTextAreaElement>(null);
+  const voice = useDictation(text, write);
+  const speaking = !!voice.status;
+  const displayed = voice.preview || text;
+  useEffect(() => {
+    if (!close || !speaking) return;
+    const wide = matchMedia('(min-width:1200px)');
+    const hide = () => {
+      if (!wide.matches) voice.cancel();
+    };
+    wide.addEventListener('change', hide);
+    return () => wide.removeEventListener('change', hide);
+  }, [speaking, close]);
   useLayoutEffect(() => {
     const el = field.current;
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = Math.min(136, el.scrollHeight) + 'px';
-  }, [text]);
+    if (speaking) el.scrollTop = el.scrollHeight;
+  }, [displayed, speaking]);
   useEffect(() => {
     const host = log.current?.closest<HTMLElement>('.rq-body');
     const view = window.visualViewport;
@@ -154,7 +168,8 @@ export function Shay({
     };
   }, []);
   async function ask(question: string, retry = false) {
-    if (!question.trim() || controller.current) return;
+    if (speaking || !question.trim() || controller.current) return;
+    voice.clear();
     pin.current = true;
     send(question);
     if (!retry) write('');
@@ -231,13 +246,18 @@ export function Shay({
           class="nc-name"
           aria-label="Изменить имя ассистента"
           aria-haspopup="dialog"
+          disabled={speaking}
           onClick={changeName}
         >
           <Core state={busy ? 'thinking' : 'idle'} />
           <span>{name}</span>
           <Icon name="pencil-simple" size={16} />
         </button>
-        <button aria-label="Параметры чата" onClick={() => open('more')}>
+        <button
+          aria-label="Параметры чата"
+          disabled={speaking}
+          onClick={() => open('more')}
+        >
           <svg aria-hidden="true" width="23" height="22" fill="currentColor">
             {[4, 11.5, 19].map((x) => (
               <circle cx={x} cy="11" r="1.7" />
@@ -279,7 +299,9 @@ export function Shay({
               ].map((q, i) => (
                 <button
                   key={q}
+                  disabled={speaking}
                   onClick={() => {
+                    voice.clear();
                     write(q);
                     field.current?.focus();
                   }}
@@ -390,7 +412,7 @@ export function Shay({
               </button>
               <button
                 aria-label="Повторить вопрос"
-                disabled={busy}
+                disabled={busy || speaking}
                 onClick={() => ask(i.question, true)}
               >
                 <Icon name="arrows-clockwise" size={18} />
@@ -421,13 +443,33 @@ export function Shay({
           </button>
         )}
         {error && <p role="status">{error}</p>}
+        {voice.notice && <p role="status">{voice.notice}</p>}
+        {speaking && (
+          <p role="status" class="nc-listening">
+            <span aria-hidden="true">
+              {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+                <i key={i} style={{ animationDelay: -i * 0.18 + 's' }} />
+              ))}
+            </span>
+            {voice.status === 'starting'
+              ? 'Подключаю микрофон…'
+              : voice.status === 'stopping'
+                ? 'Распознаю…'
+                : 'Слушаю…'}
+          </p>
+        )}
         {attachment && (
-          <button class="nc-file" disabled={busy} onClick={() => attach(null)}>
+          <button
+            class="nc-file"
+            disabled={busy || speaking}
+            onClick={() => attach(null)}
+          >
             {attachment.name} <Icon name="x" size={16} />
           </button>
         )}
         <form
           class="nc-compose"
+          data-recording={speaking}
           onSubmit={(e) => {
             e.preventDefault();
             void ask(text.trim());
@@ -446,20 +488,25 @@ export function Shay({
           <button
             type="button"
             disabled={busy}
-            aria-label="Прикрепить текстовый файл"
-            onClick={() => file.current?.click()}
+            aria-label={
+              speaking ? 'Отменить диктовку' : 'Прикрепить текстовый файл'
+            }
+            onClick={() => (speaking ? voice.cancel() : file.current?.click())}
           >
-            <Icon name="plus" size={23} />
+            <Icon name={speaking ? 'x' : 'plus'} size={23} />
           </button>
           <textarea
             rows={1}
             ref={field}
             aria-label="Запрос к ассистенту"
-            value={text}
-            readOnly={busy}
-            maxLength={3500}
-            placeholder="Сообщение…"
-            onInput={(e) => write(e.currentTarget.value)}
+            value={displayed}
+            readOnly={busy || speaking}
+            maxLength={messageLimit}
+            placeholder={speaking ? 'Говори…' : 'Сообщение…'}
+            onInput={(e) => {
+              voice.clear();
+              write(e.currentTarget.value);
+            }}
             onKeyDown={(e) => {
               if (
                 e.key === 'Enter' &&
@@ -473,6 +520,43 @@ export function Shay({
               }
             }}
           />
+          {!busy && (
+            <button
+              type="button"
+              class="nc-mic"
+              key="mic"
+              aria-label={speaking ? 'Завершить диктовку' : 'Голосовой ввод'}
+              title={
+                speaking ? 'Завершить диктовку' : 'Голосовой ввод на русском'
+              }
+              disabled={
+                voice.status === 'stopping' || voice.status === 'starting'
+              }
+              onClick={() => {
+                if (speaking) return voice.stop();
+                field.current?.blur();
+                voice.start();
+              }}
+            >
+              {speaking ? (
+                <Icon name="check" size={22} />
+              ) : (
+                <svg
+                  width="23"
+                  height="23"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  stroke-linecap="round"
+                  aria-hidden="true"
+                >
+                  <rect x="8.5" y="2" width="7" height="13" rx="3.5" />
+                  <path d="M5 10.5V12a7 7 0 0 0 14 0v-1.5M12 19v3" />
+                </svg>
+              )}
+            </button>
+          )}
           {busy ? (
             <button
               type="button"
@@ -487,7 +571,7 @@ export function Shay({
             <button
               key="send"
               class="nc-send"
-              disabled={!text.trim() || !ready}
+              disabled={speaking || !text.trim() || !ready}
               aria-label="Спросить"
             >
               <Icon name="arrow-right" size={23} />
@@ -560,6 +644,11 @@ export function Shay({
           <p>
             Модель получает вопрос, выбранный контекст, вложение и результаты
             инструментов. Можно прикрепить TXT, MD или CSV до 6000 символов.
+          </p>
+          <p>
+            При диктовке браузер может передавать звук своему сервису
+            распознавания. NYX не сохраняет аудио. Текст останется в черновике
+            до отправки.
           </p>
         </Sheet>
       )}

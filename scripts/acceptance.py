@@ -107,6 +107,63 @@ def check_gateway(page, context, username, password):
     page.unroute("**/api/login")
 
 
+def check_dictation(page):
+    # Deterministic Web Speech events, no real microphone or external requests.
+    field = page.get_by_label("Запрос к ассистенту")
+    mic = page.get_by_role("button", name="Голосовой ввод", exact=True)
+    page.evaluate("""() => {
+      window.SpeechRecognition = undefined;
+      window.webkitSpeechRecognition = class {
+        start() {window.dictation = this; this.onstart()}
+        emit(...texts) {this.onresult({results:texts.map(transcript=>[{transcript}])})}
+        stop() {this.stopped = true}
+        abort() {this.aborted = true}
+      }
+    }""")
+    field.fill("Расскажи")
+    mic.click()
+    expect(page.locator(".nc-listening")).to_contain_text("Слушаю")
+    assert page.evaluate("dictation.lang === 'ru-RU' && dictation.interimResults")
+    page.evaluate("dictation.emit('про');dictation.emit('про','расписание')")
+    expect(field).to_have_value("Расскажи про расписание")
+    expect(page.get_by_role("button", name="Спросить", exact=True)).to_be_disabled()
+    page.get_by_role("button",name="Отменить диктовку").click()
+    expect(field).to_have_value("Расскажи")
+    assert page.evaluate("dictation.aborted && !dictation.onresult")
+    mic.click()
+    page.evaluate("dictation.emit('про завтра')")
+    page.get_by_role("button",name="Завершить диктовку").click()
+    assert page.evaluate("dictation.stopped")
+    page.evaluate("dictation.emit('про завтрашние занятия');dictation.onend()")
+    expect(field).to_have_value("Расскажи про завтрашние занятия")
+    expect(field).to_be_editable()
+    expect(page.locator(".nc-question")).to_have_count(0)
+    field.fill("Мой текст")
+    for error, hint in [("not-allowed","Разреши доступ"), ("network","Проверь интернет"),("no-speech","Не расслышала")]:
+        mic.click()
+        page.evaluate("error=>dictation.onerror({error})",error)
+        expect(field).to_have_value("Мой текст")
+        expect(page.locator(".ny-chat footer")).to_contain_text(hint)
+    mic.click()
+    page.evaluate("dictation.emit('слова');window.dispatchEvent(new Event('pagehide'))")
+    expect(field).to_have_value("Мой текст")
+    assert page.evaluate("dictation.aborted")
+    mic.click()
+    page.evaluate("dictation.emit('с голоса');dictation.onend()")
+    expect(field).to_have_value("Мой текст с голоса")
+    field.fill("а" * 3497)
+    mic.click()
+    page.evaluate("dictation.emit('конец');dictation.onend()")
+    expect(field).to_have_value("а" * 3497 + " ко")
+    expect(page.locator(".ny-chat footer")).to_contain_text("3500")
+    field.fill("Мой текст с голоса")
+    page.evaluate("window.webkitSpeechRecognition=undefined")
+    mic.click()
+    expect(page.locator(".ny-chat footer")).to_contain_text("микрофон на клавиатуре")
+    expect(field).to_have_value("Мой текст с голоса")
+    field.fill("")
+
+
 def check(page, context, origin, database):
     from hashlib import scrypt
     password = secrets.token_urlsafe(20)
@@ -183,6 +240,7 @@ def check(page, context, origin, database):
     page.get_by_role("button", name="Вернуть стандартное имя").click()
     expect(identity).to_contain_text("Ассистент")
     expect(page.get_by_label("Запрос к ассистенту")).to_be_visible()
+    check_dictation(page)
     suggestion = page.locator(".ny-prompts button").first
     prompt = suggestion.inner_text().strip()
     suggestion.click()
