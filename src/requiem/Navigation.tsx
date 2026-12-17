@@ -12,6 +12,7 @@ export const sections: Record<string, string> = {
   shay: 'ИИ',
   stats: 'Аналитика',
   tools: 'Инструменты',
+  room: 'Общий чат',
   achievements: 'Достижения',
   tasks: 'Задачи',
   chronos: 'Сценарии',
@@ -28,6 +29,7 @@ const icons: Record<string, IconName> = {
   shay: 'circle',
   stats: 'trend-up',
   tools: 'toolbox',
+  room: 'users-three',
   achievements: 'confetti',
   tasks: 'check-square',
   chronos: 'git-branch',
@@ -38,6 +40,7 @@ const icons: Record<string, IconName> = {
   admin: 'shield',
 };
 const hints: Record<string, string> = {
+  room: 'Беседа группы и @nyx',
   achievements: 'Коллекция наград и секретные ачивки',
   subjects: 'Цели, оценки и запас пропусков',
   chronos: 'Сравнить варианты учебного дня',
@@ -49,7 +52,7 @@ const hints: Record<string, string> = {
 };
 const primary = ['desk', 'calendar', 'shay', 'stats', 'tools'];
 const groups = [
-  ['Занятия', 'achievements', 'subjects'],
+  ['Занятия', 'room', 'achievements', 'subjects'],
   ['Планирование', 'tasks', 'chronos', 'transit', 'ledger'],
   ['Приложение', 'oracle', 'workshop'],
 ];

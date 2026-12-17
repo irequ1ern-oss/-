@@ -22,6 +22,7 @@ import { MemoryReview } from './Resources';
 import { Offline } from './Offline';
 import { opened, syncDrafts } from './vault';
 import { PushControl } from './PushControl';
+import { Room, RoomButton } from './Room';
 import { Shay } from './Shay';
 import { DatePicker } from '../ui/DatePicker';
 import { Dock, Launcher, Search, sections } from './Navigation';
@@ -82,7 +83,9 @@ export default function Account({
     selectLesson({ day: when, start });
     navigate('calendar');
   };
+  const previous = useRef('desk');
   const navigate = (k: string) => {
+    if (k === 'room' && selected !== 'room') previous.current = selected;
     showArchive(false);
     if (k !== 'calendar') selectLesson(null);
     if (k === 'desk') date(moscowClock().date);
@@ -257,6 +260,22 @@ export default function Account({
   useEffect(() => {
     if (d) setDeviceLook(config ?? {});
   }, [config, d]);
+  if (selected === 'room')
+    return (
+      <div
+        class={'rq-shell room-shell' + (config?.reduced_motion ? ' still' : '')}
+        style={colors(config)}
+      >
+        <Room
+          key={u.username}
+          u={u}
+          back={() => {
+            history.replaceState(null, '', '#' + previous.current);
+            go(previous.current);
+          }}
+        />
+      </div>
+    );
   return (
     <div
       style={colors(config)}
@@ -286,6 +305,7 @@ export default function Account({
                   ИИ-ассистент
                 </button>
               )}
+              <RoomButton user={u.username} open={() => navigate('room')} />
               <button
                 onClick={() => showMenu('search')}
                 aria-label="Поиск и команды"

@@ -122,6 +122,7 @@ def remove(uid: int, form: Removal, actor=Depends(account_manager)):
         db.execute("DELETE FROM push_queue WHERE notice IN (SELECT id FROM notices WHERE user_id=?)",(uid,))
         for table in ("push_devices","notices","entries","sessions","attachments","chat","ai_usage","proposals","audit"):
             db.execute(f"DELETE FROM {table} WHERE user_id=?", (uid,))
+        db.execute("DELETE FROM room_memory")
         db.execute("DELETE FROM users WHERE id=?", (uid,))
         audit(db, actor["id"], "account.removed", {"account_id": uid})
     return {"ok": True}

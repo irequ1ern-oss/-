@@ -1,0 +1,193 @@
+import json
+import httpx
+import os
+import secrets
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+from .db import transaction
+from .main import app
+from .test_system import ORIGIN, SECRET
+from .auth import hash_password
+
+
+class RoomTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        env = patch.dict(os.environ, REQUIEM_DB=tmp.name + "/room.db", REQUIEM_ORIGIN=ORIGIN)
+        env.start()
+        self.addCleanup(env.stop)
+        self.client = TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN})
+        self.client.__enter__()
+        self.addCleanup(self.client.__exit__, None, None, None)
+        with transaction(True) as db:
+            password = hash_password(SECRET)
+            for name in ("alpha", "beta", "mod"):
+                db.execute("INSERT INTO users(username,password,owner,admin) VALUES(?,?,0,?)",
+                           (name, password, int(name == "mod")))
+
+    def login(self, name):
+        self.name = name
+        self.assertEqual(self.client.post("/api/login", json=dict(username=name, password=SECRET)).status_code, 200)
+
+    def post(self, **kw):
+        data = dict(username=self.name, text="Пара в 10?", nonce=secrets.token_hex(16))
+        return self.client.post("/api/room", json={**data, **kw})
+
+    def action(self, kind, message):
+        return self.client.post("/api/room/" + kind, json=dict(username=self.name, id=message))
+
+    def test_isolation_validation_and_session(self):
+        self.assertEqual(self.client.get("/api/room").status_code, 401)
+        self.assertEqual(self.client.get("/api/room/status").status_code, 401)
+        self.login("alpha")
+        self.assertEqual(self.post(username="beta").status_code, 409)
+        for text in ("   ", "a" * 2001):
+            self.assertEqual(self.post(text=text).status_code, 422)
+        self.assertEqual(self.post(reply=999).status_code, 409)
+        self.assertEqual(self.post(author="beta").status_code, 422)
+        with transaction(True) as db:
+            db.execute("UPDATE users SET must_change=1 WHERE username='alpha'")
+        self.assertEqual(self.post().status_code, 403)
+        with transaction(True) as db:
+            db.execute("UPDATE users SET blocked=1 WHERE username='alpha'")
+        self.assertEqual(self.client.get("/api/room").status_code, 401)
+
+    def test_shared_messages_reads_and_deletion(self):
+        self.login("alpha")
+        nonce = secrets.token_hex(16)
+        message = self.post(nonce=nonce).json()["id"]
+        self.assertEqual(self.post(nonce=nonce).json()["id"], message)
+        self.assertEqual(self.client.get("/api/room/status").json()["unread"], 0)
+        self.login("beta")
+        room = self.client.get("/api/room").json()
+        self.assertEqual(room["unread"], 1)
+        self.assertFalse(room["messages"][0]["mine"])
+        self.assertNotIn("messages", self.client.get("/api/room?known="+room["version"]).json())
+        self.assertEqual(self.action("remove", message).status_code, 403)
+        self.assertEqual(self.action("read", message).json()["unread"], 0)
+        reply = self.post(text="В 11", reply=message).json()["id"]
+        self.assertEqual(self.action("read", reply).json()["last"], reply)
+        self.assertEqual(self.action("read", message).json()["last"], reply)
+        self.login("alpha")
+        page = self.client.get("/api/room").json()
+        self.assertEqual(page["messages"][1]["reply"]["author"], "alpha")
+        self.assertTrue(page["messages"][0]["mine"])
+        self.assertEqual(self.action("remove", message).status_code, 200)
+        page = self.client.get("/api/room?known="+page["version"]).json()
+        self.assertIsNone(page["messages"][0]["reply"])
+        self.login("mod")
+        self.assertEqual(self.action("remove", reply).status_code, 200)
+        self.assertEqual(self.client.get("/api/room").json()["messages"], [])
+
+    def test_pages_and_account_removal(self):
+        self.login("alpha")
+        with transaction(True) as db:
+            db.executemany("INSERT INTO room_messages(user_id,body,posted,nonce) VALUES(2,'x','now',?)",
+                           [(str(i),) for i in range(60)])
+        newest = self.client.get("/api/room").json()
+        self.assertTrue(newest["older"])
+        self.assertEqual(len(newest["messages"]), 50)
+        older = self.client.get("/api/room?before=11").json()
+        self.assertFalse(older["older"])
+        self.assertEqual([m["id"] for m in older["messages"]], list(range(1,11)))
+        self.post(reply=2)
+        with transaction(True) as db:
+            db.execute("DELETE FROM users WHERE username='beta'")
+        room = self.client.get("/api/room").json()
+        self.assertEqual(len(room["messages"]), 1)
+        self.assertIsNone(room["messages"][0]["reply"])
+
+    def provider(self, calls, on_request=None):
+        env = patch.dict(os.environ, SHAY_PROVIDER='openrouter',
+                         HTTP_PROXY='', HTTPS_PROXY='', ALL_PROXY='', http_proxy='', https_proxy='', all_proxy='',
+                         SHAY_OPENROUTER_KEY='fixture', SHAY_OPENROUTER_MODELS='fixture')
+        env.start()
+        self.addCleanup(env.stop)
+
+        async def fake(client, url, json, headers):
+            calls.append(json)
+            if on_request:
+                on_request()
+            return httpx.Response(200, request=httpx.Request("POST", url), json={
+                "choices": [{"message": {"content": "Сводка" if "сводку" in json["messages"][0]["content"] else "Ответ"}}],
+                "usage": {"total_tokens": 25},
+            })
+        return patch.object(httpx.AsyncClient, "post", fake)
+
+    def test_bot_is_public_only_and_never_responds_to_itself(self):
+        calls = []
+        self.login("alpha")
+        with self.provider(calls):
+            self.post(text="Кто видел мою тетрадь?")
+            self.post(text="mail@nyx.com @nyx2")
+            self.assertEqual(len(calls), 0)
+            self.login("beta")
+            nonce = secrets.token_hex(16)
+            question = self.post(text="Скажи, @NYX, кто что потерял?", nonce=nonce).json()["id"]
+            self.post(text="Скажи, @NYX, кто что потерял?", nonce=nonce)
+            self.assertEqual(len(calls), 1)
+            self.assertNotIn("tools", calls[0])
+            context = json.loads(calls[0]["messages"][1]["content"])["conversation"]
+            self.assertEqual([x["author"] for x in context], ["alpha","alpha","beta"])
+            self.assertEqual(context[0]["text"], "Кто видел мою тетрадь?")
+            page = self.client.get("/api/room").json()
+            bot = page["messages"][-1]
+            self.assertTrue(bot["bot"])
+            self.assertFalse(bot["mine"])
+            self.assertEqual(bot["reply"]["author"], "beta")
+            self.assertEqual(bot["text"], "Ответ")
+            self.assertEqual(self.action("remove", bot["id"]).status_code, 403)
+            self.post(text="А кто нашёл?", reply=bot["id"])
+            self.assertEqual(len(calls), 2)
+            self.assertTrue(json.loads(calls[1]["messages"][1]["content"])["conversation"][-2]["nyx"])
+            self.assertEqual(self.action("remove", question).status_code, 200)
+            self.assertNotIn(bot["id"], [x["id"] for x in self.client.get("/api/room").json()["messages"]])
+            with transaction() as db:
+                self.assertEqual(db.execute("SELECT tokens FROM ai_usage WHERE user_id=2").fetchone()[0], 50)
+                self.assertFalse(db.execute("SELECT 1 FROM chat").fetchone())
+
+    def test_summary_reuse_and_deleted_context(self):
+        self.login("alpha")
+        calls = []
+        with self.provider(calls), patch("server.room_ai.WINDOW", 950):
+            first = self.post(text="исходный пост").json()["id"]
+            for i in range(10):
+                self.post(text=f"тема {i}")
+            self.post(text="@nyx какой был вопрос?")
+            self.assertGreater(len(calls), 1)
+            last = json.loads(calls[-1]["messages"][-1]["content"])
+            self.assertEqual(last["summary"], "Сводка")
+            self.assertEqual(last["conversation"][-1]["text"], "@nyx какой был вопрос?")
+            self.assertIn("исходный пост", calls[0]["messages"][-1]["content"])
+            calls.clear()
+            self.post(text="@nyx продолжай")
+            self.assertNotIn("исходный пост", str(calls))
+            self.action("remove", first)
+            with transaction() as db:
+                self.assertFalse(db.execute("SELECT 1 FROM room_memory").fetchone())
+
+    def test_deleted_during_generation_and_quota(self):
+        self.login("alpha")
+        calls = []
+        def delete():
+            with transaction(True) as db:
+                db.execute("DELETE FROM room_messages WHERE id=1")
+        with self.provider(calls, delete):
+            self.post(text="временная реплика")
+            self.post(text="@nyx ответь")
+            page = self.client.get("/api/room").json()["messages"]
+            self.assertEqual(len(page), 1)
+            self.assertTrue(page[0]["failed"])
+            with transaction(True) as db:
+                db.execute("UPDATE users SET token_limit=0")
+            self.post(text="@nyx лимит")
+            self.assertEqual(len(calls), 1)
+            with transaction(True) as db:
+                db.execute("UPDATE users SET ai_allowed=0")
+            self.assertEqual(self.post(text="@nyx привет").status_code, 403)
+            self.assertEqual(self.post(text="Всем привет").status_code, 200)

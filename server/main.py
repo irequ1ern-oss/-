@@ -9,7 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from . import auth, workspace, assistant, feed, oracle, push, resources, extras, accounts, calendar_view, schedule_edits
 from .db import migrate, ROOT
 from .ai_probe import check_free_route
-from . import auto_attendance
+from . import auto_attendance, room
 
 
 @asynccontextmanager
@@ -30,6 +30,7 @@ async def lifespan(app):
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(auth.router)
+app.include_router(room.router)
 app.include_router(accounts.router)
 app.include_router(workspace.router)
 app.include_router(calendar_view.router)
