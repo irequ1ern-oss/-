@@ -12,6 +12,7 @@ export const sections: Record<string, string> = {
   shay: 'ИИ',
   stats: 'Аналитика',
   tools: 'Инструменты',
+  achievements: 'Достижения',
   tasks: 'Задачи',
   chronos: 'Сценарии',
   transit: 'Дорога',
@@ -27,6 +28,7 @@ const icons: Record<string, IconName> = {
   shay: 'circle',
   stats: 'trend-up',
   tools: 'toolbox',
+  achievements: 'confetti',
   tasks: 'check-square',
   chronos: 'git-branch',
   transit: 'map-pin',
@@ -36,6 +38,7 @@ const icons: Record<string, IconName> = {
   admin: 'shield',
 };
 const hints: Record<string, string> = {
+  achievements: 'Коллекция наград и секретные ачивки',
   subjects: 'Цели, оценки и запас пропусков',
   chronos: 'Сравнить варианты учебного дня',
   transit: 'Рейсы и время выхода',
@@ -46,7 +49,7 @@ const hints: Record<string, string> = {
 };
 const primary = ['desk', 'calendar', 'shay', 'stats', 'tools'];
 const groups = [
-  ['Занятия', 'subjects'],
+  ['Занятия', 'achievements', 'subjects'],
   ['Планирование', 'tasks', 'chronos', 'transit', 'ledger'],
   ['Приложение', 'oracle', 'workshop'],
 ];
@@ -226,6 +229,7 @@ export function Search({
   const links = valid.filter(
     (k) =>
       matches(sections[k]) ||
+      (k === 'achievements' && matches('ачивки награды опыт')) ||
       (k === 'calendar' && matches('Календарь посещаемости')),
   );
   const actions: [string, () => void][] = d

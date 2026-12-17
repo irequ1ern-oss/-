@@ -27,6 +27,7 @@ import { DatePicker } from '../ui/DatePicker';
 import { Dock, Launcher, Search, sections } from './Navigation';
 import { ScheduleEditor } from './ScheduleEditor';
 import { StudyCalendar } from './StudyCalendar';
+import { Achievements, AwardNotice } from './Achievements';
 import { Accounts } from './Accounts';
 import { LessonTimer } from './LessonTimer';
 import { Statistics } from './Statistics';
@@ -306,15 +307,18 @@ export default function Account({
             </div>
           </header>
         )}
-        {!['desk', 'shay', 'stats', 'calendar'].includes(selected) && d && (
-          <LessonTimer
-            lessons={d.lessons}
-            date={d.date}
-            records={d.records}
-            openLesson={(start) => openLesson(d.date, start)}
-            compact
-          />
-        )}
+        {!['desk', 'shay', 'stats', 'calendar', 'achievements'].includes(
+          selected,
+        ) &&
+          d && (
+            <LessonTimer
+              lessons={d.lessons}
+              date={d.date}
+              records={d.records}
+              openLesson={(start) => openLesson(d.date, start)}
+              compact
+            />
+          )}
         {staleCalendar && (
           <aside role="status">
             Показано последнее загруженное расписание.{' '}
@@ -399,6 +403,9 @@ export default function Account({
         {props && d && (
           <>
             {selected === 'tools' && <Launcher navigate={navigate} />}
+            {selected === 'achievements' && (
+              <Achievements d={d} back={() => navigate('tools')} />
+            )}
             {selected === 'stats' && (
               <Statistics
                 length={statsDays}
@@ -618,6 +625,11 @@ export default function Account({
           </>
         )}
       </div>
+      <AwardNotice
+        key={u.username}
+        d={d}
+        open={() => navigate('achievements')}
+      />
       {assistantPanel && selected !== 'shay' && u.permissions.ai && d && (
         <aside class="rq-assistant-panel" aria-label="Ассистент">
           <Shay

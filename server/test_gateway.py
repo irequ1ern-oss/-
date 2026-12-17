@@ -280,13 +280,13 @@ class ClosedAccessTests(unittest.TestCase):
             migrate();migrate()
         backups=list(other.parent.glob('old.sqlite3.before-v*.sqlite3'))
         self.assertEqual(len(backups),1)
-        for path,version in ((other,8),(backups[0],5)):
+        for path,version in ((other,9),(backups[0],5)):
             with sqlite3.connect(path) as db:
                 self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],version)
                 self.assertEqual(db.execute('SELECT username,password,owner,admin FROM users').fetchone(),('legacy','existing-hash',1,0))
                 self.assertEqual(db.execute('SELECT token FROM sessions').fetchone()[0],'opaque')
                 self.assertEqual(db.execute('SELECT version FROM entries').fetchone()[0],3)
-                if version == 8:
+                if version == 9:
                     self.assertEqual(db.execute('SELECT day,author_id FROM schedule_history').fetchall(),[(DAY,1)])
 
     def test_successful_login_is_not_blocked_by_failed_attempt_limits(self):

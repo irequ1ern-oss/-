@@ -8,6 +8,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field, ValidationError
 
+from .achievements import collection, unlock
 from .auth import current, catalog_editor, role, permissions
 from .auto_attendance import catch_up
 from .ai_config import available_models
@@ -249,8 +250,9 @@ def workspace(day: date | None = None, user=Depends(current), schema_revision: s
         ]
         tasks = recovery(g, today)
         plans = optimize(g, day, ls, strategy)
-        return dict(
+        result = dict(
             username=user["username"],
+            achievements=collection(db, user["id"], rows, today),
             ai_models=available_models() if permissions(user)["ai"] else [],
             calendar_revision=calendar_revision(db),
             date=str(day),
@@ -267,6 +269,9 @@ def workspace(day: date | None = None, user=Depends(current), schema_revision: s
             schemas=None if schema_revision == SCHEMA_REVISION else FORM_SCHEMAS,
             algorithm=VERSION,
         )
+    if any(not a["earned"] and a["value"] >= a["goal"] for a in result["achievements"].values()):
+        result["achievements"] = unlock(user, today)
+    return result
 
 
 class Simulation(Model):

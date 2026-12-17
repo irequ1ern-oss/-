@@ -97,6 +97,7 @@ export interface Stat {
   };
 }
 export interface Desk {
+  achievements?: Record<string, {value:number; goal:number; earned:string | null; subject:string|null}>;
   ai_models?: {provider:string; model:string}[];
   calendar_revision?: string;
   username: string;
