@@ -1,3 +1,4 @@
+import { Icon } from '../ui/Icon';
 import { WeekStrip } from './WeekStrip';
 import { colors, setDeviceLook } from './theme';
 import { Appearance } from './Appearance';
@@ -244,6 +245,8 @@ export default function Account({
   const settings = d?.records.find((r) => r.kind === 'workshop');
   const config = settings?.data;
   const defaultDays = Number(config?.stats_days ?? 28);
+  const [custom, customize] = useState(false);
+  useEffect(() => customize(false), [selected]);
   const [period, choosePeriod] = useState<{
     days: number;
     preference: number;
@@ -273,7 +276,16 @@ export default function Account({
           <header class="rq-top">
             <strong class="wordmark">NYX</strong>
             <div class="inline">
-              {<DatePicker label="Учебная дата" value={day} onChange={date} />}
+              <DatePicker label="Учебная дата" value={day} onChange={date} />
+              {selected === 'desk' && d && (
+                <button
+                  aria-label="Настроить обзор"
+                  aria-haspopup="dialog"
+                  onClick={() => customize(true)}
+                >
+                  <Icon name="gear-six" size={20} />
+                </button>
+              )}
               {u.permissions.ai && selected !== 'shay' && (
                 <button
                   class="rq-assistant-toggle"
@@ -393,6 +405,8 @@ export default function Account({
             )}
             {selected === 'desk' && (
               <Dashboard
+                custom={custom}
+                closeLayout={() => customize(false)}
                 period={statsDays}
                 travel={() => navigate('transit')}
                 openMark={openLesson}
@@ -427,9 +441,6 @@ export default function Account({
                   consumed={() => selectLesson(null)}
                 />
                 <div class="study-links">
-                  <button onClick={() => navigate('calendar')}>
-                    Календарь
-                  </button>
                   <button onClick={() => navigate('tasks')}>Задачи</button>
                 </div>
               </>

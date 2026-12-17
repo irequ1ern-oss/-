@@ -108,6 +108,14 @@
   color: #ffe9e8;
   filter: drop-shadow(0 0 10px var(--rose));
 }
+.nc-provider {
+  max-width: 35ch;
+  margin-top: 1.2rem;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  text-align: center;
+  color: var(--muted);
+}
 .nc-welcome h1 {
   font:
     600 clamp(2.2rem, 7vw, 3rem)/1.2 NYX,

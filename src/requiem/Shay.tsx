@@ -61,6 +61,9 @@ export function Shay({
   const profile = d.records.find(
     (r) => r.kind === 'assistant_profile' && r.id === 'default',
   );
+  const provider =
+    d.records.find((r) => r.kind === 'chat_settings' && r.id === 'default')
+      ?.data.provider ?? d.ai_models?.[0]?.provider;
   const name = String(profile?.data.name ?? 'Ассистент');
   function changeName() {
     rename(String(profile?.data.name ?? ''));
@@ -295,6 +298,12 @@ export function Shay({
                 </button>
               ))}
             </div>
+            {provider === 'openrouter' && (
+              <small class="nc-provider">
+                Вопрос и нужные для ответа данные получат OpenRouter и выбранная
+                им модель.
+              </small>
+            )}
           </div>
         )}
         {!ready && <p>Загружаю переписку…</p>}

@@ -143,3 +143,64 @@ class StreamTest(TestCase):
             result = self.c.post("/api/ai/ask", json={"text": "ответ", "stream": True})
         self.assertEqual(json.loads(result.text.splitlines()[-1])["type"], "error")
         self.assertEqual(self.c.get("/api/ai/history").json(), [])
+
+    def test_openrouter_chat_uses_server_credentials_and_lists_only_models(self):
+        env = {
+            "SHAY_PROVIDER": "openrouter",
+            "SHAY_OPENROUTER_MODELS": " openrouter/free, openrouter/free ",
+            "SHAY_OPENROUTER_KEY": "test-key-not-for-client",
+            "SHAY_OPENAI_KEY": "",
+            "SHAY_GEMINI_KEY": "",
+        }
+        frames = [[chunk({"content": "Готово"}, "stop"), {"choices": [], "usage": {"total_tokens": 23}}]]
+
+        @asynccontextmanager
+        async def verify(client, method, url, **kw):
+            self.assertEqual(url, "https://openrouter.ai/api/v1/chat/completions")
+            self.assertEqual(kw["headers"]["Authorization"], "Bearer " + env["SHAY_OPENROUTER_KEY"])
+            self.assertEqual(kw["json"]["model"], "openrouter/free")
+            self.assertIn("Дата и время в Москве", kw["json"]["messages"][0]["content"])
+            self.assertTrue(kw["json"]["tools"])
+            async with fixture_stream(frames)(client, method, url, **kw) as response:
+                yield response
+
+        with patch.dict(os.environ, env), patch("httpx.AsyncClient.stream", verify):
+            workspace = self.c.get("/api/workspace")
+            self.assertEqual(workspace.json()["ai_models"], [{"provider":"openrouter", "model":"openrouter/free"}])
+            self.assertNotIn(env["SHAY_OPENROUTER_KEY"], workspace.text)
+            result = self.c.post("/api/ai/ask", json={"text":"Тест", "stream": True})
+            self.assertEqual(json.loads(result.text.splitlines()[-1])["answer"], "Готово")
+            self.assertNotIn(env["SHAY_OPENROUTER_KEY"], result.text)
+
+    def test_openrouter_refusal_does_not_spend_quota_or_expose_error_body(self):
+        @asynccontextmanager
+        async def reject(client, method, url, **kw):
+            yield httpx.Response(402, request=httpx.Request(method, url), text="private diagnostic")
+
+        with patch.dict(os.environ, SHAY_PROVIDER="openrouter", SHAY_OPENROUTER_KEY="fixture",
+                        SHAY_OPENROUTER_MODELS="openrouter/free"), patch("httpx.AsyncClient.stream", reject):
+            result = self.c.post("/api/ai/ask", json={"text":"Тест", "stream": True})
+            self.assertIn("баланса", result.text)
+            self.assertNotIn("private diagnostic", result.text)
+            self.assertEqual(self.c.get("/api/ai/history").json(), [])
+            with transaction() as db:
+                self.assertEqual(db.execute("SELECT tokens FROM ai_usage").fetchone()[0], 0)
+
+    def test_free_probe_expires_and_never_uses_history(self):
+        import asyncio
+        import time
+        from .ai_probe import check_free_route
+        requests = []
+        frames = [[chunk({"content": "5"}, "stop")]]
+        with patch.dict(os.environ, SHAY_PROVIDER="openrouter", SHAY_OPENROUTER_KEY="fixture",
+                        SHAY_OPENROUTER_MODELS="openrouter/free", SHAY_PROBE_UNTIL="1"), patch(
+            "httpx.AsyncClient.stream", fixture_stream(frames, requests)
+        ):
+            asyncio.run(check_free_route())
+            self.assertFalse(requests)
+            os.environ["SHAY_PROBE_UNTIL"] = str(int(time.time()) + 120)
+            with self.assertLogs("uvicorn.error", level="INFO") as logs:
+                asyncio.run(check_free_route())
+            self.assertIn("answer verified", logs.output[0])
+            self.assertEqual(len(requests[0]), 1)
+            self.assertEqual(self.c.get("/api/ai/history").json(), [])

@@ -10,6 +10,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from .ai_stream import completion_events
+from .ai_config import PROVIDERS, available_models, default_provider
 from pydantic import Field, ValidationError
 from .auth import ai_user, throttle
 from .calendar import school_now, lessons, minute, subjects
@@ -28,11 +29,6 @@ from .engine import (
 from .workspace import Change, save_change
 
 router = APIRouter(prefix="/api/ai")
-PROVIDERS = {
-    "openai": "https://api.openai.com/v1",
-    "gemini": "https://generativelanguage.googleapis.com/v1beta/openai",
-    "openrouter": "https://openrouter.ai/api/v1",
-}
 
 
 class Empty(Model):
@@ -336,21 +332,30 @@ def config(uid):
             (uid,),
         ).fetchone()
     conf = json.loads(row[0]) if row else {}
-    provider = conf.get("provider", os.getenv("SHAY_PROVIDER", "openai"))
-    if provider not in PROVIDERS:
-        raise HTTPException(503, "Неизвестный провайдер ИИ")
-    allowed = [
-        m.strip()
-        for m in os.getenv("SHAY_" + provider.upper() + "_MODELS", "").split(",")
-        if m.strip()
-    ]
-    key = os.getenv("SHAY_" + provider.upper() + "_KEY", "")
+    provider = conf.get("provider", default_provider())
+    allowed = [m["model"] for m in available_models() if m["provider"] == provider]
+    if not conf and not allowed:
+        raise HTTPException(503, "На сервере нужно настроить ключ провайдера и разрешённую модель ИИ")
     model = conf.get("model") or (allowed[0] if allowed else "")
-    if not key or not model or model not in allowed:
-        raise HTTPException(
-            503, "На сервере нужно настроить ключ провайдера и разрешённую модель ИИ"
-        )
+    if model not in allowed:
+        raise HTTPException(503, "Выбранная модель недоступна. Открой параметры чата → Модель и стиль.")
+    key = os.environ["SHAY_" + provider.upper() + "_KEY"].strip()
     return provider, model, key, conf
+
+
+def provider_error(provider, exc):
+    if provider == "openrouter" and isinstance(exc, httpx.HTTPStatusError):
+        detail = {
+            401: "OpenRouter отклонил ключ. Владелец NYX может заменить его на сервере.",
+            402: "OpenRouter отклонил запрос из-за ограничений баланса или лимита ключа.",
+            403: "OpenRouter ограничил доступ. Проверь разрешения ключа и настройки приватности.",
+            404: "У OpenRouter нет доступной модели с нужными инструментами. Проверь настройки приватности провайдера.",
+            429: "Лимит запросов OpenRouter исчерпан. Попробуй позже.",
+            503: "Модели OpenRouter сейчас заняты. Попробуй чуть позже.",
+        }.get(exc.response.status_code)
+        if detail:
+            return detail
+    return "Провайдер не вернул полный ответ. Проверь доступность модели и лимит."
 
 
 def reserve(uid, month, amount, limit):
@@ -407,6 +412,7 @@ async def ask(form: Ask, user=Depends(ai_user)):
         dict(
             role="system",
             content=SYSTEM
+            + "\nДата и время в Москве: " + school_now().strftime("%Y-%m-%d %H:%M")
             + "\nСтиль: "
             + ("Прямой аналитический" if conf.get("style") == "Analyst" else "Разговорный")
             + "\nПредпочтения пользователя: "
@@ -491,17 +497,14 @@ async def ask(form: Ask, user=Depends(ai_user)):
                 ) as exc:
                     if isinstance(exc, httpx.ConnectError) or (
                         isinstance(exc, httpx.HTTPStatusError)
-                        and exc.response.status_code in {400, 401, 403, 404, 422, 429}
+                        and exc.response.status_code in {400, 401, 402, 403, 404, 422, 429}
                     ):
                         with transaction(True) as db:
                             db.execute(
                                 "UPDATE ai_usage SET tokens=tokens-? WHERE user_id=? AND month=?",
                                 (held, uid, month),
                             )
-                    raise HTTPException(
-                        502,
-                        "Провайдер не вернул полный ответ. Проверь доступность модели и лимит.",
-                    ) from exc
+                    raise HTTPException(502, provider_error(provider, exc)) from exc
                 if type(usage) is int and usage >= 0:
                     with transaction(True) as db:
                         db.execute(

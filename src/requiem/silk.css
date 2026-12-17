@@ -85,7 +85,6 @@ body {
   margin: 0;
 }
 .rq-top .inline button,
-.ny-meta .ny-config,
 .rq-sheet > header > button {
   padding: 0.5rem;
   border: 0;
@@ -229,7 +228,6 @@ summary:active {
     linear-gradient(transparent, #000 24%, #000 72%, transparent);
   mask-composite: intersect;
 }
-.ny-meta,
 .ny-title,
 .ny-config-row,
 .ny-undo,
@@ -240,16 +238,13 @@ summary:active {
   justify-content: space-between;
   gap: 0.36rem;
 }
-.rq-shell .rq-body .rq-cover .ny-meta h1 {
-  font:
-    430 0.78rem/1.3 Onest,
-    sans-serif;
-  letter-spacing: 0.05em;
-  color: var(--muted);
-  text-transform: uppercase;
-}
-.ny-meta .ny-config {
-  margin-right: -9px;
+.ny-day-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .rq-cover .lesson-hero {
   float: none;
@@ -576,6 +571,7 @@ summary:active {
   backdrop-filter: blur(19px);
 }
 .rq-shell .rq-dock button {
+  min-width: 0;
   min-height: 50px;
   gap: 4px;
   font-size: clamp(0.65rem, 2.85vw, 0.76rem);
@@ -588,9 +584,30 @@ summary:active {
 .rq-dock button[aria-current='page'] svg {
   filter: drop-shadow(0 0 7px var(--ruby));
 }
+.rq-shell .rq-dock button:has(.ny-star) {
+  position: relative;
+  background: none;
+  isolation: isolate;
+}
+.rq-dock button:has(.ny-star)::before {
+  content: '';
+  position: absolute;
+  inset: -8px -8% 0;
+  z-index: -1;
+  background: radial-gradient(
+    ellipse,
+    color-mix(in srgb, var(--ruby) 34%, transparent),
+    transparent 70%
+  );
+  opacity: 0.6;
+  transition: opacity 0.3s;
+}
+.rq-dock button[aria-current]:has(.ny-star)::before {
+  opacity: 1;
+}
 .rq-dock .ny-star {
-  width: min(100%, 72px);
-  height: 46px;
+  width: min(19vw, 78px);
+  height: 48px;
   overflow: visible;
   background: radial-gradient(ellipse, #d6366438, transparent 70%);
 }
@@ -827,9 +844,6 @@ summary:active {
 }
 .rq-shell details[open] > :not(summary) {
   animation: ny-rise 0.24s ease-out;
-}
-.rq-shell .desk-shortcuts {
-  margin-top: 1rem;
 }
 .rq-shell.compact .ny-rows .journal-row {
   min-height: 47px;

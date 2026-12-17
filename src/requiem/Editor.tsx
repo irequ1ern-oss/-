@@ -35,12 +35,15 @@ export function Editor({
   const [newId] = useState(() => crypto.randomUUID());
   const [committed, confirmSave] = useState(false);
   const schema = desk.schemas[kind];
+  const models = kind === 'chat_settings' ? desk.ai_models ?? [] : null;
+  const defaultModel = models?.[0];
   const [data, set] = useState<Fields>(() =>
     Object.fromEntries(
       Object.entries(schema.properties).map(([k, p]) => [
         k,
         entry?.data[k] ??
           initial?.[k] ??
+          (k === 'provider' ? defaultModel?.provider : k === 'model' ? defaultModel?.model : undefined) ??
           (p.anyOf?.some((x) => x.type === 'null')
             ? null
             : (p.default ??
@@ -108,9 +111,32 @@ export function Editor({
           </button>
         </header>
         <fieldset disabled={busy || committed} style={{ display: 'contents' }}>
+        {models && (
+          models.length ? (
+            <label>
+              Модель
+              <select
+                required
+                value={String(models.findIndex(m => m.provider === data.provider && m.model === data.model) + 1 || '')}
+                onChange={e => {
+                  const selected = models[Number(e.currentTarget.value) - 1];
+                  if (selected) set(d => ({ ...d, ...selected }));
+                }}
+              >
+                <option value="" disabled>Выбери доступную модель</option>
+                {models.map(({provider, model}, i) => (
+                  <option key={provider + '/' + model} value={String(i + 1)}>
+                    {provider === 'openrouter' && model === 'openrouter/free'
+                      ? 'OpenRouter · Free' : provider + ' · ' + model}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : <p role="status">На сервере пока нет доступных моделей.</p>
+        )}
         {Object.entries(schema.properties)
           .filter(
-            ([k]) => (kind !== 'decision' || ['actual', 'note'].includes(k)) &&
+            ([k]) => !(models && (k === 'model' || k === 'provider')) && (kind !== 'decision' || ['actual', 'note'].includes(k)) &&
               !(kind === 'subject' && k === 'teacher'),
           )
           .map(([k, p]) => {
@@ -220,7 +246,7 @@ export function Editor({
           })}
         </fieldset>
         {error && <p role="alert">{error}</p>}
-        <button class="primary" disabled={busy}>
+        <button class="primary" disabled={busy || models?.length === 0}>
           {committed ? 'Обновить данные' : 'Сохранить'}
         </button>
       </form>

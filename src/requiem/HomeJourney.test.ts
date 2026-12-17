@@ -69,7 +69,7 @@ describe('Home connections', () => {
     });
   });
 });
-it('keeps saved card choices while retiring plan and tomorrow', () => {
+it('keeps saved card choices while retiring tasks, plan and tomorrow', () => {
   const records = [
     record('layout', {
       order: ['plan', 'risks', 'tomorrow', 'travel'],
@@ -78,8 +78,8 @@ it('keeps saved card choices while retiring plan and tomorrow', () => {
     }),
   ];
   expect(layout({ records } as Desk)).toMatchObject({
-    order: ['risks', 'travel', 'bells', 'tasks'],
-    hidden: ['tasks'],
+    order: ['risks', 'travel', 'bells'],
+    hidden: [],
     wide: ['travel'],
   });
 });

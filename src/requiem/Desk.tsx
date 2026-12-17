@@ -36,7 +36,6 @@ const panels = {
   bells: 'Расписание',
   travel: 'Дорога домой',
   risks: 'Посещаемость',
-  tasks: 'Ближайшие дела',
 };
 export const defaultLayout = {
   context: 'auto',
@@ -56,7 +55,9 @@ export function layout(d: Desk) {
     order: [
       ...new Set([...saved.order.filter(active), ...defaultLayout.order]),
     ],
-    hidden: saved.hidden.filter(active),
+    hidden: defaultLayout.order.every((key) => saved.hidden.includes(key))
+      ? []
+      : saved.hidden.filter(active),
     wide: saved.wide.filter(active),
   };
 }
@@ -119,10 +120,14 @@ export function Dashboard({
   stats,
   travel,
   period,
+  custom,
+  closeLayout,
   openMark,
 }: Props & {
   travel: () => void;
   period: number;
+  custom: boolean;
+  closeLayout: () => void;
   openMark: (date: string, start: string) => void;
   select: (date: string) => void;
   journal: () => void;
@@ -143,7 +148,6 @@ export function Dashboard({
           ? 'Departure'
           : 'Nocturne';
   const context = pref.context === 'auto' ? auto : pref.context;
-  const [custom, customize] = useState(false);
   const [saving, save] = useState(false);
   const [layoutError, report] = useState('');
   const update = (patch: Partial<typeof pref>) =>
@@ -201,24 +205,12 @@ export function Dashboard({
         editSubject={(id) => edit('subject', id, { subject: id })}
       />
     ),
-    tasks: () => (
-      <>
-        {d.tasks.slice(0, 4).map((t) => (
-          <button class="line" onClick={() => edit('task', t._id)}>
-            {t.title}
-            <small>{t.due}</small>
-          </button>
-        ))}
-        {!d.tasks.length && <p>Открытых дел нет.</p>}
-        <button onClick={() => edit('task')}>Добавить задачу</button>
-      </>
-    ),
   };
   const preferred: Record<string, string> = {
     Dawn: 'bells',
     Execution: 'bells',
     Departure: 'travel',
-    Nocturne: 'tasks',
+    Nocturne: 'risks',
   };
   const ordered = pref.order.filter((k) => k in panels);
   const focus = !onDate ? 'bells' : preferred[context];
@@ -239,25 +231,15 @@ export function Dashboard({
     <>
       <div class="rq-cover">
         <Silk />
-        <div class="ny-meta">
-          <h1>
-            {onDate
-              ? 'Сегодня'
-              : new Date(d.date + 'T12:00Z').toLocaleDateString('ru-RU', {
-                  weekday: 'long',
-                  timeZone: 'UTC',
-                })}{' '}
-            · {d.date.split('-').reverse().join('.')}
-          </h1>
-          <button
-            aria-label="Настроить обзор"
-            aria-haspopup="dialog"
-            class="ny-config"
-            onClick={() => customize(true)}
-          >
-            <Icon name="gear-six" size={20} />
-          </button>
-        </div>
+        <h1 class="ny-day-label">
+          {onDate
+            ? 'Сегодня'
+            : new Date(d.date + 'T12:00Z').toLocaleDateString('ru-RU', {
+                weekday: 'long',
+                timeZone: 'UTC',
+              })}{' '}
+          · {d.date.split('-').reverse().join('.')}
+        </h1>
         {onDate && first && !ended ? (
           <LessonTimer
             lessons={d.lessons}
@@ -295,7 +277,7 @@ export function Dashboard({
       </div>
       <WeekStrip date={d.date} today={clock.date} select={select} />
       {custom && (
-        <Sheet title="Обзор дня" close={() => customize(false)}>
+        <Sheet title="Обзор дня" close={closeLayout}>
           {layoutError && <p role="alert">{layoutError}</p>}
           <fieldset class="ny-configure" disabled={saving} aria-busy={saving}>
             <label>Режим обзора</label>
@@ -316,8 +298,8 @@ export function Dashboard({
               {[
                 { name: 'Все карточки', keys: defaultLayout.order },
                 {
-                  name: 'Учёба и дедлайны',
-                  keys: ['bells', 'tasks', 'risks'],
+                  name: 'Только расписание',
+                  keys: ['bells'],
                 },
                 {
                   name: 'День с поездкой',
@@ -381,6 +363,11 @@ export function Dashboard({
                   {pref.wide.includes(k) ? 'Уже' : 'Шире'}
                 </button>
                 <button
+                  disabled={
+                    !pref.hidden.includes(k) &&
+                    ordered.filter((key) => !pref.hidden.includes(key))
+                      .length === 1
+                  }
                   onClick={() =>
                     update({
                       hidden: pref.hidden.includes(k)
@@ -414,16 +401,6 @@ export function Dashboard({
               {actions[k]()}
             </section>
           ))}
-      </div>
-      <div class="desk-shortcuts">
-        <button onClick={journal}>
-          <Icon name="check-circle" size={19} />
-          Журнал
-        </button>
-        <button onClick={stats}>
-          <Icon name="trend-up" size={19} />
-          Посещаемость
-        </button>
       </div>
     </>
   );

@@ -136,7 +136,7 @@ def check(page, context, origin, database):
     password = secrets.token_urlsafe(20)
     page.get_by_label("Новый пароль", exact=True).fill(password)
     page.get_by_role("button", name="Сменить пароль").click()
-    cover = page.locator(".rq-cover h1")
+    cover = page.locator(".rq-cover")
     expect(cover).to_be_visible()
 
     for width, height in [(3440, 1440), (1280, 800), (390, 844), (320, 650)]:
@@ -145,6 +145,9 @@ def check(page, context, origin, database):
         assert (
             page.evaluate("document.documentElement.scrollWidth") <= width
         ), f"Overflow at {width}px"
+        center = page.locator(".rq-dock .ny-star").bounding_box()
+        assert abs(center["x"] + center["width"] / 2 - width / 2) <= 1
+        expect(page.locator(".desk-shortcuts, [data-panel=tasks]")).to_have_count(0)
         print(f"Verified dashboard at {width} × {height}", flush=True)
 
     page.set_viewport_size({"width": 1500, "height": 900})
@@ -156,13 +159,18 @@ def check(page, context, origin, database):
     panel.get_by_role("button", name="Закрыть панель").click()
 
     nav = page.get_by_role("navigation", name="Основная навигация")
-    assert nav.get_by_role("button").all_text_contents() == ["Сегодня","","Аналитика","Ещё"]
+    assert nav.get_by_role("button").all_text_contents() == ["Сегодня","Календарь","","Аналитика","Ещё"]
     for name in ["Сегодня", "ИИ", "Аналитика", "Инструменты"]:
         expect(nav.get_by_role("button", name=name, exact=True)).to_be_visible()
     def tool(name):
         nav.get_by_role("button",name="Инструменты",exact=True).click()
         page.locator(".launcher").get_by_role("button",name=name,exact=True).click()
     nav.get_by_role("button",name="ИИ",exact=True).click()
+    page.get_by_role("button", name="Параметры чата").click()
+    page.get_by_role("button", name="Модель и стиль").click()
+    expect(page.get_by_role("dialog")).to_contain_text("пока нет доступных моделей")
+    expect(page.get_by_role("dialog").get_by_role("button", name="Сохранить")).to_be_disabled()
+    page.get_by_role("dialog").get_by_role("button", name="Закрыть").click()
     identity = page.get_by_role("button", name="Изменить имя ассистента")
     expect(identity).to_contain_text("Ассистент")
     identity.click()
@@ -204,6 +212,7 @@ def check(page, context, origin, database):
     page.keyboard.press("Escape")
     page.get_by_role("button", name="Настроить обзор").click()
     expect(page.get_by_role("dialog", name="Обзор дня")).to_be_visible()
+    expect(page.get_by_role("dialog")).not_to_contain_text("Ближайшие дела")
     expect(page.get_by_role("dialog")).not_to_contain_text("Сценарий дня")
     expect(page.get_by_role("dialog")).not_to_contain_text("Завтра")
     expect(page.locator("[data-panel=tomorrow], [data-panel=plan]")).to_have_count(0)
@@ -458,7 +467,7 @@ def check(page, context, origin, database):
     expect(page.get_by_role("status").filter(has_text="Настройки сохранены")).to_be_visible()
     page.reload()
     expect(page.get_by_role("button", name="Eden")).to_have_attribute("aria-pressed", "true")
-    tool("Календарь")
+    nav.get_by_role("button", name="Календарь", exact=True).click()
     nav.get_by_role("button", name="Аналитика", exact=True).click()
     expect(page.get_by_role("button", name="7 дней", exact=True)).to_have_attribute("aria-pressed", "true")
     stats.get_by_role("button", name="Оценки", exact=True).click()

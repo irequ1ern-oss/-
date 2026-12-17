@@ -352,21 +352,6 @@
   }
 }
 
-.desk-shortcuts {
-  display: flex;
-  gap: 0.55rem;
-  margin: -0.25rem 0 1rem;
-  flex-wrap: wrap;
-}
-.desk-shortcuts button {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  min-height: 44px;
-}
-.desk-shortcuts svg {
-  color: var(--rose);
-}
 .study-pattern {
   margin-top: 0.7rem;
   border-left: 2px solid var(--amber);
@@ -374,14 +359,6 @@
 }
 .study-pattern p {
   margin: 0.25rem 0;
-}
-@media (max-width: 760px) {
-  .desk-shortcuts button {
-    flex: 1;
-    padding: 0.4rem 0.2rem;
-    justify-content: center;
-    font-size: 0.85rem;
-  }
 }
 .rq-choice {
   display: inline-flex;

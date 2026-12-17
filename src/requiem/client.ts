@@ -95,6 +95,7 @@ export interface Stat {
   };
 }
 export interface Desk {
+  ai_models?: {provider:string; model:string}[];
   calendar_revision?: string;
   username: string;
   date: string;
@@ -208,7 +209,7 @@ export const titles: Record<string, string> = {
   decision: 'Решение',
   workshop: 'Рабочее пространство',
   assistant_profile:'Имя ассистента',
-  chat_settings: 'Настройки ИИ-ассистента',
+  chat_settings: 'Модель и стиль',
   rule: 'Правило',
 };
 export const labels: Record<string, string> = {

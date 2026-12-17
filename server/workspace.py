@@ -8,7 +8,8 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field, ValidationError
 
-from .auth import current, catalog_editor, role
+from .auth import current, catalog_editor, role, permissions
+from .ai_config import available_models
 from .calendar import calendar_revision, subjects, lessons, minute, school_now, day_range
 from .db import transaction, records, now, audit
 from .engine import (
@@ -243,6 +244,7 @@ def workspace(day: date | None = None, user=Depends(current), schema_revision: s
         plans = optimize(g, day, ls, strategy)
         return dict(
             username=user["username"],
+            ai_models=available_models() if permissions(user)["ai"] else [],
             calendar_revision=calendar_revision(db),
             date=str(day),
             today=str(today),

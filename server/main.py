@@ -1,5 +1,4 @@
 import asyncio
-from contextlib import suppress
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -9,6 +8,7 @@ from fastapi.exceptions import RequestValidationError
 
 from . import auth, workspace, assistant, feed, oracle, push, resources, extras, accounts, calendar_view, schedule_edits
 from .db import migrate, ROOT
+from .ai_probe import check_free_route
 
 
 @asynccontextmanager
@@ -16,12 +16,13 @@ async def lifespan(app):
     auth.origin()
     migrate()
     job = asyncio.create_task(oracle.scheduler())
+    probe = asyncio.create_task(check_free_route())
     try:
         yield
     finally:
+        probe.cancel()
         job.cancel()
-        with suppress(asyncio.CancelledError):
-            await job
+        await asyncio.gather(job, probe, return_exceptions=True)
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)

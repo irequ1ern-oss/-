@@ -48,9 +48,9 @@ const hints: Record<string, string> = {
   oracle: 'Правила и напоминания',
   workshop: 'Оформление, доступ и данные',
 };
-const primary = ['desk', 'shay', 'stats', 'tools'];
+const primary = ['desk', 'calendar', 'shay', 'stats', 'tools'];
 const groups = [
-  ['Занятия', 'journal', 'calendar', 'subjects'],
+  ['Занятия', 'journal', 'subjects'],
   ['Планирование', 'tasks', 'chronos', 'transit', 'ledger'],
   ['Приложение', 'oracle', 'workshop'],
 ];
