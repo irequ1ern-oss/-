@@ -1,6 +1,6 @@
 import bells from '../../data/bells.json';
 import { addDays, isValidTime, toMinutes, weekdayIndex } from '../core/time';
-import type { Entry, Lesson } from './client';
+import type { Desk, Entry, Lesson } from './client';
 
 const counts = () => ({
   present: 0,
@@ -19,6 +19,66 @@ export function percentage(c: Counts) {
     ? Math.round((1000 * (c.present + c.late + c.partial)) / total) / 10
     : null;
 }
+export const defaultTarget = 80;
+export function attendanceTone(rate: number | null, target = defaultTarget) {
+  if (rate === null) return 'unrated';
+  if (rate < 50) return 'ruby';
+  const gap = target - rate;
+  if (gap > 20) return 'coral';
+  if (gap > 10) return 'apricot';
+  if (gap > 5) return 'honey';
+  if (gap > 0) return 'pistachio';
+  return rate >= 95 ? 'lagoon' : 'jade';
+}
+
+type TeacherSubject = { counts: Counts; rows: Entry[] };
+export function groupTeachers(
+  rows: Entry[],
+  desk: Pick<Desk, 'records' | 'subjects'>,
+) {
+  const personal = new Map(
+    desk.records
+      .filter((r) => r.kind === 'subject')
+      .map((r) => [r.id, String(r.data.teacher ?? '').trim()]),
+  );
+  const teachers = new Map<
+    string,
+    { name: string; subjects: Map<string, TeacherSubject> }
+  >();
+  for (const row of rows) {
+    if (row.kind !== 'attendance' || row.schedule_conflict) continue;
+    const id = String(row.data.subject);
+    const status = String(row.data.status) as keyof Counts;
+    // A name recorded for this lesson survives a later profile change.
+    const name = (
+      String(row.data.teacher ?? '').trim() ||
+      personal.get(id) ||
+      desk.subjects[id]?.teacher ||
+      ''
+    )
+      .trim()
+      .replace(/\s+/gu, ' ');
+    const key = name.toLocaleLowerCase('ru');
+    const group = teachers.get(key) ?? {
+      name,
+      subjects: new Map<string, TeacherSubject>(),
+    };
+    teachers.set(key, group);
+    const subject: TeacherSubject = group.subjects.get(id) ?? {
+      counts: counts(),
+      rows: [],
+    };
+    if (!Object.hasOwn(subject.counts, status)) continue;
+    subject.counts[status]++;
+    subject.rows.push(row);
+    group.subjects.set(id, subject);
+  }
+  return [...teachers.values()].sort(
+    (a, b) =>
+      Number(!a.name) - Number(!b.name) || a.name.localeCompare(b.name, 'ru'),
+  );
+}
+
 function aggregate(records: Entry[], start: string, end: string) {
   const total = counts(),
     days = new Set<string>(),
@@ -77,6 +137,9 @@ function aggregate(records: Entry[], start: string, end: string) {
     makeupCount,
     makeupMinutes,
     weeklyDates: loggedDates.map((dates, i) => ({
+      dates: [...dates]
+        .sort()
+        .map((date) => ({ date, missed: missedDates[i].has(date) })),
       logged: dates.size,
       missed: missedDates[i].size,
     })),

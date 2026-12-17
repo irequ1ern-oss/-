@@ -100,7 +100,7 @@ export interface Desk {
   date: string;
   today: string;
   records: Entry[];
-  subjects: Record<string, { id: string; short: string; full: string }>;
+  subjects: Record<string, { id: string; short: string; full: string; teacher?: string }>;
   lessons: Lesson[];
   tomorrow: Lesson[];
   stats: Stat[];

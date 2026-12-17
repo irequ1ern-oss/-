@@ -203,11 +203,13 @@
   color: var(--glint) !important;
 }
 .na-switch {
-  gap: 20px;
+  gap: 6px;
+  justify-content: space-between;
+  flex-wrap: wrap;
   margin-top: 12px;
 }
 .study-stats .na-switch button {
-  font-size: clamp(0.84rem, 3.6vw, 1rem);
+  font-size: clamp(0.75rem, 3.55vw, 1rem);
   color: var(--muted);
   border-radius: 0;
 }
@@ -223,7 +225,7 @@
 }
 .study-bars button {
   display: grid;
-  grid-template-columns: 1fr auto auto 15px;
+  grid-template-columns: minmax(0, 1fr) auto 15px;
   align-items: center;
   gap: 6px 12px;
   width: 100%;
@@ -233,17 +235,168 @@
   font-size: 0.94rem;
   overflow-wrap: anywhere;
 }
-.study-bars b {
-  font-weight: 500;
+
+.study-stats .na-teacher h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font: 600 1.25rem/1.2 var(--display);
   color: var(--glint);
+  overflow-wrap: anywhere;
+  margin: 22px 0 10px;
 }
-.study-bars button progress {
+.na-teacher h3 svg {
+  flex: none;
+}
+.na-teacher + .na-teacher {
+  border-top: 1px solid var(--line);
+  margin-top: 19px;
+}
+.na-teacher .study-bars {
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+}
+[data-attendance] {
+  --meter-text: color-mix(in srgb, var(--meter-end), #fff6f1 22%);
+  --meter-fill: linear-gradient(90deg, var(--meter-start), var(--meter-end));
+  --meter-track: #302832;
+}
+[data-attendance='unrated'] {
+  --meter-end: var(--muted);
+}
+[data-attendance='ruby'] {
+  --meter-start: #bb1539;
+  --meter-end: #ff5868;
+  --meter-track: #42212e;
+}
+[data-attendance='coral'] {
+  --meter-start: #cc483f;
+  --meter-end: #ff876d;
+}
+[data-attendance='apricot'] {
+  --meter-start: #ca693b;
+  --meter-end: #ffb071;
+}
+[data-attendance='honey'] {
+  --meter-start: #bc873a;
+  --meter-end: #ffda84;
+}
+[data-attendance='pistachio'] {
+  --meter-start: #65a665;
+  --meter-end: #b3e699;
+}
+[data-attendance='jade'] {
+  --meter-start: #168269;
+  --meter-end: #72e3b2;
+}
+[data-attendance='lagoon'] {
+  --meter-start: #0b948c;
+  --meter-end: #7ce4d9;
+}
+.study-bars b {
+  font-weight: 550;
+  color: var(--meter-text);
+}
+.study-bars button :is(progress, .na-no-rate) {
   grid-column: 1/-1;
+  width: 100%;
   margin: 0;
   height: 4px;
 }
-.study-bars button progress::-webkit-progress-value {
-  background: linear-gradient(90deg, var(--user-accent), var(--glint));
+.rq-shell [data-attendance] :is(progress, .na-no-rate) {
+  appearance: none;
+  background: var(--meter-track);
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.rq-shell [data-attendance] progress::-webkit-progress-bar {
+  background: var(--meter-track);
+}
+.rq-shell [data-attendance] progress::-webkit-progress-value {
+  background: var(--meter-fill);
+  border-radius: 999px;
+}
+.rq-shell [data-attendance] progress::-moz-progress-bar {
+  background: var(--meter-fill);
+  border-radius: 999px;
+}
+.na-detail {
+  font-variant-numeric: tabular-nums;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.na-detail small {
+  color: var(--muted);
+  display: block;
+  overflow-wrap: anywhere;
+}
+.na-result {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin: 6px 0;
+}
+.na-result strong {
+  font: 600 clamp(2.2rem, 10vw, 3rem)/1.1 var(--display);
+  color: var(--meter-text);
+}
+.na-result > div {
+  font-size: 0.92rem;
+}
+.na-dates > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 0.88rem;
+  color: var(--muted);
+  margin: 18px 0 8px;
+}
+.na-dates b {
+  color: var(--ink);
+  font-weight: 550;
+}
+.na-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+@media (max-width: 425px) {
+  .na-days:has(> :nth-child(4):last-child) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.rq-shell .na-days button,
+.rq-shell .na-profile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 0.86rem;
+  min-height: 44px;
+}
+.rq-shell .na-days button {
+  background: #fff6f408;
+  border: 1px solid var(--line);
+  padding: 4px 8px;
+  border-radius: 13px;
+}
+.na-days svg {
+  color: #72e3b2;
+}
+.na-days [data-missed='true'] svg {
+  color: #ff7885;
+}
+.rq-shell .na-days [aria-pressed='true'] {
+  border-color: var(--rose);
+  background: #d64e752b;
+}
+.rq-shell .na-profile {
+  color: var(--rose);
+  background: none;
+  border: none;
+  padding: 0;
 }
 .na-ledger > div,
 .na-list button {

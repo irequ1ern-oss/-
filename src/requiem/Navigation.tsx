@@ -1,7 +1,6 @@
 import { useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/iconData';
-import { Core } from './Core';
 import { Sheet } from './Sheet';
 import { titles, type Desk } from './client';
 import type { Edit } from './Desk';
@@ -17,7 +16,6 @@ export const sections: Record<string, string> = {
   transit: 'Дорога',
   ledger: 'Учёт времени',
   oracle: 'Уведомления',
-  sanctum: 'Материалы и заметки',
   workshop: 'Настройки',
   admin: 'Управление',
 };
@@ -32,7 +30,6 @@ const icons: Record<string, IconName> = {
   transit: 'map-pin',
   ledger: 'clock',
   oracle: 'bell',
-  sanctum: 'book-bookmark',
   workshop: 'gear',
   admin: 'shield',
 };
@@ -41,17 +38,69 @@ const hints: Record<string, string> = {
   transit: 'Рейсы и время выхода',
   ledger: 'Нагрузка и свободное время',
   tasks: 'Дедлайны и выполненные работы',
-  sanctum: 'Заметки, файлы и поиск',
   oracle: 'Правила и напоминания',
   workshop: 'Оформление, доступ и данные',
 };
 const primary = ['desk', 'academy', 'shay', 'stats', 'tools'];
 const groups = [
-  ['Планирование', 'chronos', 'transit', 'ledger'],
-  ['Учебные материалы', 'tasks', 'sanctum'],
+  ['Планирование', 'tasks', 'chronos', 'transit', 'ledger'],
   ['Приложение', 'oracle', 'workshop'],
 ];
 type Navigate = (id: string) => void;
+function AssistantMark() {
+  return (
+    <svg class="ny-star" viewBox="0 0 72 50" aria-hidden="true">
+      <defs>
+        <linearGradient id="ny-thread">
+          <stop stop-color="var(--rose)" stop-opacity="0" />
+          <stop offset=".27" stop-color="var(--rose)" />
+          <stop offset=".5" stop-color="#fff5ed" />
+          <stop offset=".73" stop-color="var(--rose)" />
+          <stop offset="1" stop-color="var(--rose)" stop-opacity="0" />
+        </linearGradient>
+        <linearGradient id="ny-pearl" x1="0" x2=".8" y1="0" y2="1">
+          <stop stop-color="#fff9e9" />
+          <stop offset=".48" stop-color="#fff4f4" />
+          <stop offset="1" stop-color="var(--rose)" />
+        </linearGradient>
+      </defs>
+      <g
+        class="ny-threads"
+        stroke="url(#ny-thread)"
+        fill="none"
+        stroke-width=".8"
+      >
+        {Array.from({ length: 9 }, (_, i) => (
+          <path
+            key={i}
+            opacity={0.88 - i * 0.08}
+            d={
+              'M0 ' +
+              (30 - i * 1.6) +
+              ' C 15 ' +
+              (0 + i * 4) +
+              ' 24 ' +
+              (28 + i) +
+              ' 36 25 S 57 ' +
+              (50 - i * 4) +
+              ' 72 ' +
+              (20 + i * 1.6)
+            }
+          />
+        ))}
+      </g>
+      <path
+        class="ny-spark"
+        d="M36 6Q37.6 23.4 52 25Q37.6 26.6 36 44Q34.4 26.6 20 25Q34.4 23.4 36 6"
+        fill="url(#ny-pearl)"
+      />
+      <path
+        d="M51 7Q51.4 11.6 55 12Q51.4 12.4 51 17Q50.6 12.4 47 12Q50.6 11.6 51 7"
+        fill="var(--rose)"
+      />
+    </svg>
+  );
+}
 export function Dock({
   selected,
   navigate,
@@ -61,7 +110,7 @@ export function Dock({
 }) {
   const parent = primary.includes(selected)
     ? selected
-    : selected === 'tasks' || selected === 'sanctum'
+    : selected === 'tasks'
       ? 'academy'
       : 'tools';
   return (
@@ -73,8 +122,14 @@ export function Dock({
           aria-current={parent === id ? 'page' : undefined}
           onClick={() => navigate(id)}
         >
-          {id === 'shay' ? <Core /> : <Icon name={icons[id]} size={22} />}
-          <span>{id === 'tools' ? 'Ещё' : sections[id]}</span>
+          {id === 'shay' ? (
+            <AssistantMark />
+          ) : (
+            <>
+              <Icon name={icons[id]} size={22} />
+              <span>{id === 'tools' ? 'Ещё' : sections[id]}</span>
+            </>
+          )}
         </button>
       ))}
     </nav>
@@ -158,6 +213,7 @@ export function Search({
       .filter(
         (r) =>
           r.kind !== 'assistant_profile' &&
+          r.kind !== 'note' &&
           q.trim() &&
           matches(Object.values(r.data).join(' ')),
       )

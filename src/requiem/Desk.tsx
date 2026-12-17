@@ -1,3 +1,4 @@
+import { attendanceTone } from './studyInsights';
 import { DirectJourney, commute } from './Commute';
 import { Choice, contexts } from './Choice';
 import { AttendanceFacts } from './AttendanceFacts';
@@ -179,7 +180,12 @@ export function Dashboard({
           .sort((a, b) => (a.percent ?? 0) - (b.percent ?? 0))
           .slice(0, 5)
           .map((s) => (
-            <button key={s.subject} class="risk-row" onClick={stats}>
+            <button
+              key={s.subject}
+              class="risk-row"
+              data-attendance={attendanceTone(s.percent, s.target)}
+              onClick={stats}
+            >
               <span>{d.subjects[s.subject]?.short ?? s.subject}</span>
               <progress max={100} value={s.percent ?? 0} />
               <b>{s.percent == null ? '—' : s.percent + '%'}</b>

@@ -4,6 +4,9 @@ import {
   percentage,
   studyInsights,
   attendanceTrend,
+  attendanceTone,
+  defaultTarget,
+  groupTeachers,
   type Counts,
 } from './studyInsights';
 import { weekdayIndex } from '../core/time';
@@ -239,18 +242,129 @@ function Trend({
   );
 }
 
-type Detail = { title: string; rows: Entry[] };
+type Summary = {
+  counts: Counts;
+  target: number;
+  subject?: string;
+  teacher?: string;
+  week?: ReturnType<typeof studyInsights>['current']['weeklyDates'][number];
+};
+type Detail = { title: string; rows: Entry[]; summary?: Summary };
+function DetailSheet({
+  detail,
+  close,
+  journal,
+  subjects,
+  editSubject,
+}: {
+  detail: Detail;
+  close: () => void;
+  journal: (when: string, start: string) => void;
+  subjects: Desk['subjects'];
+  editSubject: (id: string) => void;
+}) {
+  const [selected, pick] = useState<string | null>(null);
+  const { summary } = detail;
+  const week = summary?.week;
+  const total = summary ? counted(summary.counts) : 0;
+  const rate = summary ? percentage(summary.counts) : null;
+  return (
+    <Sheet title={detail.title} close={close}>
+      {summary && (
+        <div
+          class="na-detail"
+          data-attendance={attendanceTone(rate, summary.target)}
+        >
+          {summary.teacher && <small>{summary.teacher}</small>}
+          <div class="na-result">
+            <strong>{pct(rate)}</strong>
+            <div>
+              {total
+                ? 'Посещено ' + (total - summary.counts.absent) + ' из ' + total
+                : 'Нет учтённых уроков'}
+              <small>
+                {week ? 'Ориентир' : 'Цель'} · {summary.target}%
+              </small>
+            </div>
+          </div>
+          {week && week.logged > 0 && (
+            <div class="na-dates">
+              <div>
+                Дней с пропусками{' '}
+                <b>
+                  {week.missed} из {week.logged}
+                </b>
+              </div>
+              <div class="na-days">
+                {week.dates.map(({ date, missed }) => (
+                  <button
+                    key={date}
+                    data-missed={missed}
+                    aria-pressed={selected === date}
+                    aria-label={
+                      dateLabel(date) +
+                      (missed ? ' · есть пропуск' : ' · без пропусков')
+                    }
+                    onClick={() => pick(selected === date ? null : date)}
+                  >
+                    <Icon name={missed ? 'x' : 'check'} size={15} />
+                    {dateLabel(date)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {summary.subject && (
+            <button
+              class="na-profile"
+              onClick={() => {
+                close();
+                editSubject(summary.subject!);
+              }}
+            >
+              <Icon name="pencil-simple" size={16} />
+              Преподаватель и цель
+            </button>
+          )}
+        </div>
+      )}
+      <div class="na-list">
+        {detail.rows
+          .filter((r) => !selected || r.data.date === selected)
+          .map((r) => (
+            <button
+              key={r.id}
+              onClick={() => journal(String(r.data.date), String(r.data.start))}
+            >
+              <span>
+                {subjects[String(r.data.subject)]?.short ?? r.data.subject}
+                <small>
+                  {dateLabel(String(r.data.date))} · {r.data.start}–{r.data.end}
+                </small>
+              </span>
+              <small data-tone={r.data.status}>
+                {statuses[r.data.status as keyof Counts]}
+              </small>
+              <Icon name="caret-right" size={16} />
+            </button>
+          ))}
+      </div>
+    </Sheet>
+  );
+}
 export function Statistics({
   d,
+  editSubject,
   journal,
 }: {
   d: Desk;
+  editSubject: (id: string) => void;
   journal: (when?: string, start?: string) => void;
 }) {
   const [length, choose] = useState(
     Number(d.records.find((r) => r.kind === 'workshop')?.data.stats_days ?? 28),
   );
-  const [group, by] = useState<'subject' | 'day'>('subject');
+  const [group, by] = useState<'subject' | 'day' | 'teacher'>('subject');
   const [grades, showGrades] = useState(false);
   const [detail, show] = useState<Detail | null>(null);
   const [info, explain] = useState(false);
@@ -288,24 +402,52 @@ export function Statistics({
       String(r.data.date) >= start &&
       String(r.data.date) <= end,
   );
-  function breakdown(title: string, c: Counts, filter: (r: Entry) => boolean) {
-    const n = percentage(c);
+  const targets = new Map(d.stats.map((stat) => [stat.subject, stat.target]));
+  function breakdown(
+    key: string,
+    title: string,
+    summary: Summary,
+    getRows: () => Entry[],
+  ) {
+    const n = percentage(summary.counts);
     return (
-      <li key={title}>
-        <button onClick={() => inspect(title, filter)}>
+      <li key={key} data-attendance={attendanceTone(n, summary.target)}>
+        <button
+          aria-haspopup="dialog"
+          onClick={() => show({ title, rows: getRows(), summary })}
+        >
           <span>{title}</span>
-          <small>
-            {counted(c) - c.absent} из {counted(c)}
-          </small>
           <b>{pct(n)}</b>
           <Icon name="caret-right" size={14} />
-          <progress
-            max={100}
-            value={n ?? 0}
-            aria-label={'Посещаемость · ' + title}
-          />
+          {n === null ? (
+            <i class="na-no-rate" aria-label="Нет учтённых уроков" />
+          ) : (
+            <progress
+              max={100}
+              value={n}
+              aria-label={'Посещаемость · ' + title}
+            />
+          )}
         </button>
       </li>
+    );
+  }
+  function subjectRow(
+    id: string,
+    c: Counts,
+    subset?: Entry[],
+    teacher?: string,
+  ) {
+    return breakdown(
+      id,
+      d.subjects[id]?.short ?? id,
+      {
+        counts: c,
+        subject: id,
+        target: targets.get(id) ?? defaultTarget,
+        teacher,
+      },
+      () => subset ?? rows.filter((r) => r.data.subject === id),
     );
   }
   return (
@@ -401,46 +543,70 @@ export function Statistics({
             {rate !== null && (
               <Trend records={d.records} end={end} length={length} />
             )}
-            <div class="na-switch">
-              <button
-                aria-pressed={group === 'subject'}
-                onClick={() => by('subject')}
-              >
-                По предметам
-              </button>
-              <button aria-pressed={group === 'day'} onClick={() => by('day')}>
-                По дням недели
-              </button>
+            <div
+              class="na-switch"
+              role="group"
+              aria-label="Группировка посещаемости"
+            >
+              {(
+                [
+                  ['subject', 'Предметы'],
+                  ['teacher', 'Преподаватели'],
+                  ['day', 'Дни недели'],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  aria-pressed={group === id}
+                  onClick={() => by(id)}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
-            <ul class="study-bars">
-              {group === 'subject'
-                ? subjects.map(([id, c]) =>
-                    breakdown(
-                      d.subjects[id]?.short ?? id,
-                      c,
-                      (r) => r.data.subject === id,
-                    ),
-                  )
-                : current.weekdays.map(
-                    (c, i) =>
-                      counted(c) + c.excused > 0 &&
-                      breakdown(
-                        days[i],
-                        c,
-                        (r) => weekdayIndex(String(r.data.date)) === i,
-                      ),
-                  )}
-            </ul>
-            {group === 'day' &&
-              current.weeklyDates.map(
-                (w, i) =>
-                  w.missed >= 2 && (
-                    <p>
-                      {days[i]} · с пропусками {w.missed} из {w.logged}{' '}
-                      отмеченных дней
-                    </p>
-                  ),
-              )}
+            {group === 'teacher' ? (
+              groupTeachers(rows, d).map((t) => (
+                <section key={t.name} class="na-teacher">
+                  <h3>
+                    <Icon name="chalkboard-teacher" size={19} />
+                    {t.name || 'Преподаватель не указан'}
+                  </h3>
+                  <ul class="study-bars">
+                    {[...t.subjects]
+                      .sort(
+                        ([, a], [, b]) =>
+                          (percentage(a.counts) ?? 101) -
+                          (percentage(b.counts) ?? 101),
+                      )
+                      .map(([id, part]) =>
+                        subjectRow(id, part.counts, part.rows, t.name),
+                      )}
+                  </ul>
+                </section>
+              ))
+            ) : (
+              <ul class="study-bars">
+                {group === 'subject'
+                  ? subjects.map(([id, c]) => subjectRow(id, c))
+                  : current.weekdays.map(
+                      (c, i) =>
+                        counted(c) + c.excused > 0 &&
+                        breakdown(
+                          days[i],
+                          days[i],
+                          {
+                            counts: c,
+                            target: defaultTarget,
+                            week: current.weeklyDates[i],
+                          },
+                          () =>
+                            rows.filter(
+                              (r) => weekdayIndex(String(r.data.date)) === i,
+                            ),
+                        ),
+                    )}
+              </ul>
+            )}
           </div>
         </div>
       )}
@@ -505,30 +671,13 @@ export function Statistics({
         </Sheet>
       )}
       {detail && (
-        <Sheet title={detail.title} close={() => show(null)}>
-          <div class="na-list">
-            {detail.rows.map((r) => (
-              <button
-                key={r.id}
-                onClick={() =>
-                  journal(String(r.data.date), String(r.data.start))
-                }
-              >
-                <span>
-                  {d.subjects[String(r.data.subject)]?.short ?? r.data.subject}
-                  <small>
-                    {dateLabel(String(r.data.date))} · {r.data.start}–
-                    {r.data.end}
-                  </small>
-                </span>
-                <small data-tone={r.data.status}>
-                  {statuses[r.data.status as keyof Counts]}
-                </small>
-                <Icon name="caret-right" size={16} />
-              </button>
-            ))}
-          </div>
-        </Sheet>
+        <DetailSheet
+          detail={detail}
+          close={() => show(null)}
+          subjects={d.subjects}
+          journal={journal}
+          editSubject={editSubject}
+        />
       )}
     </section>
   );

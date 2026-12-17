@@ -70,6 +70,28 @@ class ClosedAccessTests(unittest.TestCase):
         with sqlite3.connect(backups[0]) as db:
             self.assertEqual(db.execute('SELECT COUNT(*) FROM users').fetchone()[0],2)
 
+    def test_lesson_teacher_precedes_private_subject_default(self):
+        self.login('operator')
+        day = '2020-11-27'
+        slots = [dict(start='09:00', end='09:45', subjectId='mss', teacher='Замена'),
+                 dict(start='09:55', end='10:40', subjectId='mss')]
+        with transaction(True) as db:
+            db.execute("INSERT INTO public_calendar(date,version,body,updated) VALUES(?,1,?,'test')",
+                       (day, json.dumps(slots)))
+        changes = [dict(kind='subject', id='mss', version=0,
+                        data=dict(subject='mss', teacher='Профиль'))]
+        for slot in slots:
+            changes.append(dict(kind='attendance', id=day+'.'+slot['start'], version=0,
+                                data=dict(date=day, subject='mss', start=slot['start'],
+                                          end=slot['end'], status='present')))
+        response = self.client.post('/api/changes', json=dict(changes=changes))
+        self.assertEqual(response.status_code, 200, response.text)
+        desk = self.client.get('/api/workspace?day='+day).json()
+        self.assertEqual({r['data']['start']:r['data']['teacher'] for r in desk['records']
+                          if r['kind']=='attendance'}, {'09:00':'Замена', '09:55':'Профиль'})
+        self.login('participant')
+        self.assertNotIn('Профиль', self.client.get('/api/workspace?day='+day).text)
+
     def test_cancel_half_pair_restore_and_stats(self):
         self.login('operator')
         def desk(): return self.client.get('/api/workspace?day='+DAY).json()

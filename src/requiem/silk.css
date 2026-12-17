@@ -588,9 +588,34 @@ summary:active {
 .rq-dock button[aria-current='page'] svg {
   filter: drop-shadow(0 0 7px var(--ruby));
 }
-.rq-dock .rq-core {
-  width: 34px;
-  margin: -8px 0 -4px;
+.rq-dock .ny-star {
+  width: min(100%, 72px);
+  height: 46px;
+  overflow: visible;
+  background: radial-gradient(ellipse, #d6366438, transparent 70%);
+}
+.ny-spark {
+  filter: drop-shadow(0 0 5px #ff96bf9c);
+  transform-origin: center;
+  transition: transform 0.35s var(--ease-ios);
+}
+.ny-threads {
+  transform-origin: center;
+  animation: ny-silk-wave 5s ease-in-out infinite alternate;
+}
+.rq-dock button[aria-current] .ny-spark {
+  transform: scale(1.16) rotate(90deg);
+}
+.rq-dock button:active .ny-spark {
+  transform: scale(0.76);
+}
+@keyframes ny-silk-wave {
+  from {
+    transform: scaleY(0.75) rotate(-5deg);
+  }
+  to {
+    transform: scaleY(1.24) rotate(5deg);
+  }
 }
 .rq-core {
   border-radius: 50%;

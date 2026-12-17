@@ -108,7 +108,7 @@ def save_change(db, uid, change, *, restore_history=False):
         match = next(
             (
                 l
-                for l in lessons(db, date.fromisoformat(data["date"]))
+                for l in lessons(db, date.fromisoformat(data["date"]), profile_user_id=uid)
                 if l["start"] == data["start"]
             ),
             None,
@@ -121,15 +121,7 @@ def save_change(db, uid, change, *, restore_history=False):
         if prior:
             data["teacher"] = prior["teacher"]
         elif not restore_history:
-            row = db.execute(
-                "SELECT body FROM entries WHERE kind='subject' AND id=? AND user_id=?",
-                (data["subject"], uid),
-            ).fetchone()
-            data["teacher"] = (
-                json.loads(row[0])["teacher"]
-                if row
-                else match.get("teacher", "")
-            )
+            data["teacher"] = match.get("teacher", "")
         duration = minute(data["end"]) - minute(data["start"])
         if duration <= 0:
             reject("Окончание урока должно быть позже начала")

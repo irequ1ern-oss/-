@@ -25,7 +25,7 @@ import {
   Twin,
   type Runner,
 } from './Tools';
-import { MemoryReview, ResourceSearch } from './Resources';
+import { MemoryReview } from './Resources';
 import { Offline } from './Offline';
 import { opened, syncDrafts } from './vault';
 import { PushControl } from './PushControl';
@@ -58,6 +58,7 @@ export default function Account({
     null,
   );
   const pending = useRef<AbortController | null>(null);
+  const [archive, showArchive] = useState(false);
   const [assistantPanel, showAssistant] = useState(false);
   const [editor, open] = useState<{
       kind: string;
@@ -87,6 +88,7 @@ export default function Account({
     academy('journal');
   };
   const navigate = (k: string) => {
+    showArchive(false);
     if (k !== 'academy') selectLesson(null);
     if (k === 'desk') date(moscowClock().date);
     if (location.hash.slice(1) !== k) location.hash = k;
@@ -238,17 +240,6 @@ export default function Account({
     navigate(view === 'stats' ? 'stats' : 'academy');
   };
   const props = d ? { d, edit, run, reload } : null;
-  function notebook(file: File | undefined) {
-    if (file)
-      void run(async () => {
-        if (file.size > 100000) throw Error('Максимум 100 КБ');
-        const text = await file.text();
-        edit('note', undefined, {
-          title: file.name.replace(/\.md$/i, ''),
-          text,
-        });
-      });
-  }
   function records(kinds: string[]) {
     return props && <ArchiveList {...props} kinds={kinds} />;
   }
@@ -387,6 +378,7 @@ export default function Account({
             {selected === 'stats' && (
               <Statistics
                 d={d}
+                editSubject={(id) => edit('subject', id, { subject: id })}
                 journal={(when, start) => {
                   if (when && start) return openLesson(when, start);
                   academy('journal');
@@ -448,7 +440,6 @@ export default function Account({
                 )}
                 <div class="study-links">
                   <button onClick={() => navigate('tasks')}>Задачи</button>
-                  <button onClick={() => navigate('sanctum')}>Материалы</button>
                 </div>
                 {study === 'subjects' && (
                   <>
@@ -565,25 +556,6 @@ export default function Account({
                 {records(['ledger', 'pulse'])}
               </>
             )}
-            {selected === 'sanctum' && (
-              <>
-                <section class="rq-card">
-                  <h2>Материалы</h2>
-                  <label class="file">
-                    Импорт Markdown
-                    <input
-                      type="file"
-                      accept=".md,.txt"
-                      onChange={(e) => notebook(e.currentTarget.files?.[0])}
-                    />
-                  </label>
-                </section>
-                <ResourceSearch edit={edit} run={run} />
-                {records(['note', 'memory', 'term'])}
-                <MemoryReview d={d} run={run} reload={reload} />
-                <Journal run={run} />
-              </>
-            )}
             {selected === 'shay' &&
               (u.permissions.ai ? (
                 <Shay d={d} edit={edit} reload={reload} />
@@ -637,6 +609,19 @@ export default function Account({
                     }}
                   />
                 </label>
+                <details
+                  open={archive}
+                  onToggle={(e) => showArchive(e.currentTarget.open)}
+                >
+                  <summary>Память, семестры и журнал действий</summary>
+                  {archive && (
+                    <>
+                      {records(['memory', 'term'])}
+                      <MemoryReview d={d} run={run} reload={reload} />
+                      <Journal run={run} />
+                    </>
+                  )}
+                </details>
                 {restore && (
                   <button
                     onClick={() =>

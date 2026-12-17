@@ -156,7 +156,7 @@ def check(page, context, origin, database):
     panel.get_by_role("button", name="Закрыть панель").click()
 
     nav = page.get_by_role("navigation", name="Основная навигация")
-    assert nav.get_by_role("button").all_text_contents() == ["Сегодня","Учёба","ИИ","Аналитика","Ещё"]
+    assert nav.get_by_role("button").all_text_contents() == ["Сегодня","Учёба","","Аналитика","Ещё"]
     for name in ["Сегодня", "Учёба", "ИИ", "Аналитика", "Инструменты"]:
         expect(nav.get_by_role("button", name=name, exact=True)).to_be_visible()
     def tool(name):
@@ -306,7 +306,24 @@ def check(page, context, origin, database):
     )
     stats.locator(".na-chart button").last.click()
     expect(stats.locator(".na-trend p")).to_contain_text("Посещено")
-    stats.get_by_role("button", name="По дням недели").click()
+    expect(stats.locator(".study-bars")).not_to_contain_text(" из ")
+    stats.locator(".study-bars button").first.click()
+    expect(page.locator(".na-result")).to_contain_text(" из ")
+    page.keyboard.press("Escape")
+    stats.get_by_role("button", name="Преподаватели").click()
+    expect(stats.locator(".na-teacher h3").first).to_have_text("Преподаватель не указан")
+    stats.locator(".na-teacher .study-bars button").first.click()
+    page.locator(".na-profile").click()
+    form.get_by_label("Преподаватель", exact=True).fill("Петрова А.")
+    form.get_by_role("button", name="Сохранить", exact=True).click()
+    expect(stats.locator(".na-teacher h3").first).to_have_text("Петрова А.")
+    stats.get_by_role("button", name="Дни недели").click()
+    stats.get_by_role("button", name="Пятница").click()
+    expect(page.locator(".na-dates")).to_contain_text("Дней с пропусками")
+    first_day = page.locator(".na-days button").first
+    first_day.click()
+    expect(first_day).to_have_attribute("aria-pressed","true")
+    page.keyboard.press("Escape")
     expect(stats.locator(".study-bars")).to_contain_text("Пятница")
     assert page.evaluate("document.documentElement.scrollWidth") <= 320
     stats.locator(".na-facts button").first.click()
@@ -323,6 +340,8 @@ def check(page, context, origin, database):
         expect(journal.locator(".mark-actions button").first).to_be_disabled()
     page.get_by_role("button", name="Поиск и команды").click()
     palette = page.get_by_role("dialog", name="Поиск и команды")
+    expect(page.locator(".study-links")).not_to_contain_text("Материалы")
+    expect(palette).not_to_contain_text("Материалы")
     palette.get_by_role("searchbox").fill("Новая задача")
     palette.get_by_role("button", name="Новая задача").click()
     editor = page.locator("dialog.rq-modal[open]")
@@ -343,7 +362,10 @@ def check(page, context, origin, database):
     expect(editor).to_have_count(0)
     select_date(page, "2026-11-27")
     page.set_viewport_size({"width": 1500, "height": 900})
-    for name in ["Сценарии","Учёт времени","Уведомления","Материалы и заметки","Задачи","Дорога"]:
+    nav.get_by_role("button",name="Инструменты",exact=True).click()
+    expect(page.locator(".launcher")).not_to_contain_text("Материалы")
+    expect(page.locator(".launcher")).not_to_contain_text("заметки")
+    for name in ["Сценарии","Учёт времени","Уведомления","Задачи","Дорога"]:
         tool(name)
     tool("Настройки")
     page.get_by_role("button", name="Управление доступом и расписанием").click()

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { calendarDays } from '../ui/DatePicker';
 import {
+  attendanceTone,
+  groupTeachers,
   percentage,
   studyInsights,
   attendanceTrend,
@@ -86,7 +88,14 @@ describe('Статистика журнала', () => {
       date,
       28,
     );
-    expect(current.weeklyDates[4]).toEqual({ logged: 2, missed: 2 });
+    expect(current.weeklyDates[4]).toEqual({
+      logged: 2,
+      missed: 2,
+      dates: [
+        { date: '2026-11-20', missed: true },
+        { date, missed: true },
+      ],
+    });
   });
   it('отличает пустой журнал и уважительную причину от нулевой посещаемости', () => {
     expect(percentage(studyInsights([], date, 7).current.total)).toBeNull();
@@ -185,4 +194,50 @@ it('отличает пропуск от пустого интервала и с
     });
     expect(result.reduce((a, b) => a + b.total, 0)).toBe(3);
   }
+});
+
+it('учитывает индивидуальную цель и отдельно выделяет посещаемость ниже 50%', () => {
+  expect(
+    [null, 0, 49.9, 50, 60, 70, 75, 80, 95].map((n) => attendanceTone(n)),
+  ).toEqual([
+    'unrated',
+    'ruby',
+    'ruby',
+    'coral',
+    'apricot',
+    'honey',
+    'pistachio',
+    'jade',
+    'lagoon',
+  ]);
+  expect(attendanceTone(75, 75)).toBe('jade');
+  expect(attendanceTone(75, 95)).toBe('apricot');
+});
+it('разделяет уроки по преподавателям с учётом замен и неизвестных имён', () => {
+  const rows = ['absent', 'late', 'present', 'present', 'present'].map(
+    (status, i) => mark(date, status, i + ':00'),
+  );
+  rows[0].data.teacher = ' Анна   А. ';
+  rows[1].data.teacher = 'анна А.';
+  rows[3].data.subject = 'other';
+  rows[4].data.subject = 'history';
+  const groups = groupTeachers(rows, {
+    records: [
+      { ...rows[2], kind: 'subject', id: 'math', data: { teacher: 'Борис' } },
+    ],
+    subjects: {
+      history: {
+        id: 'history',
+        short: 'Ист',
+        full: 'История',
+        teacher: 'Борис',
+      },
+    },
+  });
+  expect(groups.map((g) => g.name)).toEqual(['Анна А.', 'Борис', '']);
+  expect(percentage(groups[0].subjects.get('math')!.counts)).toBe(50);
+  expect([...groups[1].subjects.keys()]).toEqual(['math', 'history']);
+  expect(
+    groups.flatMap((g) => [...g.subjects.values()].flatMap((s) => s.rows)),
+  ).toHaveLength(5);
 });

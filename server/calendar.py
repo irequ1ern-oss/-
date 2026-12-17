@@ -34,10 +34,20 @@ def intervals(raw):
             yield a, b, item
 
 
-def lessons(db, day):
+def lessons(db, day, *, profile_user_id=None):
     row = db.execute("SELECT body FROM public_calendar WHERE date=?", (str(day),)).fetchone()
     raw = json.loads(row[0]) if row else None
-    return resolved_lessons(day, raw, subjects(db))
+    catalog = subjects(db)
+    if profile_user_id is not None:
+        # A teacher on the actual slot (e.g. a substitute) wins over defaults.
+        for profile in db.execute(
+            "SELECT id,body FROM entries WHERE kind='subject' AND user_id=?",
+            (profile_user_id,),
+        ):
+            teacher = json.loads(profile["body"]).get("teacher")
+            if teacher and profile["id"] in catalog:
+                catalog[profile["id"]]["teacher"] = teacher
+    return resolved_lessons(day, raw, catalog)
 
 
 def resolved_lessons(day, raw, catalog):
