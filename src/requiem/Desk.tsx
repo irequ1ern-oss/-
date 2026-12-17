@@ -435,6 +435,9 @@ export function Attendance({
   const remaining = d.lessons.filter(
     (l) => allowed(l.start) && !marks.has(l.start),
   );
+  const automatic = d.lessons.filter(
+    (l) => allowed(l.start) && marks.get(l.start)?.automatic,
+  );
   const makeups = new Map(
     d.records
       .filter((r) => r.kind === 'makeup' && r.data.lesson_date === d.date)
@@ -494,6 +497,7 @@ export function Attendance({
               ...c,
               version: c.version + 1,
               data: marks.get(String(c.data?.start))?.data ?? null,
+              restore_auto: marks.get(String(c.data?.start))?.automatic,
             })),
           );
           await reload();
@@ -507,19 +511,30 @@ export function Attendance({
   return (
     <section class={'rq-journal ' + (summary ? 'ny-summary' : 'rq-card')}>
       <div class="ny-title">
-        <h2>{summary ? 'Расписание' : 'Журнал уроков'}</h2>
+        <h2>
+          {summary
+            ? 'Расписание'
+            : new Date(d.date + 'T12:00Z').toLocaleDateString('ru-RU', {
+                day: 'numeric',
+                month: 'long',
+                timeZone: 'UTC',
+              })}
+        </h2>
         <small>
           {summary
             ? d.lessons.length
               ? 'До ' + d.lessons.at(-1)?.end
               : ''
-            : 'Отмечено ' +
-              d.lessons.filter(
-                (l) =>
-                  marks.has(l.start) && !marks.get(l.start)?.schedule_conflict,
-              ).length +
-              ' из ' +
-              d.lessons.length}
+            : !d.lessons.length
+              ? ''
+              : 'Отмечено ' +
+                d.lessons.filter(
+                  (l) =>
+                    marks.has(l.start) &&
+                    !marks.get(l.start)?.schedule_conflict,
+                ).length +
+                ' из ' +
+                d.lessons.length}
         </small>
       </div>
       {d.records
@@ -532,6 +547,22 @@ export function Attendance({
             учтена.
           </p>
         ))}
+      {!summary && automatic.length > 0 && (
+        <div class="cal-auto">
+          <span>Автопропуски · {automatic.length}</span>
+          <button
+            disabled={busy}
+            onClick={() =>
+              mark(
+                automatic.map((l) => l.start),
+                'present',
+              )
+            }
+          >
+            Отметить «Был»
+          </button>
+        </div>
+      )}
       {undo && (
         <div class="ny-undo" role="status">
           Сохранено · {undo.length}{' '}
@@ -562,7 +593,7 @@ export function Attendance({
                 : String(marks.get(l.start)?.data.status ?? '');
               return (
                 <Fragment key={l.start}>
-                  {(!summary || between) && gap > 0 && (
+                  {summary && between && gap > 0 && (
                     <small class={between ? 'break-line active' : 'break-line'}>
                       Перемена ·{' '}
                       {between
@@ -634,6 +665,7 @@ export function Attendance({
                       <div class="mark-actions">
                         <button
                           data-status={status}
+                          data-auto={!!marks.get(l.start)?.automatic}
                           disabled={busy || !allowed(l.start)}
                           aria-label={
                             'Отметка в ' +
@@ -643,7 +675,12 @@ export function Attendance({
                           onClick={() => choose(l.start)}
                         >
                           {status ? (
-                            words[status]
+                            <>
+                              {status === 'excused' ? 'Уважит.' : words[status]}
+                              {marks.get(l.start)?.automatic && (
+                                <small>Авто</small>
+                              )}
+                            </>
                           ) : conflict ? (
                             'Изменён'
                           ) : (
@@ -674,12 +711,6 @@ export function Attendance({
               <Icon name="check" size={18} /> Был на оставшихся ·{' '}
               {remaining.length}
             </button>
-          )}
-          {!summary && (
-            <p class="ny-hint">
-              Нажми на урок для подробностей. Свайп вправо — был, влево —
-              пропуск.
-            </p>
           )}
         </>
       ) : (

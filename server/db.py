@@ -94,6 +94,7 @@ def records(db, user):
             version=r["version"],
             updated=r["updated"],
             data=json.loads(r["body"]),
+            **({"automatic": True} if r["automatic"] else {}),
         )
         for r in db.execute(
             "SELECT * FROM entries WHERE user_id=? ORDER BY updated DESC,id", (user,)

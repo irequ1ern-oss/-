@@ -1,5 +1,4 @@
 import { Icon } from '../ui/Icon';
-import { WeekStrip } from './WeekStrip';
 import { colors, setDeviceLook } from './theme';
 import { Appearance } from './Appearance';
 import { Choice, strategies } from './Choice';
@@ -69,8 +68,11 @@ export default function Account({
   const canAdmin =
     u.permissions.accounts || u.permissions.schedule || u.permissions.catalog;
   const valid = Object.keys(sections).filter((k) => k !== 'admin' || canAdmin);
-  const selected =
-    page === 'academy' ? 'journal' : valid.includes(page) ? page : initial;
+  const selected = ['academy', 'journal'].includes(page)
+    ? 'calendar'
+    : valid.includes(page)
+      ? page
+      : initial;
   const [target, selectLesson] = useState<{
     day: string;
     start: string;
@@ -78,11 +80,11 @@ export default function Account({
   const openLesson = (when: string, start: string) => {
     date(when);
     selectLesson({ day: when, start });
-    navigate('journal');
+    navigate('calendar');
   };
   const navigate = (k: string) => {
     showArchive(false);
-    if (k !== 'journal') selectLesson(null);
+    if (k !== 'calendar') selectLesson(null);
     if (k === 'desk') date(moscowClock().date);
     if (location.hash.slice(1) !== k) location.hash = k;
     go(k);
@@ -316,7 +318,7 @@ export default function Account({
             </div>
           </header>
         )}
-        {!['desk', 'shay', 'stats'].includes(selected) && d && (
+        {!['desk', 'shay', 'stats', 'calendar'].includes(selected) && d && (
           <LessonTimer
             lessons={d.lessons}
             date={d.date}
@@ -385,7 +387,27 @@ export default function Account({
             </section>
           </>
         )}
-        {!d && !error && <p>Загрузка рабочего пространства…</p>}
+        {selected === 'calendar' && (
+          <div class="cal-layout">
+            <StudyCalendar
+              date={day}
+              today={d?.today ?? moscowClock().date}
+              desk={d}
+              select={date}
+            />
+            {props && d?.date === day && (
+              <Attendance
+                key={day}
+                {...props}
+                initial={target?.day === day ? target.start : undefined}
+                consumed={() => selectLesson(null)}
+              />
+            )}
+          </div>
+        )}
+        {!d && !error && selected !== 'calendar' && (
+          <p>Загрузка рабочего пространства…</p>
+        )}
         {props && d && (
           <>
             {selected === 'tools' && <Launcher navigate={navigate} />}
@@ -399,7 +421,7 @@ export default function Account({
                 editSubject={(id) => edit('subject', id, { subject: id })}
                 journal={(when, start) => {
                   if (when && start) return openLesson(when, start);
-                  navigate('journal');
+                  navigate('calendar');
                 }}
               />
             )}
@@ -413,37 +435,9 @@ export default function Account({
                 openLesson={(start) => openLesson(d.date, start)}
                 select={date}
                 {...props}
-                journal={() => navigate('journal')}
+                journal={() => navigate('calendar')}
                 stats={() => navigate('stats')}
               />
-            )}
-            {selected === 'calendar' && (
-              <>
-                <h1 class="page-title">Календарь</h1>
-                <StudyCalendar
-                  date={d.date}
-                  today={d.today}
-                  revision={d.calendar_revision}
-                  openDay={(chosen) => {
-                    date(chosen);
-                    navigate('journal');
-                  }}
-                />
-              </>
-            )}
-            {selected === 'journal' && (
-              <>
-                <WeekStrip date={d.date} today={d.today} select={date} />
-                <Attendance
-                  key={d.date}
-                  {...props}
-                  initial={target?.day === d.date ? target.start : undefined}
-                  consumed={() => selectLesson(null)}
-                />
-                <div class="study-links">
-                  <button onClick={() => navigate('tasks')}>Задачи</button>
-                </div>
-              </>
             )}
             {selected === 'subjects' && (
               <>

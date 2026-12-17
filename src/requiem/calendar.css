@@ -1,107 +1,221 @@
-.study-calendar {
-  margin-block: 1rem;
-  min-width: 0;
+.rq-body[data-page='calendar'] {
+  --present: #8cdcc1;
+  --absent: #ff7791;
+  --excused: #b8b1fa;
+  --pending: #f1c47c;
 }
-.calendar-heading {
+.study-calendar {
+  max-width: 32rem;
+  margin: 0 auto;
+}
+.cal-intro,
+.calendar-heading,
+.cal-auto {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin: 1rem 0 0.5rem;
+  gap: 4px;
 }
-.calendar-heading h2 {
+.rq-body .cal-intro h1 {
   margin: 0;
-  text-align: center;
-  font-size: clamp(1.05rem, 3vw, 1.45rem);
+  font:
+    600 clamp(2rem, 8vw, 2.7rem)/1.18 NYX,
+    serif;
+  letter-spacing: -0.03em;
 }
-.calendar-heading button {
+.rq-shell .study-calendar button,
+.rq-shell .cal-auto button {
+  background: transparent;
   min-height: 44px;
-  min-width: 44px;
-  font-size: 1.4rem;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  display: grid;
+  place-items: center;
 }
-.calendar-coverage,
-.calendar-key {
+.rq-shell .study-calendar button:active:not(:disabled) {
+  transform: scale(0.94);
+}
+.rq-shell .cal-intro button {
+  margin-left: auto;
+  color: var(--rose);
+  width: 44px;
+}
+.calendar-heading {
+  margin: 9px 0;
+}
+.rq-shell .calendar-heading button {
+  width: 44px;
+}
+.calendar-heading button:first-child {
+  margin-left: -10px;
+}
+.rq-shell .calendar-heading h2 {
+  margin: 0;
+  font:
+    500 clamp(0.94rem, 4vw, 1.1rem)/1.3 Onest,
+    sans-serif;
+  letter-spacing: -0.01em;
+  min-width: 7.7em;
+  text-align: center;
+}
+.calendar-heading h2:first-letter {
+  text-transform: uppercase;
+}
+.calendar-heading h2 span,
+.calendar-body small {
   color: var(--muted);
 }
-.calendar-coverage strong {
-  color: var(--ink);
+.rq-shell .calendar-heading .cal-today {
+  width: auto;
+  padding: 0 6px;
+  margin-left: auto;
+  font-size: 0.84rem;
+  color: var(--rose);
 }
 .calendar-body {
   touch-action: pan-y pinch-zoom;
-}
-.calendar-body.month {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 2px;
-  margin-block: 1rem;
+  row-gap: 3px;
+  user-select: none;
 }
-.calendar-body.month > small {
+.calendar-body small {
   text-align: center;
-  padding-bottom: 0.5rem;
+  font-size: 0.75rem;
+  margin-bottom: 4px;
 }
-.calendar-body.month button {
-  min-width: 0;
-  min-height: 42px;
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 4px;
-  padding: 2px 0;
-  background: transparent;
-  border: 1px solid transparent;
+.rq-shell .calendar-body button {
+  position: relative;
+  isolation: isolate;
+  font-size: clamp(0.85rem, 3.8vw, 1rem);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  height: clamp(44px, 12vw, 55px);
+  transition: transform 0.18s ease;
 }
-.calendar-body button[aria-current='date'] {
-  outline: 1px solid currentColor;
-  outline-offset: -2px;
+.calendar-body button svg,
+.calendar-body button::before {
+  width: min(98%, 44px);
+  aspect-ratio: 1;
+  position: absolute;
+  z-index: -1;
 }
-.calendar-body.week button {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 1rem;
-  text-align: start;
-  border: 0;
-  border-top: 1px solid #8883;
-  background: transparent;
-  border-radius: 0;
-  padding: 0.7rem 0.4rem;
+.calendar-body button svg {
+  transform: rotate(-90deg);
+  fill: none;
+  stroke-width: 2.55;
 }
-.calendar-body.week strong,
-.calendar-body.week small,
-.week-date b {
-  display: block;
-}
-.calendar-body.week small {
-  color: var(--muted);
-  margin-top: 0.2rem;
-  overflow-wrap: anywhere;
-}
-.week-date {
-  flex: 0 0 3rem;
-  text-align: center;
-  font-size: 0.8rem;
-}
-.week-date b {
-  font-size: 1.24rem;
-}
-.day-dot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  background: currentColor;
+.calendar-body button::before {
+  content: '';
   border-radius: 50%;
+  transition:
+    background 0.22s ease,
+    box-shadow 0.22s ease;
 }
-.day-dot.incomplete {
+.rq-shell .calendar-body [data-off='true'] {
+  color: var(--muted);
+  font-weight: 400;
+}
+.calendar-body [aria-current] span {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--rose);
+}
+.rq-shell .calendar-body [aria-pressed='true'] {
+  color: #fff;
+  font-weight: 650;
+}
+.calendar-body [aria-pressed='true']::before {
+  background: linear-gradient(140deg, #cb5779, #5d152e);
+  box-shadow:
+    0 0 16px #cf376745,
+    inset 0 1px 2px #ffcdda77;
+}
+.calendar-body [aria-pressed='true'] svg {
+  transform: rotate(-90deg) scale(1.05);
+}
+.cal-totals {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 1rem 0;
+  padding: 0.8rem 0;
+  border-block: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.rq-shell .cal-totals button {
+  font-size: clamp(0.66rem, 2.92vw, 0.84rem);
+  color: var(--muted);
   border-radius: 0;
-  background: var(--amber);
-  transform: rotate(45deg);
+  gap: 4px;
 }
-.calendar-key {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  flex-wrap: wrap;
+.rq-shell .cal-totals button:disabled {
+  opacity: 0.85;
 }
-.calendar-key i:nth-child(2) {
-  margin-inline-start: 0.5rem;
+.rq-shell .cal-totals button + button {
+  border-left: 1px solid var(--line);
+}
+.cal-totals b {
+  font-weight: 500;
+  color: var(--tone);
+  font-size: clamp(1.4rem, 5vw, 1.8rem);
+  line-height: 1.05;
+}
+.cal-changed,
+.cal-auto {
+  color: var(--rose);
+  font-size: 0.82rem;
+}
+.cal-loading {
+  min-height: 17rem;
+  color: var(--muted);
+}
+.rq-body[data-page='calendar'] .ny-title h2 {
+  font-size: 1.7rem;
+  letter-spacing: -0.02em;
+}
+.cal-auto {
+  padding: 0 12px;
+  margin-bottom: 6px;
+  border-radius: 14px;
+  background: #ca4b7715;
+  color: var(--muted);
+}
+.rq-shell .cal-auto button {
+  margin-left: auto;
+  color: var(--rose);
+  font-weight: 500;
+  font-size: 0.81rem;
+}
+.rq-journal [data-auto='true'] small {
+  font-size: 0.66rem;
+  color: var(--muted);
+}
+.rq-shell .rq-journal .mark-actions button[data-status='excused'] {
+  white-space: nowrap;
+}
+@media (min-width: 960px) {
+  .rq-body[data-page='calendar'] .study-calendar {
+    grid-area: 1/1;
+  }
+  .rq-body[data-page='calendar'] .cal-layout {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(1.5rem, 5vw, 5rem);
+    max-width: 68rem;
+    margin-inline: auto;
+    align-items: start;
+  }
+  .cal-layout .study-calendar {
+    width: 100%;
+  }
+}
+.rq-body .cal-layout .rq-journal {
+  width: 100%;
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: 0;
+  background: none;
+  border: none;
 }

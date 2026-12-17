@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from .calendar import school_now
 from .db import audit, transaction
 
 router = APIRouter(prefix="/api")
@@ -164,9 +165,9 @@ def create_workspace_account(form: WorkspaceAccount, actor=Depends(account_manag
     encoded = hash_password(form.password)
     with transaction(True) as db:
         row = db.execute(
-            "INSERT INTO users(username,password,owner,admin,must_change) VALUES(?,?,1,0,?) "
+            "INSERT INTO users(username,password,owner,admin,must_change,attendance_from) VALUES(?,?,1,0,?,?) "
             "ON CONFLICT(username) DO NOTHING RETURNING id",
-            (username, encoded, form.temporary),
+            (username, encoded, form.temporary, str(school_now().date())),
         ).fetchone()
         if row is None:
             raise HTTPException(409, "Логин уже занят")

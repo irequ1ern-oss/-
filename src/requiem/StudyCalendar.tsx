@@ -1,80 +1,102 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { addDays, startOfWeek, weekdayIndex } from '../core/time';
-import { api } from './client';
+import { addDays, weekdayIndex } from '../core/time';
+import { Icon } from '../ui/Icon';
+import { api, type Desk } from './client';
+import { Sheet } from './Sheet';
 import './calendar.css';
 
-type Mode = 'week' | 'month';
-interface Day {
+const metrics = [
+  ['present', 'Был'],
+  ['absent', 'Пропуски'],
+  ['excused', 'Уважит.'],
+  ['pending', 'Не отмечено'],
+] as const;
+type Metric = (typeof metrics)[number][0];
+type Day = Record<Metric, number> & {
   date: string;
   lessons: number;
-  completed: number;
-  marked: number;
+  automatic: number;
+  tracked: boolean;
   changed: boolean;
-  start: string | null;
-  end: string | null;
-  subjects: string[];
-}
+};
 interface Period {
   days: Day[];
-  as_of: string;
+  since: string | null;
 }
 const weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
-const display = (date: string, options: Intl.DateTimeFormatOptions) =>
-  new Date(date + 'T12:00:00Z').toLocaleDateString('ru-RU', {
-    ...options,
-    timeZone: 'UTC',
-  });
 function moveMonth(date: string, by: number) {
   const d = new Date(date.slice(0, 7) + '-01T12:00:00Z');
   d.setUTCMonth(d.getUTCMonth() + by);
   return d.toISOString().slice(0, 10);
 }
 function dayLabel(d: Day) {
-  const name = display(d.date, {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-  });
   return [
-    name,
-    'Уроков ' + d.lessons,
-    d.completed
-      ? 'Отмечено ' + d.marked + ' из ' + d.completed + ' завершившихся'
-      : '',
+    new Date(d.date + 'T12:00:00Z').toLocaleDateString('ru-RU', {
+      day: 'numeric',
+      month: 'long',
+      weekday: 'long',
+      timeZone: 'UTC',
+    }),
+    d.lessons ? 'Уроков ' + d.lessons : 'Нет занятий',
+    ...metrics.map(([key, label]) => (d[key] ? label + ' ' + d[key] : '')),
+    d.automatic ? 'Автоматически ' + d.automatic : '',
     d.changed ? 'Расписание изменено' : '',
   ]
     .filter(Boolean)
     .join('. ');
 }
+function Ring({ day }: { day: Day }) {
+  if (!day.lessons) return null;
+  let offset = 0;
+  const marked = day.present + day.absent + day.excused + day.pending;
+  if (!marked && !day.tracked) return null;
+  return (
+    <svg viewBox="0 0 42 42" aria-hidden="true">
+      <circle cx="21" cy="21" r="18" stroke="var(--line)" />
+      {metrics.map(([key]) => {
+        if (!day[key]) return null;
+        const start = offset,
+          length = (100 * day[key]) / day.lessons;
+        offset += length;
+        const gap = length >= 100 ? 0 : Math.min(length * 0.25, 2.4);
+        return (
+          <circle
+            key={key}
+            cx="21"
+            cy="21"
+            r="18"
+            pathLength="100"
+            stroke={'var(--' + key + ')'}
+            stroke-dasharray={length - gap + ' 100'}
+            stroke-dashoffset={-start - gap / 2}
+          />
+        );
+      })}
+    </svg>
+  );
+}
 export function StudyCalendar({
   date,
   today,
-  revision,
-  openDay,
+  desk,
+  select,
 }: {
   date: string;
   today: string;
-  revision?: string;
-  openDay: (d: string) => void;
+  desk: Desk | null;
+  select: (d: string) => void;
 }) {
-  const [anchor, move] = useState(date);
-  const [mode, choose] = useState<Mode>('week');
-  const [lastResult, show] = useState<Period | null>(null);
+  const [result, show] = useState<Period | null>(null);
   const [error, fail] = useState('');
+  const [info, explain] = useState(false);
   const [retry, reload] = useState(0);
   const touch = useRef<{ x: number; y: number } | null>(null);
-  const start =
-    mode === 'week' ? startOfWeek(anchor) : anchor.slice(0, 7) + '-01';
-  const end =
-    mode === 'week' ? addDays(start, 6) : addDays(moveMonth(start, 1), -1);
-  const period =
-    lastResult?.days[0]?.date === start && lastResult.days.at(-1)?.date === end
-      ? lastResult
-      : null;
+  const start = date.slice(0, 7) + '-01';
+  const end = addDays(moveMonth(start, 1), -1);
+  const period = result?.days[0]?.date === start ? result : null;
+  const current = period?.days.find((day) => day.date === date);
   useEffect(() => {
-    move(date);
-  }, [date]);
-  useEffect(() => {
+    if (!desk || desk.date !== date) return;
     const controller = new AbortController();
     fail('');
     api<Period>(
@@ -89,9 +111,8 @@ export function StudyCalendar({
         if (!controller.signal.aborted) fail(e.message);
       });
     return () => controller.abort();
-  }, [start, end, retry, revision]);
+  }, [start, end, desk, date, retry]);
   useEffect(() => {
-    if (today < start || today > end) return;
     const refresh = () => {
       if (!document.hidden) reload((n) => n + 1);
     };
@@ -101,64 +122,61 @@ export function StudyCalendar({
       clearInterval(timer);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [today, start, end]);
-  const turn = (by: number) =>
-    move((d) => (mode === 'week' ? addDays(d, 7 * by) : moveMonth(d, by)));
-  const sums = period?.days.reduce(
-    (t, d) => ({ ended: t.ended + d.completed, marked: t.marked + d.marked }),
-    { ended: 0, marked: 0 },
-  );
-  const title =
-    mode === 'month'
-      ? display(start, { month: 'long', year: 'numeric' })
-      : display(start, { day: 'numeric', month: 'short' }) +
-        ' — ' +
-        display(end, { day: 'numeric', month: 'short', year: 'numeric' });
+  }, []);
+  const turn = (by: number) => {
+    const target = moveMonth(start, by);
+    select(today.slice(0, 7) === target.slice(0, 7) ? today : target);
+  };
+  const title = new Date(start + 'T12:00:00Z').toLocaleDateString('ru-RU', {
+    month: 'long',
+    timeZone: 'UTC',
+  });
+  const jump = (metric: Metric) => {
+    const choices = period?.days.filter((d) => d[metric] > 0) ?? [];
+    const next = choices.find((d) => d.date > date) ?? choices[0];
+    if (next) select(next.date);
+  };
   return (
-    <section class="rq-card study-calendar" aria-label="Учебный календарь">
-      <div class="rq-segment" aria-label="Вид календаря">
-        {(['week', 'month'] as const).map((m) => (
-          <button key={m} aria-pressed={m === mode} onClick={() => choose(m)}>
-            {m === 'week' ? 'Неделя' : 'Месяц'}
-          </button>
-        ))}
+    <section class="study-calendar" aria-label="Журнал посещаемости">
+      <div class="cal-intro">
+        <h1>Посещаемость</h1>
+        <button aria-label="Как работает журнал" onClick={() => explain(true)}>
+          <Icon name="info" size={20} />
+        </button>
       </div>
       <div class="calendar-heading">
-        <button aria-label="Предыдущий период" onClick={() => turn(-1)}>
-          ‹
+        <button aria-label="Предыдущий месяц" onClick={() => turn(-1)}>
+          <Icon name="caret-left" size={18} />
         </button>
-        <h2 aria-live="polite">{title}</h2>
-        <button aria-label="Следующий период" onClick={() => turn(1)}>
-          ›
+        <h2 aria-live="polite">
+          {title} <span>{start.slice(0, 4)}</span>
+        </h2>
+        <button aria-label="Следующий месяц" onClick={() => turn(1)}>
+          <Icon name="caret-right" size={18} />
+        </button>
+        <button
+          class="cal-today"
+          disabled={today === date}
+          onClick={() => select(today)}
+        >
+          Сегодня
         </button>
       </div>
-      {(today < start || today > end) && (
-        <button class="calendar-today" onClick={() => move(today)}>
-          К сегодняшней дате
-        </button>
-      )}
       {error && (
         <p role="alert">
-          {period
-            ? 'Обновить расписание пока не удалось. Показаны последние загруженные данные.'
-            : error}{' '}
+          {period ? 'Не удалось обновить журнал.' : error}{' '}
           <button onClick={() => reload((n) => n + 1)}>Повторить</button>
         </p>
       )}
-      {!period && !error && <p role="status">Загружаем расписание…</p>}
+      {!period && !error && (
+        <p class="cal-loading" role="status">
+          Загружаю журнал…
+        </p>
+      )}
       {period && (
         <>
-          {sums && sums.ended > 0 && (
-            <p class="calendar-coverage">
-              В журнале отмечено{' '}
-              <strong>
-                {sums.marked} из {sums.ended}
-              </strong>{' '}
-              завершившихся по расписанию уроков.
-            </p>
-          )}
           <div
-            class={'calendar-body ' + mode}
+            class="calendar-body month"
             onTouchStart={(e) => {
               touch.current =
                 e.touches.length === 1
@@ -174,73 +192,77 @@ export function StudyCalendar({
               if (!p || !e.changedTouches.length) return;
               const dx = e.changedTouches[0].clientX - p.x,
                 dy = e.changedTouches[0].clientY - p.y;
-              if (Math.abs(dx) > 75 && Math.abs(dx) > 2 * Math.abs(dy))
+              if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 2) {
+                e.preventDefault();
                 turn(dx < 0 ? 1 : -1);
+              }
             }}
           >
-            {mode === 'month' && (
-              <>
-                {weekdays.map((s) => (
-                  <small key={s}>{s}</small>
-                ))}
-                {Array.from({ length: weekdayIndex(start) }, (_, i) => (
-                  <span key={i} aria-hidden="true" />
-                ))}
-              </>
-            )}
-            {period.days.map((d) => (
+            {weekdays.map((s) => (
+              <small key={s}>{s}</small>
+            ))}
+            {Array.from({ length: weekdayIndex(start) }, (_, i) => (
+              <span key={i} aria-hidden="true" />
+            ))}
+            {period.days.map((day) => (
               <button
-                key={d.date}
-                data-date={d.date}
-                aria-label={dayLabel(d)}
-                aria-current={d.date === today ? 'date' : undefined}
-                onClick={() => openDay(d.date)}
+                key={day.date}
+                data-date={day.date}
+                data-off={!day.lessons}
+                aria-label={dayLabel(day)}
+                aria-pressed={day.date === date}
+                aria-current={day.date === today ? 'date' : undefined}
+                onClick={() => select(day.date)}
               >
-                {mode === 'month' ? (
-                  <>
-                    <b>{Number(d.date.slice(-2))}</b>
-                    {d.lessons > 0 && (
-                      <span
-                        class={
-                          'day-dot ' +
-                          (d.marked < d.completed ? 'incomplete' : 'scheduled')
-                        }
-                        aria-hidden="true"
-                      />
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <span class="week-date">
-                      {weekdays[weekdayIndex(d.date)]}
-                      <b>{Number(d.date.slice(-2))}</b>
-                    </span>
-                    <span>
-                      <strong>
-                        {d.start ? d.start + '–' + d.end : 'Свободный день'}
-                      </strong>
-                      <small>{d.subjects.join(' · ')}</small>
-                      {d.completed > 0 && (
-                        <small>
-                          {d.marked === d.completed
-                            ? 'Журнал заполнен'
-                            : 'Без отметки · ' + (d.completed - d.marked)}
-                        </small>
-                      )}
-                      {d.changed && <small>Расписание изменено</small>}
-                    </span>
-                  </>
-                )}
+                <Ring day={day} />
+                <span>{Number(day.date.slice(-2))}</span>
               </button>
             ))}
           </div>
-          {mode === 'month' && (
-            <small class="calendar-key">
-              <i class="day-dot scheduled" /> Есть уроки{' '}
-              <i class="day-dot incomplete" /> Остались отметки
-            </small>
+          <div class="cal-totals" role="group" aria-label="За месяц">
+            {metrics.map(([key, label]) => {
+              const count = period.days.reduce((n, d) => n + d[key], 0);
+              return (
+                <button
+                  key={key}
+                  disabled={!count}
+                  style={{ '--tone': 'var(--' + key + ')' }}
+                  onClick={() => jump(key)}
+                  aria-label={
+                    label + ' · ' + count + (count ? ' · Перейти к дате' : '')
+                  }
+                >
+                  <b>{count}</b>
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+          {current?.changed && (
+            <small class="cal-changed">Расписание изменено</small>
           )}
         </>
+      )}
+      {info && (
+        <Sheet title="Журнал посещаемости" close={() => explain(false)}>
+          <p>
+            Кольцо показывает уроки за день. Опоздания и частичное присутствие
+            входят в «Был». Серый участок — предстоящие уроки.
+          </p>
+          <p>
+            Нажми на число под календарём, чтобы найти следующий день с такими
+            отметками.
+          </p>
+          <p>
+            В полночь по Москве NYX ставит пропуски за учебный день, если нет ни
+            одной отметки. Их можно исправить ниже.
+            {period?.since
+              ? ' Начало учёта — ' +
+                period.since.split('-').reverse().join('.') +
+                '.'
+              : ''}
+          </p>
+        </Sheet>
       )}
     </section>
   );

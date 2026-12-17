@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field, ValidationError
 
 from .auth import current, catalog_editor, role, permissions
+from .auto_attendance import catch_up
 from .ai_config import available_models
 from .calendar import calendar_revision, subjects, lessons, minute, school_now, day_range
 from .db import transaction, records, now, audit
@@ -40,6 +41,7 @@ class Change(Model):
     id: str = Field(pattern=KEY)
     version: int = Field(ge=0)
     data: dict[str, Any] | None
+    restore_auto: bool = False
 
 
 class Batch(Model):
@@ -181,8 +183,12 @@ def save_change(db, uid, change, *, restore_history=False):
             dep = parent["depends"]
     db.execute(
         """INSERT INTO entries(user_id,kind,id,version,body,updated) VALUES(?,?,?,?,?,?)
-                  ON CONFLICT(user_id,kind,id) DO UPDATE SET version=excluded.version,body=excluded.body,updated=excluded.updated""",
-        (uid, kind, key, version + 1, json.dumps(data, ensure_ascii=False), now()),
+           ON CONFLICT(user_id,kind,id) DO UPDATE SET
+               version=excluded.version,body=excluded.body,updated=excluded.updated,
+               previous_automatic=entries.automatic,
+               automatic=CASE WHEN ? THEN entries.previous_automatic ELSE 0 END""",
+        (uid, kind, key, version + 1, json.dumps(data, ensure_ascii=False), now(),
+         kind == "attendance" and change.restore_auto and data["status"] == "absent"),
     )
     audit(db, uid, "save", dict(kind=kind, id=key, version=version + 1))
     if (
@@ -225,6 +231,7 @@ def changes(form: Batch, user=Depends(current)):
 @router.get("/workspace")
 def workspace(day: date | None = None, user=Depends(current), schema_revision: str | None = None):
     today = school_now().date()
+    catch_up(user, today)
     day = day or today
     with transaction() as db:
         rows = records(db, user["id"])

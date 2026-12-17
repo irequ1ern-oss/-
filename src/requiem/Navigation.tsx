@@ -7,8 +7,7 @@ import type { Edit } from './Desk';
 
 export const sections: Record<string, string> = {
   desk: 'Сегодня',
-  journal: 'Журнал',
-  calendar: 'Календарь',
+  calendar: 'Журнал',
   subjects: 'Дисциплины',
   shay: 'ИИ',
   stats: 'Аналитика',
@@ -23,7 +22,6 @@ export const sections: Record<string, string> = {
 };
 const icons: Record<string, IconName> = {
   desk: 'sun',
-  journal: 'book-open',
   calendar: 'calendar-dots',
   subjects: 'book-bookmark',
   shay: 'circle',
@@ -38,8 +36,6 @@ const icons: Record<string, IconName> = {
   admin: 'shield',
 };
 const hints: Record<string, string> = {
-  journal: 'Расписание и отметки по урокам',
-  calendar: 'Заполненность журнала по датам',
   subjects: 'Цели, оценки и запас пропусков',
   chronos: 'Сравнить варианты учебного дня',
   transit: 'Рейсы и время выхода',
@@ -50,7 +46,7 @@ const hints: Record<string, string> = {
 };
 const primary = ['desk', 'calendar', 'shay', 'stats', 'tools'];
 const groups = [
-  ['Занятия', 'journal', 'subjects'],
+  ['Занятия', 'subjects'],
   ['Планирование', 'tasks', 'chronos', 'transit', 'ledger'],
   ['Приложение', 'oracle', 'workshop'],
 ];
@@ -202,11 +198,15 @@ export function Search({
   const [q, query] = useState('');
   const matches = (s: string) =>
     s.toLocaleLowerCase('ru').includes(q.trim().toLocaleLowerCase('ru'));
-  const links = valid.filter((k) => matches(sections[k]));
+  const links = valid.filter(
+    (k) =>
+      matches(sections[k]) ||
+      (k === 'calendar' && matches('Календарь посещаемости')),
+  );
   const actions: [string, () => void][] = d
     ? [
         ['Новая задача', () => edit('task')],
-        ['Отметить урок', () => navigate('journal')],
+        ['Отметить урок', () => navigate('calendar')],
         ['Записать оценку', () => edit('grade')],
       ]
     : [];

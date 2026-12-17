@@ -6,6 +6,7 @@ import sqlite3
 from pathlib import Path
 
 from .auth import hash_password
+from .calendar import school_now
 from .db import connect, migrate, transaction
 
 
@@ -43,9 +44,9 @@ def main():
         parser.error("Пароли различаются")
     with transaction(True) as db:
         db.execute(
-            "INSERT INTO users(username,password,owner,admin,schedule_grant,catalog_grant,ai_allowed) VALUES(?,?,?,?,?,?,?)",
+            "INSERT INTO users(username,password,owner,admin,schedule_grant,catalog_grant,ai_allowed,attendance_from) VALUES(?,?,?,?,?,?,?,?)",
             (args.username.strip(), hash_password(first), args.owner, args.admin,
-             0 if args.role == "Admin" else None, 0 if args.role == "Admin" else None, int(bool(args.owner))),
+             0 if args.role == "Admin" else None, 0 if args.role == "Admin" else None, int(bool(args.owner)), str(school_now().date())),
         )
 
 

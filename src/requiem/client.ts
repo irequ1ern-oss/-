@@ -7,6 +7,7 @@ export interface Identity {
 export type Value = string | number | boolean | null | string[];
 export type Fields = Record<string, Value>;
 export interface Entry {
+  automatic?: boolean;
   schedule_conflict?: boolean;
   kind: string;
   id: string;
@@ -15,6 +16,7 @@ export interface Entry {
   updated: string;
 }
 export interface Change {
+  restore_auto?: boolean;
   kind: string;
   id: string;
   version: number;

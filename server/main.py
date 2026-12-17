@@ -9,20 +9,23 @@ from fastapi.exceptions import RequestValidationError
 from . import auth, workspace, assistant, feed, oracle, push, resources, extras, accounts, calendar_view, schedule_edits
 from .db import migrate, ROOT
 from .ai_probe import check_free_route
+from . import auto_attendance
 
 
 @asynccontextmanager
 async def lifespan(app):
     auth.origin()
     migrate()
+    attendance = asyncio.create_task(auto_attendance.scheduler())
     job = asyncio.create_task(oracle.scheduler())
     probe = asyncio.create_task(check_free_route())
     try:
         yield
     finally:
+        attendance.cancel()
         probe.cancel()
         job.cancel()
-        await asyncio.gather(job, probe, return_exceptions=True)
+        await asyncio.gather(job, probe, attendance, return_exceptions=True)
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
