@@ -1,4 +1,7 @@
+import hashlib
 import json
+import os
+from functools import lru_cache
 from datetime import timedelta, datetime, date
 from zoneinfo import ZoneInfo
 from .db import ROOT
@@ -45,7 +48,7 @@ def lessons(db, day, *, profile_user_id=None):
             (profile_user_id,),
         ):
             teacher = json.loads(profile["body"]).get("teacher")
-            if teacher and profile["id"] in catalog:
+            if teacher and profile["id"] in catalog and not catalog[profile["id"]].get("teacher"):
                 catalog[profile["id"]]["teacher"] = teacher
     return resolved_lessons(day, raw, catalog)
 
@@ -82,15 +85,34 @@ def day_range(start, count):
     return [start + timedelta(days=i) for i in range(count)]
 
 
+@lru_cache(maxsize=1)
+def teacher_defaults(raw):
+    """Group-specific defaults live in the service config, outside the public app."""
+    try:
+        values = json.loads(raw)
+    except json.JSONDecodeError:
+        return {}
+    if not isinstance(values, dict):
+        return {}
+    return {key: name.strip() for key, name in values.items()
+            if isinstance(name, str) and 0 < len(name.strip()) <= 120}
+
+
 def subjects(db):
     result = {k: dict(v, teacher="", version=0) for k, v in SUBJECTS.items()}
     for row in db.execute("SELECT * FROM catalog"):
         result[row["id"]] = dict(json.loads(row["body"]), version=row["version"])
+    for key, name in teacher_defaults(os.getenv("NYX_SUBJECT_TEACHERS", "{}")).items():
+        if key in result and not (result[key].get("teacher") or "").strip():
+            result[key]["teacher"] = name
     return result
+
 
 def calendar_revision(db):
     history, catalog = db.execute(
         "SELECT (SELECT COALESCE(MAX(id),0) FROM schedule_history), "
         "(SELECT COALESCE(SUM(version),0) FROM catalog)"
     ).fetchone()
-    return f"{history}-{catalog}"
+    defaults = os.getenv("NYX_SUBJECT_TEACHERS", "")
+    revision = hashlib.sha256(defaults.encode()).hexdigest()[:16]
+    return f"{history}-{catalog}-{revision}"

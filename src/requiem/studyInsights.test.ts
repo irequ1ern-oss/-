@@ -241,3 +241,26 @@ it('разделяет уроки по преподавателям с учёт�
     groups.flatMap((g) => [...g.subjects.values()].flatMap((s) => s.rows)),
   ).toHaveLength(5);
 });
+
+it('для старых отметок берёт имя группы, сохраняя явные замены', () => {
+  const ordinary = mark(date, 'present');
+  const substitute = mark(date, 'absent', '10:00');
+  substitute.data.teacher = 'Замена';
+  const grouped = groupTeachers([ordinary, substitute], {
+    subjects: {
+      math: { id: 'math', short: 'М', full: 'Математика', teacher: 'Группа' },
+    },
+    records: [
+      {
+        ...ordinary,
+        kind: 'subject',
+        id: 'math',
+        data: { teacher: 'Личное имя' },
+      },
+    ],
+  });
+  expect(grouped.map((t) => t.name)).toEqual(['Группа', 'Замена']);
+  expect(
+    grouped.map((t) => percentage(t.subjects.get('math')!.counts)),
+  ).toEqual([100, 0]);
+});

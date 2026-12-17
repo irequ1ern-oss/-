@@ -110,7 +110,8 @@ export function Editor({
         <fieldset disabled={busy || committed} style={{ display: 'contents' }}>
         {Object.entries(schema.properties)
           .filter(
-            ([k]) => kind !== 'decision' || ['actual', 'note'].includes(k),
+            ([k]) => (kind !== 'decision' || ['actual', 'note'].includes(k)) &&
+              !(kind === 'subject' && k === 'teacher'),
           )
           .map(([k, p]) => {
             const spec = p.anyOf?.find((x) => x.type !== 'null') ?? p;

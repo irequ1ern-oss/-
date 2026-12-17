@@ -893,7 +893,11 @@ export function Oracle({ d, run }: { d: Desk; run: Runner }) {
   );
 }
 
-export function AdminCatalog({ run }: { run: Runner }) {
+export function AdminCatalog({ run, owner, reload }: {
+  run: Runner;
+  owner: boolean;
+  reload: () => Promise<void>;
+}) {
   type Item = {
     id: string;
     short: string;
@@ -941,6 +945,7 @@ export function AdminCatalog({ run }: { run: Runner }) {
             set({ ...form, version: form.version + 1 });
             ask(false);
             say('Карточка сохранена для группы');
+            await reload();
           });
         }}
       >
@@ -955,6 +960,7 @@ export function AdminCatalog({ run }: { run: Runner }) {
               }[k]
             }
             <input
+              readOnly={k === 'teacher' && !owner}
               required={k !== 'teacher'}
               disabled={k === 'id' && items.some((i) => i.id === form.id)}
               value={form[k]}

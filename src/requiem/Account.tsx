@@ -334,7 +334,7 @@ export default function Account({
             {u.permissions.schedule && d && (
               <ScheduleEditor subjects={d.subjects} reload={reload} />
             )}
-            {u.permissions.catalog && <AdminCatalog run={run} />}
+            {u.permissions.catalog && <AdminCatalog run={run} owner={u.role === 'Owner'} reload={reload} />}
           </>
         )}
         {selected === 'workshop' && d && (

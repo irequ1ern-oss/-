@@ -306,27 +306,24 @@ def check(page, context, origin, database):
     )
     stats.locator(".na-chart button").last.click()
     expect(stats.locator(".na-trend p")).to_contain_text("Посещено")
-    expect(stats.locator(".study-bars")).not_to_contain_text(" из ")
-    stats.locator(".study-bars button").first.click()
-    expect(page.locator(".na-result")).to_contain_text(" из ")
-    page.keyboard.press("Escape")
-    stats.get_by_role("button", name="Преподаватели").click()
+    expect(stats.locator(".na-switch button")).to_have_text(["Предметы","Дни недели"])
+    expect(stats.locator(".na-picker")).to_have_count(0)
     groups = stats.locator(".na-teacher")
-    expect(groups).to_have_count(4)
-    expect(groups.first).to_contain_text("МДК 06.01")
-    expect(groups.last).to_contain_text("Ин. яз")
-    names = "- **[[Тест А.]]** — [[МДК 06.01]] · [[МДК 04.01]]"
-    stats.locator(".na-picker input").set_input_files(
-        dict(name="test.md", mimeType="text/markdown", buffer=names.encode()))
     expect(groups).to_have_count(3)
-    expect(groups.filter(has_text="Тест А.").locator("li")).to_have_count(2)
-    stats.get_by_role("button", name="Убрать имена с устройства").click()
-    expect(groups).to_have_count(4)
-    groups.last.locator(".study-bars button").first.click()
+    expect(groups.first.locator("h3")).to_have_text("Тест А.")
+    expect(groups.first.locator("li")).to_have_count(2)
+    expect(groups.first).to_contain_text("МДК 06.01")
+    expect(groups.nth(1)).to_contain_text("История")
+    expect(groups.last).to_contain_text("Ин. яз")
+    expect(groups.last.locator("h3")).to_have_text("Преподаватель не указан")
+    expect(groups.first.locator(".study-bars")).not_to_contain_text(" из ")
+    groups.first.locator(".study-bars button").first.click()
+    expect(page.locator(".na-result")).to_contain_text(" из ")
+    expect(page.locator(".na-detail")).to_contain_text("Тест А.")
     page.locator(".na-profile").click()
-    form.get_by_label("Преподаватель", exact=True).fill("Петрова А.")
+    expect(form.get_by_label("Преподаватель", exact=True)).to_have_count(0)
     form.get_by_role("button", name="Сохранить", exact=True).click()
-    expect(stats.locator(".na-teacher h3").filter(has_text="Петрова А.")).to_have_count(1)
+    expect(form).to_have_count(0)
     stats.get_by_role("button", name="Дни недели").click()
     stats.get_by_role("button", name="Пятница").click()
     expect(page.locator(".na-dates")).to_contain_text("Дней с пропусками")
@@ -515,6 +512,7 @@ def main():
             **os.environ,
             "REQUIEM_DB": database,
             "REQUIEM_ORIGIN": origin,
+            "NYX_SUBJECT_TEACHERS": '{"mdk0601":"Тест А.","history":"Тест Б.","mdk0401":"Тест А."}',
         }
         server = subprocess.Popen(
             [

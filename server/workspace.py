@@ -8,7 +8,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field, ValidationError
 
-from .auth import current, catalog_editor
+from .auth import current, catalog_editor, role
 from .calendar import calendar_revision, subjects, lessons, minute, school_now, day_range
 from .db import transaction, records, now, audit
 from .engine import (
@@ -546,6 +546,9 @@ def update_subject(form: PublicSubject, user=Depends(catalog_editor)):
         before = subjects(db).get(form.id)
         if (before or {}).get("version", 0) != form.version:
             raise HTTPException(409, "Карточка уже изменилась")
+        previous_teacher = (before or {}).get("teacher", "")
+        if role(user) != "Owner" and form.teacher != previous_teacher:
+            raise HTTPException(403, "Только владелец может менять преподавателя группы")
         data = dict(before or {}, **form.model_dump(exclude={"version"}))
         data.pop("version", None)
         db.execute(

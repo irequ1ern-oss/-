@@ -1,4 +1,3 @@
-import { teacherLabels } from './localTeachers';
 import bells from '../../data/bells.json';
 import { addDays, isValidTime, toMinutes, weekdayIndex } from '../core/time';
 import type { Desk, Entry, Lesson } from './client';
@@ -36,7 +35,6 @@ type TeacherSubject = { counts: Counts; rows: Entry[] };
 export function groupTeachers(
   rows: Entry[],
   desk: Pick<Desk, 'records' | 'subjects'>,
-  names: Record<string, string> = {},
 ) {
   const personal = new Map(
     desk.records
@@ -54,10 +52,8 @@ export function groupTeachers(
     // A name recorded for this lesson survives a later profile change.
     const name = (
       String(row.data.teacher ?? '').trim() ||
-      personal.get(id) ||
       desk.subjects[id]?.teacher?.trim() ||
-      names[id] ||
-      teacherLabels[id] ||
+      personal.get(id) ||
       ''
     )
       .trim()

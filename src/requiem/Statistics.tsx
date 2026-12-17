@@ -1,5 +1,3 @@
-import { TeacherFile } from './TeacherFile';
-import { localDefaults } from './localTeachers';
 import { useMemo, useState } from 'preact/hooks';
 import {
   counted,
@@ -325,7 +323,7 @@ function DetailSheet({
               }}
             >
               <Icon name="pencil-simple" size={16} />
-              Преподаватель и цель
+              Цель и правила учёта
             </button>
           )}
         </div>
@@ -366,8 +364,7 @@ export function Statistics({
   const [length, choose] = useState(
     Number(d.records.find((r) => r.kind === 'workshop')?.data.stats_days ?? 28),
   );
-  const [group, by] = useState<'subject' | 'day' | 'teacher'>('subject');
-  const [names, setNames] = useState(() => localDefaults(d.username));
+  const [group, by] = useState<'subject' | 'day'>('subject');
   const [grades, showGrades] = useState(false);
   const [detail, show] = useState<Detail | null>(null);
   const [info, explain] = useState(false);
@@ -381,9 +378,6 @@ export function Statistics({
     prev = percentage(previous.total);
   const delta =
     rate === null || prev === null ? null : Math.round((rate - prev) * 10) / 10;
-  const subjects = [...current.subjects.entries()].sort(
-    (a, b) => (percentage(a[1]) ?? 101) - (percentage(b[1]) ?? 101),
-  );
   const rows = d.records
     .filter(
       (r) =>
@@ -435,12 +429,7 @@ export function Statistics({
       </li>
     );
   }
-  function subjectRow(
-    id: string,
-    c: Counts,
-    subset?: Entry[],
-    teacher?: string,
-  ) {
+  function subjectRow(id: string, c: Counts, subset: Entry[], teacher: string) {
     return breakdown(
       id,
       d.subjects[id]?.short ?? id,
@@ -450,7 +439,7 @@ export function Statistics({
         target: targets.get(id) ?? defaultTarget,
         teacher,
       },
-      () => subset ?? rows.filter((r) => r.data.subject === id),
+      () => subset,
     );
   }
   return (
@@ -554,7 +543,6 @@ export function Statistics({
               {(
                 [
                   ['subject', 'Предметы'],
-                  ['teacher', 'Преподаватели'],
                   ['day', 'Дни недели'],
                 ] as const
               ).map(([id, label]) => (
@@ -567,50 +555,45 @@ export function Statistics({
                 </button>
               ))}
             </div>
-            {group === 'teacher' ? (
-              <>
-                <TeacherFile desk={d} names={names} onChange={setNames} />
-                {groupTeachers(rows, d, names).map((t) => (
-                  <section key={t.name} class="na-teacher">
-                    <h3>
-                      <Icon name="chalkboard-teacher" size={19} />
-                      {t.name || 'Преподаватель не указан'}
-                    </h3>
-                    <ul class="study-bars">
-                      {[...t.subjects]
-                        .sort(
-                          ([, a], [, b]) =>
-                            (percentage(a.counts) ?? 101) -
-                            (percentage(b.counts) ?? 101),
-                        )
-                        .map(([id, part]) =>
-                          subjectRow(id, part.counts, part.rows, t.name),
-                        )}
-                    </ul>
-                  </section>
-                ))}
-              </>
+            {group === 'subject' ? (
+              groupTeachers(rows, d).map((t) => (
+                <section key={t.name} class="na-teacher">
+                  <h3>
+                    <Icon name="chalkboard-teacher" size={19} />
+                    {t.name || 'Преподаватель не указан'}
+                  </h3>
+                  <ul class="study-bars">
+                    {[...t.subjects]
+                      .sort(
+                        ([, a], [, b]) =>
+                          (percentage(a.counts) ?? 101) -
+                          (percentage(b.counts) ?? 101),
+                      )
+                      .map(([id, part]) =>
+                        subjectRow(id, part.counts, part.rows, t.name),
+                      )}
+                  </ul>
+                </section>
+              ))
             ) : (
               <ul class="study-bars">
-                {group === 'subject'
-                  ? subjects.map(([id, c]) => subjectRow(id, c))
-                  : current.weekdays.map(
-                      (c, i) =>
-                        counted(c) + c.excused > 0 &&
-                        breakdown(
-                          days[i],
-                          days[i],
-                          {
-                            counts: c,
-                            target: defaultTarget,
-                            week: current.weeklyDates[i],
-                          },
-                          () =>
-                            rows.filter(
-                              (r) => weekdayIndex(String(r.data.date)) === i,
-                            ),
+                {current.weekdays.map(
+                  (c, i) =>
+                    counted(c) + c.excused > 0 &&
+                    breakdown(
+                      days[i],
+                      days[i],
+                      {
+                        counts: c,
+                        target: defaultTarget,
+                        week: current.weeklyDates[i],
+                      },
+                      () =>
+                        rows.filter(
+                          (r) => weekdayIndex(String(r.data.date)) === i,
                         ),
-                    )}
+                    ),
+                )}
               </ul>
             )}
           </div>

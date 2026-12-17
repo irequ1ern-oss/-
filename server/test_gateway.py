@@ -70,7 +70,43 @@ class ClosedAccessTests(unittest.TestCase):
         with sqlite3.connect(backups[0]) as db:
             self.assertEqual(db.execute('SELECT COUNT(*) FROM users').fetchone()[0],2)
 
-    def test_lesson_teacher_precedes_private_subject_default(self):
+    def test_group_teacher_defaults_apply_to_catalog_schedule_and_new_marks(self):
+        self.login('operator')
+        path = '/api/workspace?day=2020-11-27'
+        before = self.client.get(path).json()['calendar_revision']
+        mapping = dict(mdk0601='Первый', history='Второй', unknown='Лишний')
+        with patch.dict(os.environ, NYX_SUBJECT_TEACHERS=json.dumps(mapping)):
+            desk = self.client.get(path).json()
+            self.assertNotEqual(desk['calendar_revision'], before)
+            self.assertEqual(desk['subjects']['history']['teacher'], 'Второй')
+            self.assertNotIn('unknown', desk['subjects'])
+            self.assertEqual(desk['subjects']['lang']['teacher'], '')
+            first = desk['lessons'][0]
+            self.assertEqual(first['teacher'], 'Первый')
+            mark = {k:first[k] for k in ('date','start','end','subject')}
+            change = dict(kind='attendance', id=first['date']+'.'+first['start'],
+                          version=0, data=dict(**mark,status='present'))
+            response = self.client.post('/api/changes', json=dict(changes=[change]))
+            self.assertEqual(response.status_code, 200, response.text)
+            item = dict(id='mdk0601', short='Тест', full='Тест', version=0, teacher='Уточнение')
+            self.assertEqual(self.client.post('/api/catalog', json=item).status_code, 200)
+            updated = self.client.get(path).json()
+            self.assertEqual(updated['lessons'][0]['teacher'], 'Уточнение')
+            self.assertEqual(updated['records'][0]['data']['teacher'], 'Первый')
+
+    @patch.dict(os.environ, NYX_SUBJECT_TEACHERS='{"mss":"Общий"}')
+    def test_only_owner_can_change_shared_teacher(self):
+        with transaction(True) as db:
+            db.execute("UPDATE users SET owner=0,admin=1,catalog_grant=1 WHERE username='participant'")
+        self.login('participant')
+        item = dict(id='mss', short='Тест', full='Тест', version=0)
+        self.assertEqual(self.client.post('/api/catalog', json=dict(item,teacher='Другой')).status_code,403)
+        self.assertEqual(self.client.post('/api/catalog', json=item).status_code,403)
+        self.assertEqual(self.client.post('/api/catalog', json=dict(item,teacher='Общий')).status_code,200)
+        self.assertEqual(self.client.post('/api/catalog', json=dict(item,id='new',teacher='Другой')).status_code,403)
+
+    @patch.dict(os.environ, NYX_SUBJECT_TEACHERS='{"mss":"Общий"}')
+    def test_lesson_teacher_precedes_shared_and_private_subject_defaults(self):
         self.login('operator')
         day = '2020-11-27'
         slots = [dict(start='09:00', end='09:45', subjectId='mss', teacher='Замена'),
@@ -88,7 +124,7 @@ class ClosedAccessTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         desk = self.client.get('/api/workspace?day='+day).json()
         self.assertEqual({r['data']['start']:r['data']['teacher'] for r in desk['records']
-                          if r['kind']=='attendance'}, {'09:00':'Замена', '09:55':'Профиль'})
+                          if r['kind']=='attendance'}, {'09:00':'Замена', '09:55':'Общий'})
         self.login('participant')
         self.assertNotIn('Профиль', self.client.get('/api/workspace?day='+day).text)
 

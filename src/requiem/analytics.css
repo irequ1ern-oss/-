@@ -203,13 +203,11 @@
   color: var(--glint) !important;
 }
 .na-switch {
-  gap: 6px;
-  justify-content: space-between;
-  flex-wrap: wrap;
+  gap: 1.4rem;
   margin-top: 12px;
 }
 .study-stats .na-switch button {
-  font-size: clamp(0.75rem, 3.55vw, 1rem);
+  font-size: clamp(0.87rem, 4vw, 1rem);
   color: var(--muted);
   border-radius: 0;
 }
@@ -539,27 +537,4 @@
 }
 .na-hist > div:nth-child(4) i {
   opacity: 0.49;
-}
-
-.na-picker {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 12px;
-}
-.na-picker .file,
-.na-picker button {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--glint);
-  font-size: 0.88rem;
-  padding: 0 10px;
-  min-height: 44px;
-}
-.na-picker small {
-  width: 100%;
-  color: var(--muted);
-  font-size: 0.77rem;
 }
