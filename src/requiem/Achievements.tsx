@@ -3,6 +3,7 @@ import type { Desk } from './client';
 import { Icon } from '../ui/Icon';
 import { Sheet } from './Sheet';
 import { awardsFor, categories, levelFor, type Badge } from './awards';
+import { Olympus } from './Olympus';
 import './achievements.css';
 
 function Medal({ badge: b }: { badge: Badge }) {
@@ -82,6 +83,7 @@ function Crest() {
 
 const filters = ['Все', 'Получены', 'В процессе', 'Секретные'] as const;
 export function Achievements({ d, back }: { d: Desk; back: () => void }) {
+  const [board, showBoard] = useState(false);
   const badges = awardsFor(d);
   const rank = levelFor(badges);
   const [picked, choose] = useState('');
@@ -107,7 +109,21 @@ export function Achievements({ d, back }: { d: Desk; back: () => void }) {
           {rank.count} / {badges.length}
         </span>
       </div>
-      {!badges.length ? (
+      <div class="ol-switch" role="group" aria-label="Раздел достижений">
+        <button aria-pressed={!board} onClick={() => showBoard(false)}>
+          Коллекция
+        </button>
+        <button aria-pressed={board} onClick={() => showBoard(true)}>
+          <Icon name="sparkle" size={16} /> Олимп
+        </button>
+      </div>
+      {board ? (
+        <Olympus
+          key={d.username}
+          username={d.username}
+          collection={() => showBoard(false)}
+        />
+      ) : !badges.length ? (
         <p>Обнови страницу, чтобы загрузить коллекцию.</p>
       ) : (
         <>

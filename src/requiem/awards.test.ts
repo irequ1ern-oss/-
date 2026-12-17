@@ -41,3 +41,20 @@ describe('NYX collection', () => {
     });
   });
 });
+
+import { standings } from './standings';
+describe('Olympus', () => {
+  const players = [
+    { xp: 250, count: 2, legends: 1, month: 0 },
+    { xp: 300, count: 3, legends: 0, month: 100 },
+    { xp: 300, count: 2, legends: 1, month: 200 },
+    { xp: 0, count: 0, legends: 0, month: 0 },
+  ];
+  it('shares tied positions and omits zero scores', () => {
+    expect(standings(players, 'xp').map((p) => p.rank)).toEqual([1, 1, 3]);
+    expect(standings(players, 'count').map((p) => p.rank)).toEqual([1, 2, 2]);
+    expect(standings(players, 'month').map((p) => p.month)).toEqual([200, 100]);
+    expect(standings(players, 'legends').map((p) => p.rank)).toEqual([1, 1]);
+    expect(players[0].xp).toBe(250);
+  });
+});

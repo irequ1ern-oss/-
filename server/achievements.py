@@ -7,7 +7,7 @@ from datetime import date
 from fastapi import HTTPException
 
 from .calendar import base_day, intervals
-from .db import records, transaction
+from .db import ROOT, records, transaction
 
 GOALS = {
     "first": 1, "marathon": 8, "collector": 5, "dawn": 5, "perfect": 3, "sport": 1,
@@ -153,3 +153,36 @@ def unlock(user, today):
                            (uid, key, str(today), badge["subject"]))
                 badge["earned"] = str(today)
         return result
+
+SCORING = json.loads((ROOT / "data/awards.json").read_text(encoding="utf-8"))
+
+
+def leaderboard(db, today):
+    """Only public identity and totals for active players with unlocked awards."""
+    start = today.replace(day=1).isoformat()
+    scores = {}
+    for uid, badge, earned in db.execute(
+        """SELECT a.user_id, a.badge, a.earned FROM achievements a
+           JOIN users u ON a.user_id=u.id
+           WHERE u.blocked=0 AND u.must_change=0 AND a.earned <= ?""", (today.isoformat(),)
+    ):
+        tier = SCORING["badges"].get(badge)
+        if not tier:
+            continue
+        xp = SCORING["points"][tier]
+        score = scores.setdefault(uid, dict(xp=0, count=0, legends=0, month=0))
+        score["xp"] += xp
+        score["count"] += 1
+        score["legends"] += int(tier == "Легендарное")
+        if earned >= start:
+            score["month"] += xp
+    players = []
+    for uid, username, nickname, token in db.execute(
+        """SELECT u.id, u.username, p.nickname, a.token FROM users u
+           LEFT JOIN profiles p ON p.user_id=u.id
+           LEFT JOIN profile_photos a ON a.user_id=u.id
+           WHERE u.blocked=0 AND u.must_change=0 ORDER BY u.username"""
+    ):
+        if uid in scores:
+            players.append(dict(username=username, nickname=nickname or "", avatar=token, **scores[uid]))
+    return dict(period=start[:7], players=players)

@@ -1,13 +1,13 @@
+import scoring from '../../data/awards.json';
 import type { IconName } from '../ui/iconData';
 import type { Desk } from './client';
 
 type Category =
   'Изнанка' | 'Посещаемость' | 'Оценки' | 'Задачи' | 'Испытания' | 'Секретные';
-type Tier = 'Лёгкое' | 'Редкое' | 'Эпическое' | 'Легендарное';
+type Tier = keyof typeof scoring.points;
 type Definition = [
-  string,
+  keyof typeof scoring.badges,
   Category,
-  Tier,
   IconName,
   string,
   string,
@@ -15,16 +15,15 @@ type Definition = [
   string?,
 ];
 export const tiers = {
-  Лёгкое: { xp: 25, color: '#8de3cb' },
-  Редкое: { xp: 50, color: '#8cc8ff' },
-  Эпическое: { xp: 100, color: '#c6a4ff' },
-  Легендарное: { xp: 200, color: '#ffce82' },
+  Лёгкое: { color: '#8de3cb' },
+  Редкое: { color: '#8cc8ff' },
+  Эпическое: { color: '#c6a4ff' },
+  Легендарное: { color: '#ffce82' },
 };
 const catalog: Definition[] = [
   [
     'ghost',
     'Изнанка',
-    'Редкое',
     'moon-stars',
     'Городская легенда',
     'Ноль посещений по одному предмету и минимум 5 пропусков.',
@@ -33,7 +32,6 @@ const catalog: Definition[] = [
   [
     'cat',
     'Изнанка',
-    'Легендарное',
     'atom',
     'Студент Шрёдингера',
     'Получи пятёрку по предмету, где у тебя 0 посещений и хотя бы 5 пропусков.',
@@ -42,7 +40,6 @@ const catalog: Definition[] = [
   [
     'balance',
     'Изнанка',
-    'Эпическое',
     'swap',
     'Идеальный баланс',
     'Ровно 50% посещаемости по предмету при 10 и более учтённых уроках.',
@@ -51,7 +48,6 @@ const catalog: Definition[] = [
   [
     'first',
     'Посещаемость',
-    'Лёгкое',
     'door-open',
     'Физически здесь',
     'Посети первый урок.',
@@ -60,7 +56,6 @@ const catalog: Definition[] = [
   [
     'sport',
     'Посещаемость',
-    'Редкое',
     'barbell',
     'Легенда спортзала',
     'Посети хотя бы один урок физкультуры.',
@@ -69,7 +64,6 @@ const catalog: Definition[] = [
   [
     'collector',
     'Посещаемость',
-    'Редкое',
     'cube',
     'Мультикласс',
     'Посети занятия по 5 разным предметам.',
@@ -78,7 +72,6 @@ const catalog: Definition[] = [
   [
     'dawn',
     'Посещаемость',
-    'Редкое',
     'sun',
     'Враг подушки',
     'Поставь «Был» за первый урок в 5 разных днях.',
@@ -87,7 +80,6 @@ const catalog: Definition[] = [
   [
     'perfect',
     'Посещаемость',
-    'Эпическое',
     'shield-check',
     'Без потерь',
     'Проведи 3 учебных дня с отметкой «Был» на каждом уроке по расписанию.',
@@ -96,7 +88,6 @@ const catalog: Definition[] = [
   [
     'marathon',
     'Посещаемость',
-    'Эпическое',
     'hourglass',
     'Последний босс',
     'Отметь «Был» на 8 уроках за один день.',
@@ -105,7 +96,6 @@ const catalog: Definition[] = [
   [
     'return',
     'Испытания',
-    'Эпическое',
     'flame',
     'Второе дыхание',
     'После 3 пропусков подряд по одному предмету получи 5 отметок «Был» подряд по нему же.',
@@ -114,7 +104,6 @@ const catalog: Definition[] = [
   [
     'iron',
     'Испытания',
-    'Легендарное',
     'shield',
     'Стальная неделя',
     'С понедельника по пятницу одной недели отметь «Был» на каждом уроке. Во все 5 дней должны быть занятия.',
@@ -123,7 +112,6 @@ const catalog: Definition[] = [
   [
     'factory',
     'Испытания',
-    'Легендарное',
     'factory',
     'Заводской допуск',
     'Собери 15 отметок «Был» подряд по одному предмету.',
@@ -132,7 +120,6 @@ const catalog: Definition[] = [
   [
     'five',
     'Оценки',
-    'Лёгкое',
     'sparkle',
     'На пять',
     'Запиши первую пятёрку.',
@@ -141,7 +128,6 @@ const catalog: Definition[] = [
   [
     'stars',
     'Оценки',
-    'Редкое',
     'confetti',
     'Пять звёзд',
     'Собери 5 пятёрок.',
@@ -150,7 +136,6 @@ const catalog: Definition[] = [
   [
     'scholar',
     'Оценки',
-    'Эпическое',
     'graduation-cap',
     'Чистый интеллект',
     'Получи пятёрки по 3 разным предметам.',
@@ -159,7 +144,6 @@ const catalog: Definition[] = [
   [
     'comeback',
     'Оценки',
-    'Эпическое',
     'trend-up',
     'Вторая фаза',
     'После двойки получи пятёрку по тому же предмету в другой день.',
@@ -168,7 +152,6 @@ const catalog: Definition[] = [
   [
     'done',
     'Задачи',
-    'Лёгкое',
     'check-fat',
     'Сделано. Правда.',
     'Заверши первую задачу.',
@@ -177,7 +160,6 @@ const catalog: Definition[] = [
   [
     'workshop',
     'Задачи',
-    'Редкое',
     'wrench',
     'Золотые руки',
     'Закрой 3 задачи категории «Практическая».',
@@ -186,7 +168,6 @@ const catalog: Definition[] = [
   [
     'debt',
     'Задачи',
-    'Редкое',
     'scroll',
     'Минус один хвост',
     'Заверши задачу категории «Долг».',
@@ -195,7 +176,6 @@ const catalog: Definition[] = [
   [
     'sprint',
     'Задачи',
-    'Эпическое',
     'lightning',
     'Конвейер',
     'Выполни 10 задач.',
@@ -204,7 +184,6 @@ const catalog: Definition[] = [
   [
     'answer',
     'Секретные',
-    'Редкое',
     'calculator',
     'Ответ на всё',
     'Посети 42 урока.',
@@ -214,7 +193,6 @@ const catalog: Definition[] = [
   [
     'week',
     'Секретные',
-    'Редкое',
     'calendar',
     'Пять дней спустя',
     'Посети хотя бы один урок в каждый будний день одной недели.',
@@ -224,7 +202,6 @@ const catalog: Definition[] = [
   [
     'friday',
     'Секретные',
-    'Эпическое',
     'coffee',
     'Живём до пятницы',
     'Посети занятия в 5 разных пятниц.',
@@ -234,7 +211,6 @@ const catalog: Definition[] = [
   [
     'group',
     'Секретные',
-    'Легендарное',
     'users-three',
     'Код 218',
     'Посети 218 уроков.',
@@ -244,17 +220,21 @@ const catalog: Definition[] = [
 ];
 
 export const definitions = catalog.map(
-  ([id, category, tier, icon, title, rule, joke, hint]) => ({
-    id,
-    category,
-    tier,
-    icon,
-    title,
-    rule,
-    joke,
-    hint,
-    ...tiers[tier],
-  }),
+  ([id, category, icon, title, rule, joke, hint]) => {
+    const tier = scoring.badges[id] as Tier;
+    return {
+      xp: scoring.points[tier],
+      id,
+      category,
+      tier,
+      icon,
+      title,
+      rule,
+      joke,
+      hint,
+      ...tiers[tier],
+    };
+  },
 );
 export const categories = [...new Set(definitions.map((x) => x.category))];
 export function awardsFor(d: Pick<Desk, 'achievements'>) {
@@ -267,6 +247,9 @@ export type Badge = ReturnType<typeof awardsFor>[number];
 export function levelFor(badges: Badge[]) {
   const earned = badges.filter((b) => b.earned);
   const xp = earned.reduce((sum, b) => sum + b.xp, 0);
+  return { ...levelFromXP(xp), count: earned.length };
+}
+export function levelFromXP(xp: number) {
   const levels: [number, string][] = [
     [0, 'Новичок'],
     [100, 'Свой человек'],
@@ -285,6 +268,5 @@ export function levelFor(badges: Badge[]) {
     level,
     next,
     progress: next ? (xp - base) / (next - base) : 1,
-    count: earned.length,
   };
 }

@@ -33,7 +33,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(result.status_code, 200)
 
     def test_closed_gateway(self):
-        for path in ("workspace", "calendar", "catalog", "admin/accounts"):
+        for path in ("workspace", "leaderboard", "calendar", "catalog", "admin/accounts"):
             self.assertEqual(self.c.get("/api/" + path).status_code, 401)
         self.assertIn(self.c.post("/api/activate", json={}).status_code, (404,405))
         self.login()

@@ -43,7 +43,7 @@ const icons: Record<string, IconName> = {
 };
 const hints: Record<string, string> = {
   room: 'Беседа группы и @nyx',
-  achievements: 'Коллекция наград и секретные ачивки',
+  achievements: 'Коллекция наград и рейтинг «Олимп»',
   subjects: 'Цели, оценки и запас пропусков',
   chronos: 'Сравнить варианты учебного дня',
   transit: 'Рейсы и время выхода',
@@ -235,7 +235,8 @@ export function Search({
   const links = valid.filter(
     (k) =>
       matches(sections[k]) ||
-      (k === 'achievements' && matches('ачивки награды опыт')) ||
+      (k === 'achievements' &&
+        matches('ачивки награды опыт олимп рейтинг лидерборд')) ||
       (k === 'calendar' && matches('Календарь посещаемости')),
   );
   const actions: [string, () => void][] = d

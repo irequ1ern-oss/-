@@ -6,7 +6,7 @@ from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
-from .achievements import GOALS, collection, progress, unlock
+from .achievements import GOALS, SCORING, leaderboard, collection, progress, unlock
 from .calendar import lessons
 from .db import migrate, transaction
 from .workspace import Change, save_change, workspace
@@ -104,3 +104,22 @@ class AchievementTests(unittest.TestCase):
                 rows.append(dict(kind="attendance",data=dict(subject="ig",date=str(TODAY),start=f"{10+i}:00",status="present")))
             values = progress(db,rows,TODAY)
             self.assertEqual((values["balance"],values["return"],values["factory"]),(10,5,5))
+
+    def test_leaderboard_totals_and_visibility(self):
+        self.assertEqual(set(SCORING["badges"]), set(GOALS))
+        with transaction(True) as db:
+            self.assertEqual(leaderboard(db, TODAY)["players"], [])
+            db.execute("INSERT INTO profiles VALUES(1,'Ник','личное',1)")
+            db.executemany("INSERT INTO achievements VALUES(?,?,?,'private')", [
+                (1, "iron", "2026-11-30"), (1, "first", "2026-12-01"),
+                (1, "ghost", str(TODAY)), (1, "five", "2026-12-18"), (2, "done", str(TODAY))])
+            board = leaderboard(db, TODAY)
+            self.assertEqual(board["period"], "2026-12")
+            self.assertEqual(board["players"][0], dict(username="a", nickname="Ник", avatar=None,
+                             xp=275, count=3, legends=1, month=75))
+            self.assertEqual(board["players"][1]["month"], 25)
+            self.assertEqual(leaderboard(db, date(2027, 1, 1))["players"][0]["month"], 0)
+            db.execute("UPDATE users SET blocked=1 WHERE id=2")
+            self.assertEqual(leaderboard(db, TODAY)["players"], board["players"][:1])
+            db.execute("UPDATE users SET must_change=1 WHERE id=1")
+            self.assertEqual(leaderboard(db, TODAY)["players"], [])

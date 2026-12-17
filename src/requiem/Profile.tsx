@@ -13,7 +13,7 @@ export type Person = {
   avatar: string | null;
 };
 type AccountProfile = Person & { version: number };
-export function Avatar({ person: p }: { person: Person }) {
+export function Avatar({ person: p }: { person: Omit<Person, 'bio'> }) {
   const name = p.nickname || p.username;
   return (
     <span

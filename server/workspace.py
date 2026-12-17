@@ -8,7 +8,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field, ValidationError
 
-from .achievements import collection, unlock
+from .achievements import collection, unlock, leaderboard
 from .auth import current, catalog_editor, role, permissions
 from .auto_attendance import catch_up
 from .ai_config import available_models
@@ -227,6 +227,12 @@ def changes(form: Batch, user=Depends(current)):
         for change in form.changes:
             save_change(db, user["id"], change)
     return {"saved": len(form.changes)}
+
+
+@router.get("/leaderboard")
+def standings(user=Depends(current)):
+    with transaction() as db:
+        return dict(username=user["username"], **leaderboard(db, school_now().date()))
 
 
 @router.get("/workspace")
