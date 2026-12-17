@@ -1,3 +1,5 @@
+import { TeacherFile } from './TeacherFile';
+import { localDefaults } from './localTeachers';
 import { useMemo, useState } from 'preact/hooks';
 import {
   counted,
@@ -365,6 +367,7 @@ export function Statistics({
     Number(d.records.find((r) => r.kind === 'workshop')?.data.stats_days ?? 28),
   );
   const [group, by] = useState<'subject' | 'day' | 'teacher'>('subject');
+  const [names, setNames] = useState(() => localDefaults(d.username));
   const [grades, showGrades] = useState(false);
   const [detail, show] = useState<Detail | null>(null);
   const [info, explain] = useState(false);
@@ -565,25 +568,28 @@ export function Statistics({
               ))}
             </div>
             {group === 'teacher' ? (
-              groupTeachers(rows, d).map((t) => (
-                <section key={t.name} class="na-teacher">
-                  <h3>
-                    <Icon name="chalkboard-teacher" size={19} />
-                    {t.name || 'Преподаватель не указан'}
-                  </h3>
-                  <ul class="study-bars">
-                    {[...t.subjects]
-                      .sort(
-                        ([, a], [, b]) =>
-                          (percentage(a.counts) ?? 101) -
-                          (percentage(b.counts) ?? 101),
-                      )
-                      .map(([id, part]) =>
-                        subjectRow(id, part.counts, part.rows, t.name),
-                      )}
-                  </ul>
-                </section>
-              ))
+              <>
+                <TeacherFile desk={d} names={names} onChange={setNames} />
+                {groupTeachers(rows, d, names).map((t) => (
+                  <section key={t.name} class="na-teacher">
+                    <h3>
+                      <Icon name="chalkboard-teacher" size={19} />
+                      {t.name || 'Преподаватель не указан'}
+                    </h3>
+                    <ul class="study-bars">
+                      {[...t.subjects]
+                        .sort(
+                          ([, a], [, b]) =>
+                            (percentage(a.counts) ?? 101) -
+                            (percentage(b.counts) ?? 101),
+                        )
+                        .map(([id, part]) =>
+                          subjectRow(id, part.counts, part.rows, t.name),
+                        )}
+                    </ul>
+                  </section>
+                ))}
+              </>
             ) : (
               <ul class="study-bars">
                 {group === 'subject'
