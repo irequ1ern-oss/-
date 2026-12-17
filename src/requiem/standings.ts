@@ -1,12 +1,143 @@
-export type Metric = 'xp' | 'month' | 'count' | 'legends';
-export type Scores = Record<Metric, number>;
+export const contests = {
+  awards: [
+    ['xp', 'Всего', 'Общий опыт', 'Сумма XP за открытые достижения.'],
+    [
+      'month',
+      'За месяц',
+      'Опыт за месяц',
+      'Учитываются новые награды с первого числа по Москве.',
+    ],
+    ['count', 'Награды', 'Всего наград', 'Количество открытых достижений.'],
+    [
+      'legends',
+      'Легенды',
+      'Легендарные награды',
+      'Только самые редкие награды коллекции.',
+    ],
+  ],
+  journal: [
+    [
+      'rate',
+      'Процент',
+      'Посещаемость',
+      'От пяти учтённых уроков. Опоздания и частичное присутствие считаются посещением. Уважительные пропуски исключены.',
+    ],
+    [
+      'visited',
+      'Уроки',
+      'Посещённые уроки',
+      'Все посещения, в том числе с опозданием или частичным присутствием.',
+    ],
+    [
+      'days',
+      'Дни',
+      'Дни на занятиях',
+      'Дни, когда удалось посетить хотя бы один урок.',
+    ],
+    [
+      'perfect',
+      'Идеал',
+      'Идеальные дни',
+      'На каждом уроке по расписанию стоит «Был».',
+    ],
+  ],
+  absences: [
+    [
+      'absent',
+      'Уроки',
+      'Прогулы',
+      'Уроки с отметкой «Пропуск», включая автоматические. Уважительные причины исключены.',
+    ],
+    [
+      'missedDays',
+      'Дни',
+      'Полностью пропущенные дни',
+      'Все уроки дня по расписанию отмечены пропусками без уважительной причины.',
+    ],
+    [
+      'lost',
+      'Время',
+      'Время пропусков',
+      'Суммарная длительность пропущенных уроков без перемен.',
+    ],
+    ['late', 'Опоздания', 'Опоздания', 'Уроки с отметкой «Опоздал».'],
+  ],
+  grades: [
+    [
+      'mean',
+      'Средний',
+      'Средний балл',
+      'Среднее арифметическое всех записанных оценок. Для зачёта нужны хотя бы три.',
+    ],
+    ['fives', 'Пятёрки', 'Пятёрки', 'Сколько раз получена оценка «5».'],
+    ['twos', 'Двойки', 'Двойки', 'Сколько раз получена оценка «2».'],
+    [
+      'subjects',
+      'Предметы',
+      'Предметы на пять',
+      'Разные предметы хотя бы с одной пятёркой.',
+    ],
+  ],
+  tasks: [
+    [
+      'done',
+      'Всего',
+      'Выполненные задачи',
+      'Все выполненные учебные задачи. Личные дела и напоминания исключены.',
+    ],
+    [
+      'practice',
+      'Практики',
+      'Закрытые практики',
+      'Завершённые задачи категории «Практическая».',
+    ],
+    [
+      'debts',
+      'Долги',
+      'Закрытые долги',
+      'Завершённые задачи категории «Долг».',
+    ],
+    [
+      'spent',
+      'Время',
+      'Время на задачи',
+      'Фактически записанное время на завершённые учебные задачи.',
+    ],
+  ],
+} as const;
+export type Category = keyof typeof contests;
+export type Metric = (typeof contests)[Category][number][0];
+export type Scores = Partial<Record<Metric, number | null>>;
+export const groups: [Category, string][] = [
+  ['awards', 'Опыт'],
+  ['journal', 'Журнал'],
+  ['absences', 'Прогулы'],
+  ['grades', 'Оценки'],
+  ['tasks', 'Задачи'],
+];
 
-// Equal scores share a place. Keep the original order within ties.
+export function format(value: number | null | undefined, key: Metric) {
+  if (value == null) return '—';
+  if (key === 'lost' || key === 'spent') {
+    const minutes = Math.round(value);
+    return minutes < 60
+      ? minutes + ' мин'
+      : Math.floor(minutes / 60) +
+          ' ч' +
+          (minutes % 60 ? ' ' + (minutes % 60) + ' мин' : '');
+  }
+  return (
+    value.toLocaleString('ru-RU', { maximumFractionDigits: 2 }) +
+    (key === 'month' || key === 'xp' ? ' XP' : key === 'rate' ? '%' : '')
+  );
+}
+
+// Players share a place for equal scores. Missing data never becomes a zero.
 export function standings<T extends Scores>(players: T[], metric: Metric) {
   let rank = 0;
   return players
-    .filter((p) => p[metric] > 0)
-    .sort((a, b) => b[metric] - a[metric])
+    .filter((p) => p[metric] != null && (metric === 'rate' || p[metric]! > 0))
+    .sort((a, b) => b[metric]! - a[metric]!)
     .map((p, i, list) => {
       if (!i || list[i - 1][metric] !== p[metric]) rank = i + 1;
       return { ...p, rank };

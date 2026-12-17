@@ -58,3 +58,13 @@ describe('Olympus', () => {
     expect(players[0].xp).toBe(250);
   });
 });
+
+it('separates zero attendance from missing marks and hides zero counts', () => {
+  const rows = [
+    { rate: 0, absent: 5 },
+    { rate: null, absent: 0 },
+    { rate: 87.5, absent: 1 },
+  ];
+  expect(standings(rows, 'rate').map((x) => x.rate)).toEqual([87.5, 0]);
+  expect(standings(rows, 'absent').map((x) => x.absent)).toEqual([5, 1]);
+});
