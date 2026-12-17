@@ -201,6 +201,7 @@ export function Shay({
         }
         if (event.type === 'complete') {
           complete = true;
+          send('');
           set((s) => [
             ...s,
             {
@@ -420,7 +421,7 @@ export function Shay({
             </div>
           </article>
         ))}
-        {busy && (
+        {busy && pending && (
           <article aria-busy="true">
             <div class="nc-question">{pending}</div>
             {!partial && (

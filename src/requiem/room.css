@@ -395,3 +395,115 @@
 .room-msg {
   max-inline-size: 100%;
 }
+.rq-shell .room .room-msg {
+  position: relative;
+  touch-action: pan-y pinch-zoom;
+  transition: transform 0.19s var(--ease-ios);
+  width: fit-content;
+}
+.room-log {
+  overflow-x: hidden;
+}
+.rq-shell .room .room-msg.swiping {
+  transition: none;
+  user-select: none;
+}
+.room-msg.swiping::after {
+  content: '↩';
+  position: absolute;
+  left: calc(100% + 10px);
+  top: calc(50% - 17px);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #492334;
+  display: grid;
+  place-items: center;
+  opacity: 0.5;
+  font-size: 22px;
+}
+.room-msg.swiping.ready::after {
+  background: #ffc2d2;
+  color: #500e25;
+  opacity: 1;
+}
+.rq-shell .room button.room-person {
+  min-width: 0;
+  min-height: 0;
+  border-radius: 100%;
+}
+.room-person .pf-avatar {
+  width: 31px;
+  height: 31px;
+  font-size: 0.88rem;
+}
+.rq-shell .room-msg button:is(.room-content, .room-author, .room-quote) {
+  display: block;
+  font: inherit;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  text-align: left;
+  color: inherit;
+  overflow-wrap: anywhere;
+  line-height: inherit;
+  border-radius: 4px;
+}
+.rq-shell .room-msg button.room-author {
+  font-weight: 550;
+  color: #f4b4c7;
+  font-size: 0.84rem;
+  margin-bottom: 3px;
+}
+.rq-shell .room-msg button.room-quote {
+  background: #07000933;
+  padding: 6px 10px;
+  border-left: 2px solid #f79abe;
+  font-size: 0.82rem;
+  color: #e0cfd5;
+}
+.room-emojis,
+.room-votes {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.room-votes {
+  margin-top: 5px;
+}
+.rq-shell .room-votes button,
+.rq-shell .room-emojis button {
+  border-radius: 1rem;
+  background: #fff1;
+  min-width: 0;
+  min-height: 30px;
+  font-size: 0.82rem;
+  padding: 3px 9px;
+}
+.rq-shell .room-emojis button {
+  min-height: 44px;
+  font-size: 1.28rem;
+  flex: 1;
+  padding: 0;
+  justify-content: center;
+}
+.rq-shell .room-emojis {
+  margin-bottom: 14px;
+}
+.rq-shell :is(.room-votes, .room-emojis) button[aria-pressed='true'] {
+  background: #e28da54d;
+  box-shadow: inset 0 0 0 1px var(--rose);
+}
+.room-note {
+  position: absolute;
+  bottom: 115px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 16px;
+  background: #39252f;
+  padding: 10px 15px;
+  text-align: center;
+  max-width: 85%;
+  width: max-content;
+  font-size: 0.9rem;
+}

@@ -1,3 +1,4 @@
+import base64
 import json
 import httpx
 import os
@@ -191,3 +192,60 @@ class RoomTests(unittest.TestCase):
                 db.execute("UPDATE users SET ai_allowed=0")
             self.assertEqual(self.post(text="@nyx привет").status_code, 403)
             self.assertEqual(self.post(text="Всем привет").status_code, 200)
+
+    def test_profile_privacy_version_and_photo(self):
+        path = "/api/profile"
+        self.assertEqual(self.client.get(path).status_code, 401)
+        self.assertEqual(self.client.get(path + "/avatar/unknown").status_code, 401)
+        self.login("alpha")
+        self.post()
+        version = self.client.get("/api/room").json()["version"]
+        form = dict(username="alpha", nickname="Алекс", bio="Студент", version=0)
+        for override, status in [({"username": "beta"}, 409), ({"nickname": "@NYX"}, 422),
+                                 ({"pixels": "abcd"}, 422), ({"bio": "a" * 161}, 422)]:
+            self.assertEqual(self.client.post(path, json={**form, **override}).status_code, status)
+        pixels = base64.b64encode(bytes((7, 13, 22, 255)) * 256**2).decode()
+        result = self.client.post(path, json={**form, "pixels": pixels}).json()
+        self.assertEqual(result["version"], 1)
+        self.assertEqual(self.client.post(path, json=form).status_code, 409)
+        photo = path + "/avatar/" + result["avatar"]
+        self.login("beta")
+        self.assertEqual(self.client.get(path).json()["nickname"], "")
+        room = self.client.get("/api/room", params={"known": version}).json()
+        self.assertNotEqual(room["version"], version)
+        self.assertEqual(room["messages"][0]["person"], dict(
+            username="alpha", nickname="Алекс", bio="Студент", avatar=result["avatar"]))
+        response = self.client.get(photo)
+        self.assertEqual(response.headers["content-type"], "image/png")
+        self.assertTrue(response.content.startswith(b"\x89PNG\r\n\x1a\n"))
+        self.login("alpha")
+        self.assertEqual(self.client.post(path, json={**form, "version": 1}).json()["avatar"], result["avatar"])
+        self.assertIsNone(self.client.post(path, json={**form, "version": 2, "pixels": ""}).json()["avatar"])
+        self.assertEqual(self.client.get(photo).status_code, 404)
+
+    def test_reaction_replace_remove_and_cascade(self):
+        self.login("alpha")
+        mid = self.post().json()["id"]
+
+        def react(emoji):
+            return self.client.post("/api/room/reaction", json=dict(username=self.name, id=mid, emoji=emoji))
+
+        def votes():
+            return self.client.get("/api/room").json()["messages"][0]["reactions"]
+
+        self.assertEqual(react("invalid").status_code, 422)
+        self.assertEqual(react("🔥").status_code, 200)
+        self.login("beta")
+        self.assertEqual(votes(), [dict(emoji="🔥", count=1, mine=False)])
+        react("🔥")
+        react("🔥")
+        self.assertEqual(votes(), [dict(emoji="🔥", count=2, mine=True)])
+        react("👍")
+        self.assertEqual(len(votes()), 2)
+        react(None)
+        self.assertEqual(votes(), [dict(emoji="🔥", count=1, mine=False)])
+        self.login("alpha")
+        self.action("remove", mid)
+        self.assertEqual(react("🔥").status_code, 404)
+        with transaction() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM room_reactions").fetchone()[0], 0)

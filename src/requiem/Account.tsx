@@ -1,5 +1,5 @@
 import { colors, setDeviceLook } from './theme';
-import { Appearance } from './Appearance';
+import { Settings } from './Appearance';
 import { Choice, strategies } from './Choice';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { moscowClock, toMinutes } from '../core/time';
@@ -19,7 +19,6 @@ import {
   type Runner,
 } from './Tools';
 import { MemoryReview } from './Resources';
-import { Offline } from './Offline';
 import { opened, syncDrafts } from './vault';
 import { PushControl } from './PushControl';
 import { Room, RoomButton } from './Room';
@@ -32,7 +31,7 @@ import { Achievements, AwardNotice } from './Achievements';
 import { Accounts } from './Accounts';
 import { LessonTimer } from './LessonTimer';
 import { Statistics } from './Statistics';
-import { Password } from './Password';
+import { Profile } from './Profile';
 export default function Account({
   u,
   logout,
@@ -264,7 +263,7 @@ export default function Account({
     return (
       <div
         class={'rq-shell room-shell' + (config?.reduced_motion ? ' still' : '')}
-        style={colors(config)}
+        style={colors()}
       >
         <Room
           key={u.username}
@@ -278,14 +277,9 @@ export default function Account({
     );
   return (
     <div
-      style={colors(config)}
-      data-custom-theme={
-        !!config?.accent || (!!config?.theme && config.theme !== 'classic')
-      }
-      data-text-size={String(config?.text_size ?? 'normal')}
+      style={colors()}
       class={
         'rq-shell' +
-        (config?.compact ? ' compact' : '') +
         (config?.reduced_motion ? ' still' : '') +
         (assistantPanel && selected !== 'shay' ? ' has-assistant' : '')
       }
@@ -327,9 +321,15 @@ export default function Account({
             </div>
           </header>
         )}
-        {!['desk', 'shay', 'stats', 'calendar', 'achievements'].includes(
-          selected,
-        ) &&
+        {![
+          'desk',
+          'shay',
+          'stats',
+          'calendar',
+          'achievements',
+          'profile',
+          'workshop',
+        ].includes(selected) &&
           d && (
             <LessonTimer
               lessons={d.lessons}
@@ -365,39 +365,95 @@ export default function Account({
             )}
           </>
         )}
-        {selected === 'workshop' && d && (
-          <Appearance
-            username={u.username}
+        {selected === 'profile' && (
+          <Profile
             key={u.username}
+            u={u}
+            navigate={navigate}
+            logout={realLogout}
+            busy={busy}
+          >
+            {d ? (
+              <section class="rq-card">
+                <button
+                  onClick={() =>
+                    download(
+                      'requiem-export.json',
+                      JSON.stringify(
+                        {
+                          format: 1,
+                          exported: new Date().toISOString(),
+                          records: d.records,
+                        },
+                        null,
+                        2,
+                      ),
+                    )
+                  }
+                >
+                  Экспортировать JSON
+                </button>
+                <label class="file">
+                  Импорт копии
+                  <input
+                    type="file"
+                    accept=".json"
+                    onChange={(e) => {
+                      const f = e.currentTarget.files?.[0];
+                      if (f)
+                        run(async () => {
+                          if (f.size > 700000)
+                            throw Error('Файл слишком большой');
+                          const data = JSON.parse(await f.text());
+                          if (data.format !== 1 || !Array.isArray(data.records))
+                            throw Error('Неверный формат копии');
+                          stage({ format: 1, records: data.records });
+                        });
+                    }}
+                  />
+                </label>
+                <details
+                  open={archive}
+                  onToggle={(e) => showArchive(e.currentTarget.open)}
+                >
+                  <summary>Память, семестры и журнал действий</summary>
+                  {archive && (
+                    <>
+                      {records(['memory', 'term'])}
+                      <MemoryReview d={d} run={run} reload={reload} />
+                      <Journal run={run} />
+                    </>
+                  )}
+                </details>
+                {restore && (
+                  <button
+                    onClick={() =>
+                      run(async () => {
+                        await api('restore', restore);
+                        stage(null);
+                        await reload();
+                      })
+                    }
+                  >
+                    Подтвердить импорт · {restore.records.length} записей
+                  </button>
+                )}
+              </section>
+            ) : (
+              <p>Учебные данные пока недоступны.</p>
+            )}
+          </Profile>
+        )}
+        {selected === 'workshop' && d && (
+          <Settings
+            key={u.username}
+            u={u}
+            d={d}
             entry={settings}
             reload={reload}
+            navigate={navigate}
+            canAdmin={canAdmin}
           />
-        )}
-        {selected === 'workshop' && (
-          <>
-            {canAdmin && (
-              <button class="management-link" onClick={() => navigate('admin')}>
-                Управление доступом и расписанием
-              </button>
-            )}
-            <Password />
-            <section class="rq-card">
-              <h2>Аккаунт</h2>
-              <p>
-                {u.username} ·{' '}
-                {
-                  {
-                    Owner: 'Владелец',
-                    Admin: 'Администратор',
-                    Member: 'Участник',
-                  }[u.role]
-                }
-              </p>
-              <button disabled={busy} onClick={realLogout}>
-                Выйти
-              </button>
-            </section>
-          </>
         )}
         {selected === 'calendar' && (
           <div class="cal-layout">
@@ -572,76 +628,6 @@ export default function Account({
                   </p>
                 </section>
               ))}
-
-            {selected === 'workshop' && <Offline u={u} d={d} reload={reload} />}
-            {selected === 'workshop' && (
-              <section class="rq-card">
-                <h2>Мои данные</h2>
-                <button
-                  onClick={() =>
-                    download(
-                      'requiem-export.json',
-                      JSON.stringify(
-                        {
-                          format: 1,
-                          exported: new Date().toISOString(),
-                          records: d.records,
-                        },
-                        null,
-                        2,
-                      ),
-                    )
-                  }
-                >
-                  Экспортировать JSON
-                </button>
-                <label class="file">
-                  Импорт копии
-                  <input
-                    type="file"
-                    accept=".json"
-                    onChange={(e) => {
-                      const f = e.currentTarget.files?.[0];
-                      if (f)
-                        run(async () => {
-                          if (f.size > 700000)
-                            throw Error('Файл слишком большой');
-                          const data = JSON.parse(await f.text());
-                          if (data.format !== 1 || !Array.isArray(data.records))
-                            throw Error('Неверный формат копии');
-                          stage({ format: 1, records: data.records });
-                        });
-                    }}
-                  />
-                </label>
-                <details
-                  open={archive}
-                  onToggle={(e) => showArchive(e.currentTarget.open)}
-                >
-                  <summary>Память, семестры и журнал действий</summary>
-                  {archive && (
-                    <>
-                      {records(['memory', 'term'])}
-                      <MemoryReview d={d} run={run} reload={reload} />
-                      <Journal run={run} />
-                    </>
-                  )}
-                </details>
-                {restore && (
-                  <button
-                    onClick={() =>
-                      run(async () => {
-                        await api('restore', restore);
-                        stage(null);
-                        await reload();
-                      })
-                    }
-                  >
-                    Подтвердить импорт · {restore.records.length} записей
-                  </button>
-                )}
-              </section>
-            )}
           </>
         )}
       </div>

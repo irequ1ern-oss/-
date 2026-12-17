@@ -524,20 +524,6 @@ details > summary {
 .rq-shell[data-custom-theme='true'] {
   background-color: var(--canvas, #09090b);
 }
-.theme-preview {
-  background:
-    radial-gradient(
-      ellipse at 80% 80%,
-      color-mix(
-        in srgb,
-        var(--user-accent),
-        transparent calc(100% - var(--aurora-strength) * 90%)
-      ),
-      transparent
-    ),
-    var(--canvas);
-  border-color: rgb(255 255 255 / calc(0.1 + var(--glass-alpha) * 0.12));
-}
 .quiet-motion *,
 .quiet-motion *::before,
 .quiet-motion *::after {

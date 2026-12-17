@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
 import { api, type Identity } from './client';
 import { Sheet } from './Sheet';
+import { Avatar, ProfileCard, type Person } from './Profile';
 import './room.css';
 
 type Quote = { author: string; text: string };
@@ -10,7 +11,9 @@ type Message = Quote & {
   mine: boolean;
   bot: boolean;
   posted: string;
-  reply: Quote | null;
+  reply: (Quote & { id: number }) | null;
+  person: Person | null;
+  reactions: { emoji: string; count: number; mine: boolean }[];
   waiting: boolean;
   failed: boolean;
 };
@@ -103,6 +106,19 @@ export function RoomButton({ user, open }: { user: string; open: () => void }) {
 
 export function Room({ u, back }: { u: Identity; back: () => void }) {
   const username = u.username;
+  const [person, view] = useState<Person | null>(null);
+  const [notice, notify] = useState('');
+  const target = useRef<number | null>(null);
+  const swipe = useRef<{ id: number; x: number; y: number; dx: number } | null>(
+    null,
+  );
+  const emojis = ['❤️', '👍', '😂', '🔥', '💀', '👀'];
+  const name = (m: Message) => m.person?.nickname || m.author;
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => notify(''), 2200);
+    return () => clearTimeout(t);
+  }, [notice]);
   const [messages, display] = useState<Message[]>([]),
     [pages, stack] = useState<number[]>([]),
     [older, more] = useState(false),
@@ -272,6 +288,55 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
       fail((e as Error).message);
     }
   }
+  function respond(m: Message) {
+    if (busy) return;
+    quote(m);
+    nonce.current = '';
+    pick(null);
+    fail('');
+    focus();
+  }
+  async function react(m: Message, emoji: string) {
+    pick(null);
+    const pressed = m.reactions?.some((r) => r.mine && r.emoji === emoji);
+    try {
+      await api('room/reaction', {
+        username,
+        id: m.id,
+        emoji: pressed ? null : emoji,
+      });
+      update();
+    } catch (e) {
+      notify((e as Error).message);
+    }
+  }
+  function locate(id: number) {
+    const row = log.current?.querySelector<HTMLElement>(
+      '[data-msg="' + id + '"]',
+    );
+    if (!row) return false;
+    row.scrollIntoView({ block: 'center' });
+    position();
+    row.animate(
+      [
+        { boxShadow: '0 0 0 2px var(--rose)' },
+        { boxShadow: '0 0 0 2px transparent' },
+      ],
+      { duration: 1200 },
+    );
+    return true;
+  }
+  function visit(id: number) {
+    if (locate(id)) return;
+    target.current = id;
+    changePage([...pages, id + 1]);
+  }
+  useLayoutEffect(() => {
+    if (!loading && target.current) {
+      if (!locate(target.current)) notify('Исходное сообщение удалено');
+      target.current = null;
+    }
+  }, [messages, loading]);
   function tag() {
     if (!mentions && input.length <= 1995) edit('@nyx ' + input);
     focus();
@@ -355,54 +420,141 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
                 >
                   {!m.mine &&
                     (start ? (
-                      <span
-                        class="room-face"
-                        aria-hidden="true"
-                        style={{
-                          '--tone': (m.author.codePointAt(0)! * 73) % 360,
-                        }}
-                      >
-                        {m.bot ? '✦' : Array.from(m.author)[0]?.toUpperCase()}
-                      </span>
+                      m.person ? (
+                        <button
+                          class="room-person"
+                          aria-label={'Профиль @' + m.author}
+                          onClick={() => view(m.person)}
+                        >
+                          <Avatar person={m.person} />
+                        </button>
+                      ) : (
+                        <span class="room-face" aria-hidden="true">
+                          ✦
+                        </span>
+                      )
                     ) : (
                       <span />
                     ))}
-                  <button
+                  <div
                     class="room-msg"
-                    aria-haspopup="dialog"
-                    onClick={() => {
-                      pick(m);
-                      ask(false);
+                    data-msg={m.id}
+                    onPointerDown={(e) => {
+                      if (!e.isPrimary || e.button !== 0) return;
+                      swipe.current = {
+                        id: e.pointerId,
+                        x: e.clientX,
+                        y: e.clientY,
+                        dx: 0,
+                      };
+                    }}
+                    onPointerMove={(e) => {
+                      const start = swipe.current;
+                      if (!start || start.id !== e.pointerId) return;
+                      const dx = start.x - e.clientX,
+                        dy = Math.abs(start.y - e.clientY);
+                      const el = e.currentTarget;
+                      if (!start.dx) {
+                        if (dy > 9 || dx < -9) {
+                          swipe.current = null;
+                          return;
+                        }
+                        if (dx < 10 || dx < dy * 1.35) return;
+                        el.setPointerCapture(e.pointerId);
+                        el.classList.add('swiping');
+                      }
+                      start.dx = Math.max(0, dx);
+                      el.classList.toggle('ready', dx >= 54);
+                      el.style.transform =
+                        'translateX(-' + Math.min(78, start.dx) + 'px)';
+                    }}
+                    onLostPointerCapture={(e) => {
+                      if (e.target !== e.currentTarget) return;
+                      e.currentTarget.classList.remove('ready', 'swiping');
+                      e.currentTarget.style.transform = '';
+                      swipe.current = null;
+                    }}
+                    onPointerCancel={(e) => {
+                      e.currentTarget.classList.remove('ready', 'swiping');
+                      e.currentTarget.style.transform = '';
+                      swipe.current = null;
+                    }}
+                    onPointerUp={(e) => {
+                      const start = swipe.current;
+                      if (!start || start.id !== e.pointerId) return;
+                      swipe.current = null;
+                      if (start.dx >= 54) respond(m);
+                      e.currentTarget.classList.remove('ready', 'swiping');
+                      e.currentTarget.style.transform = '';
                     }}
                   >
-                    {start && !m.mine && (
-                      <strong>
-                        {m.author}
-                        {m.bot && <em>ИИ</em>}
-                      </strong>
-                    )}
+                    {start &&
+                      !m.mine &&
+                      (m.person ? (
+                        <button
+                          class="room-author"
+                          onClick={() => view(m.person)}
+                        >
+                          {name(m)}
+                        </button>
+                      ) : (
+                        <strong>
+                          NYX <em>ИИ</em>
+                        </strong>
+                      ))}
                     {m.reply && (
-                      <span class="room-quote">
+                      <button
+                        class="room-quote"
+                        aria-label={'Перейти к сообщению · ' + m.reply.author}
+                        onClick={() => visit(m.reply!.id)}
+                      >
                         <b>{m.reply.author}</b>
                         {m.reply.text}
-                      </span>
+                      </button>
                     )}
-                    <span class="room-text" dir="auto">
-                      {m.text
-                        .split(/((?<![\p{L}\p{N}_@])@nyx(?![\p{L}\p{N}_]))/iu)
-                        .map((part, k) =>
-                          k % 2 ? <b key={k}>{part}</b> : part,
-                        )}
-                    </span>
-                    <time dateTime={m.posted}>
-                      {m.waiting
-                        ? 'NYX думает · '
-                        : m.failed
-                          ? 'NYX не ответил · '
-                          : ''}
-                      {clock.format(stamp)}
-                    </time>
-                  </button>
+                    <button
+                      class="room-content"
+                      aria-haspopup="dialog"
+                      onClick={() => {
+                        pick(m);
+                        ask(false);
+                      }}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        pick(m);
+                        ask(false);
+                      }}
+                    >
+                      <span class="room-text" dir="auto">
+                        {m.text
+                          .split(/((?<![\p{L}\p{N}_@])@nyx(?![\p{L}\p{N}_]))/iu)
+                          .map((part, k) =>
+                            k % 2 ? <b key={k}>{part}</b> : part,
+                          )}
+                      </span>
+                      <time dateTime={m.posted}>
+                        {m.waiting
+                          ? 'NYX думает · '
+                          : m.failed
+                            ? 'NYX не ответил · '
+                            : ''}
+                        {clock.format(stamp)}
+                      </time>
+                    </button>
+                    {!!m.reactions?.length && (
+                      <div class="room-votes">
+                        {m.reactions.map((r) => (
+                          <button
+                            key={r.emoji}
+                            aria-pressed={r.mine}
+                            onClick={() => react(m, r.emoji)}
+                          >
+                            {r.emoji} {r.count}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             );
@@ -430,7 +582,7 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
         {reply && (
           <div class="room-context">
             <span class="room-quote">
-              <b>{reply.author}</b>
+              <b>{name(reply)}</b>
               {reply.text}
             </span>
             <button
@@ -501,28 +653,75 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
             : 'Общая переписка доступна участникам и ИИ'}
         </small>
       </div>
+      {notice && (
+        <div class="room-note" role="status">
+          {notice}
+        </div>
+      )}
+      {person && (
+        <Sheet title="Профиль" close={() => view(null)}>
+          <ProfileCard person={person} />
+        </Sheet>
+      )}
       {current && (
         <Sheet
           title={confirm ? 'Удалить для всех?' : 'Сообщение'}
           close={() => pick(null)}
         >
           <div class="room-menu">
+            {!confirm && (
+              <div class="room-emojis" aria-label="Реакции">
+                {emojis.map((emoji) => (
+                  <button
+                    key={emoji}
+                    aria-pressed={
+                      !!current.reactions?.some(
+                        (r) => r.emoji === emoji && r.mine,
+                      )
+                    }
+                    onClick={() => react(current, emoji)}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            )}
             <span class="room-quote">
-              <b>{current.author}</b>
+              <b>{name(current)}</b>
               {current.text}
             </span>
             {!confirm && (
-              <button
-                onClick={() => {
-                  quote(current);
-                  nonce.current = '';
-                  pick(null);
-                  requestAnimationFrame(focus);
-                }}
-              >
-                <Icon name="arrow-u-up-left" />
-                Ответить
-              </button>
+              <>
+                <button onClick={() => respond(current)}>
+                  <Icon name="arrow-u-up-left" />
+                  Ответить
+                </button>
+                <button
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(current.text);
+                      notify('Текст скопирован');
+                    } catch {
+                      notify('Нет доступа к буферу обмена');
+                    }
+                    pick(null);
+                  }}
+                >
+                  <Icon name="notepad" />
+                  Скопировать текст
+                </button>
+                {current.person && (
+                  <button
+                    onClick={() => {
+                      view(current.person);
+                      pick(null);
+                    }}
+                  >
+                    <Icon name="user" />
+                    Профиль
+                  </button>
+                )}
+              </>
             )}
             {(current.mine || u.role !== 'Member') && (
               <button
@@ -551,9 +750,11 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
               попадают.
             </p>
             <p>
-              Запрос расходует лимит того, кто позвал NYX. Нажми на сообщение,
-              чтобы ответить или удалить своё для всех. Удаление вопроса убирает
-              связанный ответ NYX. Время московское.
+              Запрос расходует лимит того, кто позвал NYX. Проведи по сообщению
+              влево, чтобы ответить. Нажми на цитату для перехода к оригиналу,
+              на аватар для просмотра профиля или на текст для реакций и других
+              действий. Удаление вопроса убирает связанный ответ NYX. Время
+              московское.
             </p>
           </div>
         </Sheet>

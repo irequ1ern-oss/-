@@ -1,197 +1,145 @@
 import { useState } from 'preact/hooks';
-import { api, download, type Entry, type Fields } from './client';
+import { Icon } from '../ui/Icon';
+import { api, type Entry, type Desk, type Identity } from './client';
+import { Offline } from './Offline';
 
-import {
-  themes,
-  themeKey,
-  colors,
-  visualSettings,
-  setDeviceLook,
-} from './theme';
-export function Appearance({
-  username,
+export function Settings({
+  u,
+  d,
   entry,
   reload,
+  navigate,
+  canAdmin,
 }: {
-  username: string;
+  u: Identity;
+  d: Desk;
   entry?: Entry;
   reload: () => Promise<void>;
+  navigate: (k: string) => void;
+  canAdmin: boolean;
 }) {
-  const [version, advance] = useState(entry?.version ?? 0);
-  const [draft, set] = useState<Fields>(() => ({ ...entry?.data }));
-  const [busy, wait] = useState(false),
-    [msg, say] = useState('');
-  function change(patch: Fields) {
-    set((v) => ({ ...v, ...patch }));
-    say('');
-  }
+  const [days, period] = useState(Number(entry?.data.stats_days ?? 28));
+  const [tasks, compare] = useState(!!entry?.data.workload_lab);
+  const [motion, reduce] = useState(!!entry?.data.reduced_motion);
+  const [busy, work] = useState(false),
+    [message, say] = useState('');
   async function save() {
-    wait(true);
+    work(true);
+    say('');
     try {
       await api('changes', {
-        username,
+        username: u.username,
         changes: [
           {
             kind: 'workshop',
             id: 'default',
-            version,
-            data: draft,
+            version: entry?.version ?? 0,
+            data: {
+              stats_days: days,
+              workload_lab: tasks,
+              reduced_motion: motion,
+            },
           },
         ],
       });
-      advance(version + 1);
       await reload();
-      setDeviceLook(draft);
       say('Настройки сохранены');
-    } catch (error) {
-      say((error as Error).message);
+    } catch (e) {
+      say((e as Error).message);
     } finally {
-      wait(false);
+      work(false);
     }
   }
   return (
-    <section class="rq-card appearance">
-      <h2>Моё пространство</h2>
-      <p>Оформление и предпочтения сохраняются в твоём аккаунте.</p>
-      <fieldset disabled={busy}>
-        <legend>Цветовая тема</legend>
-        <div class="theme-grid">
-          {Object.entries(themes).map(([key, [name, accent]]) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={themeKey(draft.theme) === key}
-              onClick={() => change({ theme: key, accent: '' })}
+    <section class="pf-page">
+      <div class="pf-title">
+        <h1>Настройки</h1>
+      </div>
+      <div class="pf-list">
+        <button onClick={() => navigate('profile')}>
+          <Icon name="user" />
+          Мой профиль
+          <Icon name="caret-right" />
+        </button>
+      </div>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+        onInput={() => say('')}
+      >
+        <h3>Учёба</h3>
+        <div class="pf-list">
+          <label>
+            Период аналитики
+            <select
+              aria-label="Период статистики по умолчанию"
+              value={days}
+              onChange={(e) => period(Number(e.currentTarget.value))}
             >
-              <i style={{ background: accent }} />
-              {name}
-            </button>
-          ))}
-        </div>
-        <label>
-          Свой акцент
-          <input
-            type="color"
-            value={colors(draft)['--user-accent']}
-            onInput={(e) => change({ accent: e.currentTarget.value })}
-          />
-        </label>
-        <div class="theme-preview" style={colors(draft)}>
-          Предпросмотр <strong>Учебный день</strong>
-        </div>
-        <label>
-          Освещение · {String(draft.light ?? 65)}%
-          <input
-            type="range"
-            min="0"
-            max="100"
-            value={Number(draft.light ?? 65)}
-            onInput={(e) => change({ light: Number(e.currentTarget.value) })}
-          />
-        </label>
-        <label>
-          Прозрачность стекла · {String(draft.glass ?? 55)}%
-          <input
-            type="range"
-            min="0"
-            max="100"
-            value={Number(draft.glass ?? 55)}
-            onInput={(e) => change({ glass: Number(e.currentTarget.value) })}
-          />
-        </label>
-        <div class="inline">
-          <button
-            onClick={() =>
-              download(
-                'requiem-theme.json',
-                JSON.stringify(
-                  { format: 1, visual: visualSettings(draft) },
-                  null,
-                  2,
-                ),
-              )
-            }
-          >
-            Экспорт темы
-          </button>
-          <label class="file">
-            Импорт темы
-            <input
-              type="file"
-              accept=".json"
-              onChange={async (e) => {
-                const input = e.currentTarget;
-                try {
-                  const f = input.files?.[0];
-                  if (!f) return;
-                  if (f.size > 5000) throw Error('Файл темы слишком большой');
-                  const item = JSON.parse(await f.text());
-                  if (
-                    item?.format !== 1 ||
-                    !item.visual ||
-                    typeof item.visual !== 'object' ||
-                    !Object.hasOwn(themes, item.visual.theme)
-                  )
-                    throw Error('Неверный формат темы');
-                  change(visualSettings(item.visual));
-                  say('Проверь предпросмотр и сохрани настройки');
-                } catch (err) {
-                  say((err as Error).message);
-                } finally {
-                  input.value = '';
-                }
-              }}
-            />
+              {[7, 28, 90].map((n) => (
+                <option key={n} value={n}>
+                  {n} дней
+                </option>
+              ))}
+            </select>
           </label>
-          <button onClick={() => change(visualSettings())}>
-            Стандартное оформление
-          </button>
-        </div>
-        <label>
-          Размер текста
-          <select
-            value={String(draft.text_size ?? 'normal')}
-            onChange={(e) => change({ text_size: e.currentTarget.value })}
-          >
-            <option value="normal">Обычный</option>
-            <option value="large">Крупный</option>
-          </select>
-        </label>
-        <label>
-          Период статистики по умолчанию
-          <select
-            value={Number(draft.stats_days ?? 28)}
-            onChange={(e) =>
-              change({ stats_days: Number(e.currentTarget.value) })
-            }
-          >
-            {[7, 28, 90].map((n) => (
-              <option value={n}>{n} дней</option>
-            ))}
-          </select>
-        </label>
-        {(
-          [
-            ['amoled', 'Чёрный фон AMOLED'],
-            ['compact', 'Компактные карточки'],
-            ['reduced_motion', 'Уменьшить движение'],
-            ['workload_lab', 'Сравнивать задачи со свободными окнами'],
-          ] as const
-        ).map(([key, name]) => (
-          <label class="check" key={key}>
+          <label>
+            Сравнивать задачи со свободными окнами
             <input
               type="checkbox"
-              checked={Boolean(draft[key])}
-              onChange={(e) => change({ [key]: e.currentTarget.checked })}
+              role="switch"
+              checked={tasks}
+              onChange={(e) => compare(e.currentTarget.checked)}
             />
-            {name}
           </label>
-        ))}
-      </fieldset>
-      <button class="primary" disabled={busy} onClick={save}>
-        {busy ? 'Сохранение…' : 'Сохранить настройки'}
-      </button>
-      <span role="status">{msg}</span>
+        </div>
+        <h3>Доступность</h3>
+        <div class="pf-list">
+          <label>
+            Уменьшить движение
+            <input
+              type="checkbox"
+              role="switch"
+              checked={motion}
+              onChange={(e) => reduce(e.currentTarget.checked)}
+            />
+          </label>
+        </div>
+        <button type="submit" class="primary" disabled={busy}>
+          {busy ? 'Сохраняю…' : 'Сохранить настройки'}
+        </button>
+        {message && <p role="status">{message}</p>}
+      </form>
+      <h3>На устройстве</h3>
+      <div class="pf-list">
+        <button onClick={() => navigate('oracle')}>
+          <Icon name="bell" />
+          Уведомления
+          <Icon name="caret-right" />
+        </button>
+        <details>
+          <summary>
+            <Icon name="wifi-slash" />
+            Офлайн-доступ
+            <Icon name="caret-down" />
+          </summary>
+          <Offline u={u} d={d} reload={reload} />
+        </details>
+      </div>
+      {canAdmin && (
+        <>
+          <h3>Управление</h3>
+          <div class="pf-list">
+            <button onClick={() => navigate('admin')}>
+              <Icon name="shield" />
+              Управление доступом и расписанием
+              <Icon name="caret-right" />
+            </button>
+          </div>
+        </>
+      )}
     </section>
   );
 }

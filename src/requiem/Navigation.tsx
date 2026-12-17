@@ -19,6 +19,7 @@ export const sections: Record<string, string> = {
   transit: 'Дорога',
   ledger: 'Учёт времени',
   oracle: 'Уведомления',
+  profile: 'Профиль',
   workshop: 'Настройки',
   admin: 'Управление',
 };
@@ -36,6 +37,7 @@ const icons: Record<string, IconName> = {
   transit: 'map-pin',
   ledger: 'clock',
   oracle: 'bell',
+  profile: 'user',
   workshop: 'gear',
   admin: 'shield',
 };
@@ -48,13 +50,14 @@ const hints: Record<string, string> = {
   ledger: 'Нагрузка и свободное время',
   tasks: 'Дедлайны и выполненные работы',
   oracle: 'Правила и напоминания',
-  workshop: 'Оформление, доступ и данные',
+  profile: 'Ник, фото, пароль и данные',
+  workshop: 'Учёба, уведомления и офлайн-доступ',
 };
 const primary = ['desk', 'calendar', 'shay', 'stats', 'tools'];
 const groups = [
   ['Занятия', 'room', 'achievements', 'subjects'],
   ['Планирование', 'tasks', 'chronos', 'transit', 'ledger'],
-  ['Приложение', 'oracle', 'workshop'],
+  ['Приложение', 'profile', 'oracle', 'workshop'],
 ];
 type Navigate = (id: string) => void;
 function AssistantMark() {
@@ -247,6 +250,7 @@ export function Search({
       .filter(
         (r) =>
           r.kind !== 'assistant_profile' &&
+          r.kind !== 'workshop' &&
           r.kind !== 'note' &&
           q.trim() &&
           matches(Object.values(r.data).join(' ')),

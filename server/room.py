@@ -3,6 +3,8 @@
 import re
 import time
 
+from typing import Literal
+
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -65,24 +67,42 @@ def history(before: int = Query(default=MAX_ID, gt=0, le=MAX_ID),
         top = db.execute("SELECT COALESCE(MAX(id),0) FROM room_messages").fetchone()[0]
         cutoff = int(time.time()) - TIMEOUT - 5
         pending = db.execute("SELECT COUNT(*) FROM room_messages WHERE ai_state>0 AND ai_state>?", (cutoff,)).fetchone()[0]
-        version = f"{before}.{top}.{size}.{pending}"
+        revision = db.execute("SELECT version FROM room_revision").fetchone()[0]
+        version = f"{before}.{top}.{size}.{pending}.{revision}"
         result = dict(username=user["username"], version=version, **unread(db, user["id"]))
         if known == version:
             return result
         rows = db.execute(
             """SELECT m.id, m.posted, m.body, m.user_id, m.bot_for, m.ai_state, u.username,
-                      p.id AS reply, CASE WHEN p.bot_for IS NULL THEN a.username ELSE 'NYX' END AS author, substr(p.body,1,120) AS quote
+                      pr.nickname, pr.bio, ph.token,
+                      p.id AS reply, CASE WHEN p.bot_for IS NULL THEN COALESCE(NULLIF(ap.nickname,''),a.username) ELSE 'NYX' END AS author, substr(p.body,1,120) AS quote
                FROM room_messages m JOIN users u ON u.id=m.user_id
                LEFT JOIN room_messages p ON p.id=m.reply LEFT JOIN users a ON a.id=p.user_id
+               LEFT JOIN profiles pr ON pr.user_id=m.user_id
+               LEFT JOIN profiles ap ON ap.user_id=p.user_id
+               LEFT JOIN profile_photos ph ON ph.user_id=m.user_id
                WHERE m.id<? ORDER BY m.id DESC LIMIT ?""", (before, PAGE + 1)
         ).fetchall()
         result["older"] = len(rows) > PAGE
+        reactions = {}
+        if rows:
+            for item in db.execute(
+                """SELECT message_id,emoji,COUNT(*) AS total,MAX(user_id=?) AS mine
+                   FROM room_reactions WHERE message_id BETWEEN ? AND ?
+                   GROUP BY message_id,emoji ORDER BY total DESC,emoji""",
+                (user["id"], rows[-1]["id"], rows[0]["id"]),
+            ):
+                reactions.setdefault(item["message_id"], []).append(
+                    dict(emoji=item["emoji"], count=item["total"], mine=bool(item["mine"])))
         result["messages"] = [
             dict(id=r["id"], posted=r["posted"], text=r["body"], author="NYX" if r["bot_for"] else r["username"],
+                 person=None if r["bot_for"] else dict(username=r["username"], nickname=r["nickname"] or "",
+                                                       bio=r["bio"] or "", avatar=r["token"]),
+                 reactions=reactions.get(r["id"], []),
                  bot=bool(r["bot_for"]), mine=not r["bot_for"] and r["user_id"] == user["id"],
                  waiting=r["ai_state"] > cutoff,
                  failed=bool(r["ai_state"] and r["ai_state"] <= cutoff and r["user_id"] == user["id"]),
-                 reply=dict(author=r["author"], text=r["quote"]) if r["reply"] else None)
+                 reply=dict(id=r["reply"], author=r["author"], text=r["quote"]) if r["reply"] else None)
             for r in reversed(rows[:PAGE])
         ]
         return result
@@ -144,3 +164,24 @@ def remove(form: Target, user=Depends(current)):
             db.execute("DELETE FROM room_memory")
             db.execute("DELETE FROM room_messages WHERE id=?", (form.id,))
         return {"removed": True}
+
+
+class React(Target):
+    emoji: Literal["❤️", "👍", "😂", "🔥", "💀", "👀"] | None
+
+
+@router.post("/reaction")
+def react(form: React, user=Depends(current)):
+    throttle(f"reaction:{user['id']}", 60, 60)
+    with transaction(True) as db:
+        guard(db, form, user)
+        if not db.execute("SELECT 1 FROM room_messages WHERE id=?", (form.id,)).fetchone():
+            raise HTTPException(404, "Сообщение уже удалено.")
+        if form.emoji:
+            db.execute("""INSERT INTO room_reactions VALUES(?,?,?)
+                          ON CONFLICT(message_id,user_id) DO UPDATE SET emoji=excluded.emoji""",
+                       (form.id, user["id"], form.emoji))
+        else:
+            db.execute("DELETE FROM room_reactions WHERE message_id=? AND user_id=?", (form.id, user["id"]))
+        db.execute("UPDATE room_revision SET version=version+1")
+    return {"ok": True}
