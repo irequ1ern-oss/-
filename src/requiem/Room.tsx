@@ -16,6 +16,7 @@ type Message = Quote & {
   reactions: { emoji: string; count: number; mine: boolean }[];
   waiting: boolean;
   failed: boolean;
+  failure?: string | null;
 };
 type Status = { username: string; unread: number; last: number };
 type Page = Status & { version: string; messages?: Message[]; older?: boolean };
@@ -269,6 +270,20 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
       edit('');
       quote(null);
       pin.current = true;
+      if (cursor) changePage([]);
+      else update();
+    } catch (e) {
+      fail((e as Error).message);
+    } finally {
+      work(false);
+    }
+  }
+  async function retryMention(id: number) {
+    if (busy) return;
+    work(true);
+    fail('');
+    try {
+      await api('room/retry', { username, id });
       if (cursor) changePage([]);
       else update();
     } catch (e) {
@@ -533,14 +548,20 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
                           )}
                       </span>
                       <time dateTime={m.posted}>
-                        {m.waiting
-                          ? 'NYX думает · '
-                          : m.failed
-                            ? 'NYX не ответил · '
-                            : ''}
+                        {m.waiting ? 'NYX думает · ' : ''}
                         {clock.format(stamp)}
                       </time>
                     </button>
+                    {m.mine && m.failed && (
+                      <button
+                        class="room-retry"
+                        disabled={busy || offline}
+                        onClick={() => retryMention(m.id)}
+                      >
+                        <span>{m.failure || 'NYX не ответил'}</span>
+                        <strong>Повторить</strong>
+                      </button>
+                    )}
                     {!!m.reactions?.length && (
                       <div class="room-votes">
                         {m.reactions.map((r) => (

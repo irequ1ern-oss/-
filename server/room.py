@@ -9,7 +9,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from .auth import current, permissions, role, throttle
-from .room_ai import answer, TIMEOUT
+from .room_ai import answer, FAILURES, TIMEOUT
 from .db import now, transaction
 
 router = APIRouter(prefix="/api/room")
@@ -102,6 +102,8 @@ def history(before: int = Query(default=MAX_ID, gt=0, le=MAX_ID),
                  bot=bool(r["bot_for"]), mine=not r["bot_for"] and r["user_id"] == user["id"],
                  waiting=r["ai_state"] > cutoff,
                  failed=bool(r["ai_state"] and r["ai_state"] <= cutoff and r["user_id"] == user["id"]),
+                 failure=FAILURES.get(r["ai_state"], FAILURES[-1])
+                 if r["ai_state"] and r["ai_state"] <= cutoff and r["user_id"] == user["id"] else None,
                  reply=dict(id=r["reply"], author=r["author"], text=r["quote"]) if r["reply"] else None)
             for r in reversed(rows[:PAGE])
         ]
@@ -138,6 +140,28 @@ def send(form: Post, jobs: BackgroundTasks, user=Depends(current)):
         if mention:
             jobs.add_task(answer, uid, message.lastrowid)
         return {"id": message.lastrowid}
+
+
+@router.post("/retry")
+def retry(form: Target, jobs: BackgroundTasks, user=Depends(current)):
+    uid = user["id"]
+    throttle(f"room:{uid}", 40, 60)
+    if not permissions(user)["ai"]:
+        raise HTTPException(403, "Вызов NYX для этого аккаунта отключён.")
+    with transaction(True) as db:
+        guard(db, form, user)
+        stamp = int(time.time())
+        changed = db.execute(
+            """UPDATE room_messages SET ai_state=?
+               WHERE id=? AND user_id=? AND bot_for IS NULL AND ai_state!=0 AND ai_state<=?
+               AND NOT EXISTS (SELECT 1 FROM room_messages WHERE bot_for=?)""",
+            (stamp, form.id, uid, stamp - TIMEOUT - 5, form.id),
+        ).rowcount
+        if not changed:
+            raise HTTPException(409, "Повторный запрос недоступен. Обнови чат.")
+        db.execute("UPDATE room_revision SET version=version+1")
+    jobs.add_task(answer, uid, form.id)
+    return {"id": form.id}
 
 
 @router.post("/read")

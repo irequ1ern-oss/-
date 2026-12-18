@@ -8,8 +8,8 @@ import os
 import httpx
 from fastapi import HTTPException
 
-from .ai_config import PROVIDERS, available_models
-from .assistant import reserve
+from .ai_config import available_models
+from .ai_request import EmptyAnswer, provider_events
 from .auth import permissions, throttle
 from .calendar import school_now
 from .db import now, transaction
@@ -39,34 +39,39 @@ async def complete(client, route, uid, system, memory, lines):
                 dict(summary=memory, conversation=lines), ensure_ascii=False)),
         ],
     )
-    month = str(school_now().date())[:7]
-    held = len(json.dumps(payload, ensure_ascii=False).encode()) + 2048
-    reserve(uid, month, held)
-    usage = held
-    try:
-        response = await client.post(
-            PROVIDERS[provider] + "/chat/completions",
-            json=payload, headers={"Authorization": "Bearer " + key},
-        )
-        if response.status_code in {400, 401, 402, 403, 404, 422, 429}:
-            usage = 0
-        response.raise_for_status()
-        data = response.json()
-        tokens = (data.get("usage") or {}).get("total_tokens")
-        if type(tokens) is int and tokens >= 0:
-            usage = tokens
-        text = data["choices"][0]["message"]["content"]
-        if not isinstance(text, str) or not text.strip():
-            raise ValueError("Empty answer")
-        return text.strip()[:5000]
-    except httpx.ConnectError:
-        usage = 0
-        raise
-    finally:
-        if usage != held:
-            with transaction(True) as db:
-                db.execute("UPDATE ai_usage SET tokens=tokens+? WHERE user_id=? AND month=?",
-                           (usage - held, uid, month))
+    account = (uid, str(school_now().date())[:7]) if uid is not None else None
+    async for event in provider_events(client, provider, key, payload, stream=False,
+                                       account=account, channel="room" if account else "probe-room"):
+        return event["message"]["content"].strip()[:5000]
+
+
+FAILURES = {
+    -1: "NYX не ответил",
+    -2: "Модель прислала пустой ответ",
+    -3: "Модель не успела ответить",
+    -4: "Лимит запросов у провайдера",
+    -5: "Достигнут лимит NYX",
+    -6: "Диалог изменился",
+    -7: "Модель недоступна",
+}
+
+
+class ConversationChanged(ValueError):
+    pass
+
+
+def failure_code(exc):
+    if isinstance(exc, EmptyAnswer):
+        return -2
+    if isinstance(exc, (TimeoutError, httpx.TimeoutException)):
+        return -3
+    if isinstance(exc, httpx.HTTPStatusError):
+        return -4 if exc.response.status_code == 429 else -7
+    if isinstance(exc, HTTPException):
+        return {429: -5, 503: -7}.get(exc.status_code, -1)
+    if isinstance(exc, ConversationChanged):
+        return -6
+    return -1
 
 
 def unchanged(db, uid, end, size):
@@ -80,7 +85,10 @@ def unchanged(db, uid, end, size):
 
 async def generate(uid, end):
     throttle("ai:" + str(uid), 12, 300)
-    route = available_models()[0]
+    models = available_models()
+    if not models:
+        raise HTTPException(503, "Модель не настроена")
+    route = models[0]
     with transaction() as db:
         if not db.execute("SELECT 1 FROM room_messages WHERE id=? AND user_id=? AND ai_state>0",
                           (end, uid)).fetchone():
@@ -92,7 +100,7 @@ async def generate(uid, end):
         while through < end:
             with transaction() as db:
                 if not unchanged(db, uid, end, size):
-                    raise ValueError("Conversation changed")
+                    raise ConversationChanged()
                 batch = db.execute(
                     """SELECT m.id, m.posted, m.body, m.reply, m.bot_for, u.username
                        FROM room_messages m JOIN users u ON u.id=m.user_id
@@ -121,13 +129,13 @@ async def generate(uid, end):
             through = chunk[-1]["id"]
             with transaction(True) as db:
                 if not unchanged(db, uid, end, size):
-                    raise ValueError("Conversation changed")
+                    raise ConversationChanged()
                 db.execute("""INSERT INTO room_memory VALUES(1,?,?)
                            ON CONFLICT(singleton) DO UPDATE SET through_id=excluded.through_id,
                            summary=excluded.summary WHERE through_id<excluded.through_id""", (through, memory))
     with transaction(True) as db:
         if not unchanged(db, uid, end, size):
-            raise ValueError("Conversation changed")
+            raise ConversationChanged()
         db.execute("""INSERT INTO room_messages(user_id,nonce,posted,body,reply,bot_for)
                    VALUES(?,?,?,?,?,?)""", (uid, f"@{end}", now(), text, end, end))
         db.execute("UPDATE room_messages SET ai_state=0 WHERE id=?", (end,))
@@ -142,4 +150,4 @@ async def answer(uid, end):
         code = exc.status_code if isinstance(exc, HTTPException) else type(exc).__name__
         logging.getLogger("uvicorn.error").warning("NYX room reply unavailable (%s)", code)
         with transaction(True) as db:
-            db.execute("UPDATE room_messages SET ai_state=-1 WHERE id=?", (end,))
+            db.execute("UPDATE room_messages SET ai_state=? WHERE id=? AND ai_state>0", (failure_code(exc), end))

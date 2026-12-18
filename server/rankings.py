@@ -97,7 +97,8 @@ def board(db, uid, category, days, today):
         overrides = {d: json.loads(raw) for d, raw in db.execute(
             "SELECT date,body FROM public_calendar WHERE date BETWEEN ? AND ?", (min(dates), max(dates))) if d in dates}
         for d in dates:
-            day = overrides[d] if d in overrides else base_day(date.fromisoformat(d))
+            raw = overrides.get(d)
+            day = base_day(date.fromisoformat(d)) if raw is None else raw
             slots[d] = {(a, b, slot["subjectId"]) for a, b, slot in intervals(day)}
     result = dict(shared=False, own={}, players=[])
     for p in active:

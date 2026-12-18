@@ -9,8 +9,8 @@ from uuid import uuid4
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
-from .ai_stream import completion_events
-from .ai_config import PROVIDERS, available_models, default_provider, monthly_tokens
+from .ai_request import EmptyAnswer, provider_events
+from .ai_config import available_models, default_provider
 from pydantic import Field, ValidationError
 from .auth import ai_user, throttle
 from .calendar import school_now, lessons, minute, subjects
@@ -344,6 +344,10 @@ def config(uid):
 
 
 def provider_error(provider, exc):
+    if isinstance(exc, EmptyAnswer):
+        return "Модель не прислала текст ответа. Повтори запрос чуть позже."
+    if isinstance(exc, httpx.TimeoutException):
+        return "Модель не успела ответить. Попробуй ещё раз."
     if provider == "openrouter" and isinstance(exc, httpx.HTTPStatusError):
         detail = {
             401: "OpenRouter отклонил ключ. Владелец NYX может заменить его на сервере.",
@@ -356,20 +360,6 @@ def provider_error(provider, exc):
         if detail:
             return detail
     return "Провайдер не вернул полный ответ. Проверь доступность модели и лимит."
-
-
-def reserve(uid, month, amount):
-    with transaction(True) as db:
-        user = db.execute("SELECT username,blocked,ai_allowed,token_limit,admin,owner FROM users WHERE id=?", (uid,)).fetchone()
-        if not user or user["blocked"] or not (user["ai_allowed"] or user["owner"] and user["admin"]):
-            raise HTTPException(403, "Доступ к ИИ отозван")
-        limit = monthly_tokens(user)
-        db.execute("INSERT OR IGNORE INTO ai_usage VALUES(?,?,0)", (uid, month))
-        if not db.execute(
-            "UPDATE ai_usage SET tokens=tokens+? WHERE user_id=? AND month=? AND tokens+?<=?",
-            (amount, uid, month, amount, limit),
-        ).rowcount:
-            raise HTTPException(429, "Исчерпан личный месячный лимит токенов")
 
 
 @router.get("/history")
@@ -451,39 +441,17 @@ async def ask(form: Ask, user=Depends(ai_user)):
     schemas = tools_schema()
 
     async def generate():
-        async with httpx.AsyncClient(timeout=25, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=40, follow_redirects=False) as client:
             for step in range(4):
-                payload = dict(
-                    model=model, messages=messages, tools=schemas, max_tokens=700
-                )
-                # Upper envelope in UTF-8 bytes plus provider framing and max output.
-                held = len(json.dumps(payload, ensure_ascii=False).encode()) + 2048
-                reserve(uid, month, held)
-                url = PROVIDERS[provider] + "/chat/completions"
-                headers = {"Authorization": "Bearer " + key}
                 try:
-                    if form.stream:
-                        async with client.stream(
-                            "POST",
-                            url,
-                            json=dict(
-                                payload,
-                                stream=True,
-                                stream_options={"include_usage": True},
-                            ),
-                            headers=headers,
-                        ) as response:
-                            async for event in completion_events(response):
-                                if event["type"] == "delta":
-                                    yield event
-                                else:
-                                    message, usage = event["message"], event["usage"]
-                    else:
-                        response = await client.post(url, json=payload, headers=headers)
-                        response.raise_for_status()
-                        output = response.json()
-                        message = output["choices"][0]["message"]
-                        usage = (output.get("usage") or {}).get("total_tokens")
+                    async for event in provider_events(
+                        client, provider, key, dict(model=model, messages=messages, tools=schemas, max_tokens=700),
+                        stream=form.stream, account=(uid, month), channel="private",
+                    ):
+                        if event["type"] == "delta":
+                            yield event
+                        else:
+                            message = event["message"]
                 except (
                     httpx.HTTPError,
                     ValueError,
@@ -492,22 +460,7 @@ async def ask(form: Ask, user=Depends(ai_user)):
                     TypeError,
                     AttributeError,
                 ) as exc:
-                    if isinstance(exc, httpx.ConnectError) or (
-                        isinstance(exc, httpx.HTTPStatusError)
-                        and exc.response.status_code in {400, 401, 402, 403, 404, 422, 429}
-                    ):
-                        with transaction(True) as db:
-                            db.execute(
-                                "UPDATE ai_usage SET tokens=tokens-? WHERE user_id=? AND month=?",
-                                (held, uid, month),
-                            )
                     raise HTTPException(502, provider_error(provider, exc)) from exc
-                if type(usage) is int and usage >= 0:
-                    with transaction(True) as db:
-                        db.execute(
-                            "UPDATE ai_usage SET tokens=tokens+? WHERE user_id=? AND month=?",
-                            (usage - held, uid, month),
-                        )
                 requested = message.get("tool_calls") or []
                 if not requested:
                     answer = message.get("content")

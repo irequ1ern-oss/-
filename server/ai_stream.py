@@ -9,7 +9,8 @@ async def completion_events(response):
     calls = {}
     usage = None
     count = 0
-    finished = False
+    finished = None
+    refused = False
     async for line in response.aiter_lines():
         if not line.startswith("data:"):
             continue
@@ -28,6 +29,7 @@ async def completion_events(response):
             if choice.get("index", 0) != 0:
                 continue
             delta = choice.get("delta") or {}
+            refused = refused or bool(delta.get("refusal"))
             piece = delta.get("content") or ""
             if piece:
                 text += piece
@@ -52,7 +54,7 @@ async def completion_events(response):
                         field
                     ) or ""
             if choice.get("finish_reason"):
-                finished = True
+                finished = choice["finish_reason"]
     if not finished:
         raise ValueError("Соединение с моделью прервалось")
     ordered = [calls[k] for k in sorted(calls)]
@@ -62,4 +64,6 @@ async def completion_events(response):
         "type": "message",
         "message": {"content": text or None, "tool_calls": ordered},
         "usage": usage,
+        "finish": finished,
+        "refused": refused,
     }

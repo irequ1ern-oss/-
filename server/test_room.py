@@ -19,7 +19,8 @@ class RoomTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        env = patch.dict(os.environ, REQUIEM_DB=tmp.name + "/room.db", REQUIEM_ORIGIN=ORIGIN)
+        env = patch.dict(os.environ, REQUIEM_DB=tmp.name + "/room.db", REQUIEM_ORIGIN=ORIGIN,
+                         HTTP_PROXY='', HTTPS_PROXY='', ALL_PROXY='', http_proxy='', https_proxy='', all_proxy='')
         env.start()
         self.addCleanup(env.stop)
         self.client = TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN})
@@ -105,7 +106,6 @@ class RoomTests(unittest.TestCase):
 
     def provider(self, calls, on_request=None):
         env = patch.dict(os.environ, SHAY_PROVIDER='openrouter',
-                         HTTP_PROXY='', HTTPS_PROXY='', ALL_PROXY='', http_proxy='', https_proxy='', all_proxy='',
                          SHAY_OPENROUTER_KEY='fixture', SHAY_OPENROUTER_MODELS='fixture')
         env.start()
         self.addCleanup(env.stop)
@@ -249,3 +249,47 @@ class RoomTests(unittest.TestCase):
         self.assertEqual(react("🔥").status_code, 404)
         with transaction() as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM room_reactions").fetchone()[0], 0)
+
+    def test_free_mention_retries_only_empty_and_charges_usage(self):
+        self.login("alpha")
+        calls = []
+        async def fake(client, url, json, headers):
+            calls.append(json)
+            msg = {"content": None, "reasoning":"private"} if len(calls)==1 else {"content":"Ответ"}
+            return httpx.Response(200, request=httpx.Request("POST",url), json={
+                "choices":[{"message":msg,"finish_reason":"length" if len(calls)==1 else "stop"}],
+                "usage":{"total_tokens":13}})
+        with patch.dict(os.environ, SHAY_PROVIDER='openrouter', SHAY_OPENROUTER_KEY='fixture',
+                        SHAY_OPENROUTER_MODELS="openrouter/free"), patch.object(httpx.AsyncClient, "post", fake):
+            mid = self.post(text="@nyx вопрос").json()["id"]
+            self.assertEqual(self.action("retry", mid).status_code, 409)
+        self.assertEqual(len(calls), 2)
+        self.assertGreater(calls[0]["max_tokens"], 900)
+        self.assertNotIn("tools", calls[1])
+        page = self.client.get("/api/room").json()["messages"]
+        self.assertEqual([m["text"] for m in page], ["@nyx вопрос", "Ответ"])
+        with transaction() as db:
+            self.assertEqual(db.execute("SELECT tokens FROM ai_usage").fetchone()[0], 26)
+
+    def test_only_author_can_retry_failed_question_and_no_replay_after_success(self):
+        self.login("alpha")
+        calls = []
+        async def reject(client, url, json, headers):
+            calls.append(json)
+            return httpx.Response(429, request=httpx.Request("POST",url), text="private diagnostic")
+        with patch.dict(os.environ, SHAY_PROVIDER='openrouter', SHAY_OPENROUTER_KEY='fixture',
+                        SHAY_OPENROUTER_MODELS="openrouter/free"), patch.object(httpx.AsyncClient, "post", reject):
+            mid = self.post(text="@nyx вопрос").json()["id"]
+        self.assertEqual(len(calls), 1)
+        with transaction() as db:
+            self.assertEqual(db.execute("SELECT tokens FROM ai_usage").fetchone()[0], 0)
+        self.assertIn("Лимит", self.client.get("/api/room").json()["messages"][0]["failure"])
+        self.login("beta")
+        self.assertIsNone(self.client.get("/api/room").json()["messages"][0]["failure"])
+        self.assertEqual(self.action("retry", mid).status_code, 409)
+        self.login("alpha")
+        with self.provider(calls):
+            self.assertEqual(self.action("retry", mid).status_code, 200)
+            self.assertEqual(self.action("retry", mid).status_code, 409)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(len(self.client.get("/api/room").json()["messages"]), 2)

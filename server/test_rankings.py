@@ -75,6 +75,12 @@ class RankingTests(unittest.TestCase):
                                (stamp+lesson["start"], json.dumps(dict(lesson, status=mark)), int(status=="absent")))
                 if stamp == "2026-12-11":
                     previous = len(day)
+            # Reset (null) restores the base timetable. An empty list cancels the day.
+            db.execute("INSERT INTO public_calendar VALUES('2026-12-11',1,'null','now')")
+            self.assertEqual(board(db, 1, "absences", 7, today)["own"]["absent"], previous + 1)
+            db.execute("UPDATE public_calendar SET body='[]' WHERE date='2026-12-11'")
+            self.assertEqual(board(db, 1, "absences", 7, today)["own"]["absent"], 1)
+            db.execute("UPDATE public_calendar SET body='null' WHERE date='2026-12-11'")
             absence = board(db, 1, "absences", 7, today)["own"]
             self.assertEqual(absence, dict(absent=previous+1, missedDays=1, late=1, lost=(previous+1)*45))
             before = board(db, 1, "journal", 7, today)["own"]

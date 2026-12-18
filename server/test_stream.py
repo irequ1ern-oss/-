@@ -192,15 +192,53 @@ class StreamTest(TestCase):
         from .ai_probe import check_free_route
         requests = []
         frames = [[chunk({"content": "5"}, "stop")]]
+        async def fake_room(client, url, json, headers):
+            self.assertNotIn("tools", json)
+            self.assertIn("@nyx", json["messages"][-1]["content"])
+            return httpx.Response(200, request=httpx.Request("POST", url),
+                                  json={"choices":[{"message":{"content":"5"}}]})
         with patch.dict(os.environ, SHAY_PROVIDER="openrouter", SHAY_OPENROUTER_KEY="fixture",
                         SHAY_OPENROUTER_MODELS="openrouter/free", SHAY_PROBE_UNTIL="1"), patch(
             "httpx.AsyncClient.stream", fixture_stream(frames, requests)
         ):
-            asyncio.run(check_free_route())
+            with patch("httpx.AsyncClient.post") as post:
+                asyncio.run(check_free_route())
+                post.assert_not_called()
             self.assertFalse(requests)
             os.environ["SHAY_PROBE_UNTIL"] = str(int(time.time()) + 120)
-            with self.assertLogs("uvicorn.error", level="INFO") as logs:
+            with patch("httpx.AsyncClient.post", fake_room), self.assertLogs("uvicorn.error", level="INFO") as logs:
                 asyncio.run(check_free_route())
-            self.assertIn("answer verified", logs.output[0])
+            self.assertEqual(sum("answer verified" in line for line in logs.output), 2)
             self.assertEqual(len(requests[0]), 1)
             self.assertEqual(self.c.get("/api/ai/history").json(), [])
+
+    def test_free_reasoning_only_then_text_charges_both_once(self):
+        requests = []
+        frames = [
+            [chunk({"reasoning": "secret"}, "length"), {"usage":{"total_tokens":701}}],
+            [chunk({"content":"Пять"}, "stop"), {"usage":{"total_tokens":32}}],
+        ]
+        with patch.dict(os.environ, SHAY_PROVIDER="openrouter", SHAY_OPENROUTER_KEY="fixture",
+                        SHAY_OPENROUTER_MODELS="openrouter/free"), patch(
+            "httpx.AsyncClient.stream", fixture_stream(frames, requests)
+        ):
+            result = self.c.post("/api/ai/ask", json={"text":"2+3?", "stream":True})
+        self.assertEqual(len(requests), 2)
+        self.assertNotIn("secret", result.text)
+        self.assertEqual(json.loads(result.text.splitlines()[-1])["answer"], "Пять")
+        self.assertEqual(len(self.c.get("/api/ai/history").json()), 1)
+        with transaction() as db:
+            self.assertEqual(db.execute("SELECT tokens FROM ai_usage").fetchone()[0], 733)
+
+    def test_never_retry_refusal_or_visible_partial(self):
+        for frame in [chunk({}, "content_filter"), chunk({"refusal":"private"}, "stop"),
+                      chunk({"content":"partial"})]:
+            requests = []
+            with patch.dict(os.environ, SHAY_PROVIDER="openrouter", SHAY_OPENROUTER_KEY="fixture",
+                            SHAY_OPENROUTER_MODELS="openrouter/free"), patch(
+                "httpx.AsyncClient.stream", fixture_stream([[frame]], requests)
+            ):
+                result = self.c.post("/api/ai/ask", json={"text":"2+3?", "stream":True})
+            self.assertEqual(len(requests), 1)
+            self.assertEqual(json.loads(result.text.splitlines()[-1])["type"], "error")
+        self.assertEqual(self.c.get("/api/ai/history").json(), [])

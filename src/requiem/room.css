@@ -507,3 +507,27 @@
   width: max-content;
   font-size: 0.9rem;
 }
+
+.rq-shell .room-msg button.room-retry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  clear: both;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 0 0;
+  margin-top: 8px;
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid #ffc8dd36;
+  background: none;
+  color: #ffdaea;
+  font-size: 0.84rem;
+  text-align: left;
+}
+.rq-shell .room-retry strong {
+  color: #fff3f7;
+  font-weight: 600;
+}

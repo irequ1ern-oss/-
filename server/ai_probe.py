@@ -7,8 +7,9 @@ import time
 
 import httpx
 
-from .ai_config import PROVIDERS, available_models, default_provider
-from .ai_stream import completion_events
+from .ai_config import available_models, default_provider
+from .ai_request import provider_events
+from . import room_ai
 from .assistant import tools_schema
 
 
@@ -22,25 +23,31 @@ async def check_free_route():
     if default_provider() != "openrouter" or {"provider": "openrouter", "model": model} not in available_models():
         log.warning("NYX provider check: free route unavailable")
         return
-    try:
-        async with asyncio.timeout(55), httpx.AsyncClient(timeout=25) as client:
-            async with client.stream(
-                "POST", PROVIDERS["openrouter"] + "/chat/completions",
-                headers={"Authorization": "Bearer " + os.environ["SHAY_OPENROUTER_KEY"].strip()},
-                json=dict(
-                    model=model, max_tokens=700, stream=True, stream_options={"include_usage": True},
-                    messages=[{"role": "user", "content": "Сколько будет два плюс три? Ответь только цифрой. Не используй инструменты."}],
-                    tools=tools_schema(),
-                ),
-            ) as response:
-                async for event in completion_events(response):
-                    if event["type"] == "message":
-                        content = event["message"].get("content") or ""
-                        if content.strip() == "5":
-                            log.info("NYX provider check: stream complete, answer verified")
-                        else:
-                            log.warning("NYX provider check: unexpected answer")
-    except httpx.HTTPStatusError as exc:
-        log.warning("NYX provider check: HTTP %s", exc.response.status_code)
-    except Exception as exc:
-        log.warning("NYX provider check: %s", type(exc).__name__)
+    prompt = "Сколько будет два плюс три? Ответь только цифрой. Не используй инструменты."
+
+    async def verify(stream):
+        channel = "stream" if stream else "room"
+        try:
+            async with asyncio.timeout(65), httpx.AsyncClient(timeout=40) as client:
+                if stream:
+                    payload = dict(model=model, messages=[dict(role="user", content=prompt)],
+                                   tools=tools_schema())
+                    async for event in provider_events(
+                        client, "openrouter", os.environ["SHAY_OPENROUTER_KEY"].strip(), payload,
+                        stream=True, account=None, channel="probe-stream",
+                    ):
+                        if event["type"] == "message":
+                            content = event["message"].get("content") or ""
+                else:
+                    content = await room_ai.complete(
+                        client, {"provider": "openrouter", "model": model}, None, room_ai.SYSTEM, "",
+                        [dict(author="test", id=1, nyx=False, text="@nyx " + prompt)],
+                    )
+                result = "answer verified" if content.strip() == "5" else "unexpected answer"
+                log.info("NYX provider check: %s complete, %s", channel, result)
+        except httpx.HTTPStatusError as exc:
+            log.warning("NYX provider check: %s HTTP %s", channel, exc.response.status_code)
+        except Exception as exc:
+            log.warning("NYX provider check: %s %s", channel, type(exc).__name__)
+
+    await asyncio.gather(verify(True), verify(False))

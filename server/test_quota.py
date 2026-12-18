@@ -6,7 +6,7 @@ from unittest.mock import patch
 from fastapi import HTTPException
 
 from .ai_config import check_quota_owner
-from .assistant import reserve
+from .ai_request import reserve
 from .db import migrate, transaction
 
 

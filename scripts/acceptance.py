@@ -256,6 +256,16 @@ def check(page, context, origin, database):
     page.get_by_role("button", name="Позвать NYX").click()
     expect(page.locator(".room-form textarea")).to_have_value("@nyx ")
     expect(page.locator(".room-msg")).to_have_count(1)
+    # The fixture has no provider. Only the author can see and retry a failed mention.
+    page.locator(".room-form textarea").fill("@nyx привет")
+    page.locator(".room-send").click()
+    expect(page.locator(".room-retry")).to_contain_text("Повторить")
+    expect(peer.locator(".room-msg")).to_have_count(2)
+    expect(peer.locator(".room-retry")).to_have_count(0)
+    with page.expect_response("**/api/room/retry") as retry:
+        page.locator(".room-retry").click()
+    assert retry.value.ok
+    expect(page.locator(".room-msg")).to_have_count(2)
     peer.close()
     page.get_by_role("button", name="Назад", exact=True).click()
     expect(cover).to_be_visible()
@@ -724,7 +734,7 @@ def main():
     with tempfile.TemporaryDirectory() as temp:
         database = str(Path(temp) / "acceptance.sqlite3")
         env = {
-            **os.environ,
+            **{k: v for k, v in os.environ.items() if not k.startswith("SHAY_")},
             "REQUIEM_DB": database,
             "REQUIEM_ORIGIN": origin,
             "NYX_SUBJECT_TEACHERS": '{"mdk0601":"Тест А.","history":"Тест Б.","mdk0401":"Тест А."}',
