@@ -4,10 +4,12 @@ import { useRef } from 'preact/hooks';
 export function WeekStrip({
   date,
   today,
+  changed,
   select,
 }: {
   date: string;
   today: string;
+  changed?: string[];
   select: (d: string) => void;
 }) {
   const start = startOfWeek(date);
@@ -39,6 +41,10 @@ export function WeekStrip({
         return (
           <button
             key={d}
+            data-changed={changed?.includes(d)}
+            aria-description={
+              changed?.includes(d) ? 'Расписание изменено' : undefined
+            }
             aria-current={d === today ? 'date' : undefined}
             aria-pressed={d === date}
             aria-label={day + ' ' + d.split('-').reverse().join('.')}

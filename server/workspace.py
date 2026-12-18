@@ -8,6 +8,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field, ValidationError
 
+from .substitutions import bulletin, changed_week
 from .achievements import collection, unlock, leaderboard
 from .auth import current, catalog_editor, role, permissions
 from .auto_attendance import catch_up
@@ -266,6 +267,8 @@ def workspace(day: date | None = None, user=Depends(current), schema_revision: s
             records=rows,
             subjects=catalog,
             lessons=ls,
+            substitutions=bulletin(db, day),
+            changed_days=changed_week(db, day),
             tomorrow=lessons(db, day + timedelta(days=1)),
             stats=stats,
             tasks=tasks,

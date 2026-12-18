@@ -73,7 +73,8 @@ def validate(items, catalog):
 
 def save(db, uid, day, version, raw, new, reason, **event):
     detail = dict(day=str(day), version=version+1, previous=raw, lessons=new, reason=reason, **event)
-    audit(db, uid, "calendar", detail)
+    if uid is not None:
+        audit(db, uid, "calendar", detail)
     db.execute("INSERT INTO schedule_history(day,author_id,at,move_id,detail) VALUES(?,?,?,?,?)",
                (str(day), uid, now(), event.get("move_id"), json.dumps(detail, ensure_ascii=False)))
     db.execute(
@@ -111,7 +112,8 @@ def admin_day(day: date, user=Depends(schedule_editor)):
 def schedule_history(day: date, user=Depends(current)):
     with transaction() as db:
         return [dict(at=r["at"], author=r["username"], **json.loads(r["detail"])) for r in db.execute(
-            """SELECT a.at,a.detail,COALESCE(u.username,'Удалённый аккаунт') AS username
+            """SELECT a.at,a.detail,CASE WHEN json_extract(a.detail,'$.source')='ptk-218' THEN 'ПТК'
+                 ELSE COALESCE(u.username,'Удалённый аккаунт') END AS username
                FROM schedule_history a LEFT JOIN users u ON u.id=a.author_id
                WHERE a.day=? ORDER BY a.id DESC LIMIT 100""", (str(day),))]
 

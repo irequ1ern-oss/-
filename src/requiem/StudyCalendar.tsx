@@ -251,6 +251,7 @@ export function StudyCalendar({
                 key={day.date}
                 data-date={day.date}
                 data-off={!day.lessons}
+                data-changed={day.changed}
                 data-dim={!!active && !day[active] && day.date !== date}
                 style={{
                   '--row': Math.floor(
@@ -320,7 +321,7 @@ export function StudyCalendar({
               </button>
             </div>
           )}
-          {current?.changed && (
+          {current?.changed && !desk?.substitutions && (
             <small class="cal-changed">Расписание изменено</small>
           )}
         </>

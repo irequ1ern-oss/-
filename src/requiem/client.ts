@@ -96,7 +96,16 @@ export interface Stat {
     count: number;
   };
 }
+export interface Substitution {
+  number: number;
+  start: string;
+  end: string;
+  previous: string | null;
+  subject: string | null;
+}
 export interface Desk {
+  changed_days?: string[];
+  substitutions?: { changes: Substitution[]; url: string; updated: string } | null;
   achievements?: Record<string, {value:number; goal:number; earned:string | null; subject:string|null}>;
   ai_models?: {provider:string; model:string}[];
   calendar_revision?: string;

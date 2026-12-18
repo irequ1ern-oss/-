@@ -1,4 +1,5 @@
 import { AttendanceFacts } from './AttendanceFacts';
+import { changeLabel, ChangeNote, Substitutions } from './Substitutions';
 import { Silk } from './Silk';
 import { WeekStrip } from './WeekStrip';
 import { roomLabel } from './DayLine';
@@ -178,7 +179,12 @@ export function Dashboard({
           </div>
         )}
       </div>
-      <WeekStrip date={d.date} today={clock.date} select={select} />
+      <WeekStrip
+        changed={d.changed_days}
+        date={d.date}
+        today={clock.date}
+        select={select}
+      />
       <div class="rq-grid ny-grid">
         <section data-panel="bells" class="rq-card wide">
           <Attendance
@@ -202,6 +208,12 @@ export function Attendance({
   initial,
   consumed,
 }: Props & { summary?: boolean; initial?: string; consumed?: () => void }) {
+  const [showChanges, toggleChanges] = useState(false);
+  const changes = d.substitutions?.changes ?? [];
+  const timeline = [
+    ...d.lessons,
+    ...changes.filter((change) => !change.subject),
+  ].sort((a, b) => a.start.localeCompare(b.start));
   const [active, choose] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -237,6 +249,7 @@ export function Attendance({
     return value?.data.subject === l.subject ? value : undefined;
   }
   const lesson = d.lessons.find((l) => l.start === active);
+  const replacement = changes.find((change) => change.start === active);
   const pair =
     pairsFor(d.lessons).find((g) => lesson && g.lessons.includes(lesson))
       ?.lessons ?? [];
@@ -326,6 +339,7 @@ export function Attendance({
                 d.lessons.length}
         </small>
       </div>
+      <Substitutions d={d} open={showChanges} toggle={toggleChanges} />
       {d.records
         .filter((r) => r.schedule_conflict && r.data.date === d.date)
         .map((r) => (
@@ -362,10 +376,33 @@ export function Attendance({
           </button>
         </div>
       )}
-      {d.lessons.length ? (
+      {timeline.length ? (
         <>
           <div class="ny-rows">
-            {d.lessons.map((l, i) => {
+            {timeline.map((l) => {
+              if (!('title' in l)) {
+                return (
+                  <div key={l.start} class="journal-row ptk-cancel">
+                    <button
+                      class="ny-lesson"
+                      aria-haspopup="dialog"
+                      onClick={() => toggleChanges(true)}
+                    >
+                      <time>
+                        {l.start}
+                        <small>{l.end}</small>
+                      </time>
+                      <i aria-hidden="true" />
+                      <span>
+                        <del>{l.previous && d.subjects[l.previous]?.short}</del>
+                      </span>
+                      <small class="ny-room">Отменён</small>
+                    </button>
+                  </div>
+                );
+              }
+              const change = changes.find((c) => c.start === l.start);
+              const i = d.lessons.indexOf(l);
               const gap = gapMinutes(d.lessons[i - 1], l);
               const current =
                 d.date === now.date &&
@@ -432,6 +469,7 @@ export function Attendance({
                         <i aria-hidden="true" />
                         <span>
                           <strong>{l.title}</strong>
+                          {change && <em>{changeLabel(change)}</em>}
                           {status === 'partial' && (
                             <small>
                               На уроке{' '}
@@ -508,6 +546,7 @@ export function Attendance({
       {lesson && (
         <Sheet title={lesson.title} close={() => choose(null)}>
           <div class="ny-detail">
+            {replacement && <ChangeNote d={d} change={replacement} />}
             <p>{d.subjects[lesson.subject]?.full}</p>
             <span>
               <Icon name="clock" size={17} />
