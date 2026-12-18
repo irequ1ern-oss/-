@@ -15,6 +15,7 @@ from .schedule_edits import save, snapshot, validate
 
 DOCUMENT = "https://docs.google.com/document/d/11vAqEhBSDcISBMptaWrREZM2PTlsk8uXJ3uafPx4TEs"
 GROUP = "218"
+POLL_SECONDS = 3 * 60 * 60
 SOURCE = "ptk-" + GROUP
 TIMES = [(a, b) for bell in BELLS for a, b in (
     (bell["start"], bell["pause"]), (bell["resume"], bell["end"]))]
@@ -232,6 +233,7 @@ async def scheduler():
     if os.getenv("NYX_PTK_GROUP") != GROUP:
         return
     pending = set()
+    LOG.info("NYX PTK 218 polling interval: %d seconds", POLL_SECONDS)
     while True:
         try:
             status = await asyncio.to_thread(sync, await fetch(), pending=pending)
@@ -240,4 +242,4 @@ async def scheduler():
             pending.clear()
             code = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else ""
             LOG.warning("NYX PTK 218 sync failed: %s %s", type(exc).__name__, code)
-        await asyncio.sleep(600)
+        await asyncio.sleep(POLL_SECONDS)
