@@ -5,7 +5,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException
 
 from .auth import current
-from .calendar import calendar_revision, day_range, resolved_lessons, school_now, subjects
+from .calendar import calendar_revision, day_range, resolved_lessons, school_now, special_events, subjects
 from .db import transaction
 from .auto_attendance import catch_up
 
@@ -44,6 +44,7 @@ def calendar_period(start: date, end: date, user=Depends(current)):
     for day in day_range(start, days):
         key = str(day)
         items = resolved_lessons(day, overrides.get(key), catalog)
+        events = special_events(day, overrides.get(key))
         ended = [l for l in items if day < today or day == today and l["end"] <= clock]
         marked = sum((key, l["start"], l["end"], l["subject"]) in marks for l in ended)
         counts = dict(present=0, absent=0, excused=0, pending=0, automatic=0)
@@ -59,7 +60,8 @@ def calendar_period(start: date, end: date, user=Depends(current)):
         result.append({
             **counts, "tracked": tracked,
             "date": key, "lessons": len(items), "completed": len(ended), "marked": marked,
-            "changed": overrides.get(key) is not None,
+            "changed": overrides.get(key) is not None or bool(events),
+            "events": events,
             "start": items[0]["start"] if items else None,
             "end": items[-1]["end"] if items else None,
             "subjects": list(dict.fromkeys(l["title"] for l in items)),

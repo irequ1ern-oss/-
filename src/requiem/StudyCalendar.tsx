@@ -27,7 +27,9 @@ function dayLabel(d: Day) {
       weekday: 'long',
       timeZone: 'UTC',
     }),
-    d.lessons ? 'Уроков ' + d.lessons : 'Нет занятий',
+    d.events?.length
+      ? d.events.map((e) => [e.when || e.start, e.title].join(' ')).join('. ')
+      : d.lessons ? 'Уроков ' + d.lessons : 'Нет занятий',
     ...metrics.map(([key, label]) => (d[key] ? label + ' ' + d[key] : '')),
     d.automatic ? 'Автоматически ' + d.automatic : '',
     d.changed ? 'Расписание изменено' : '',
@@ -250,7 +252,7 @@ export function StudyCalendar({
               <button
                 key={day.date}
                 data-date={day.date}
-                data-off={!day.lessons}
+                data-off={!day.lessons && !day.events?.length}
                 data-changed={day.changed}
                 data-dim={!!active && !day[active] && day.date !== date}
                 style={{

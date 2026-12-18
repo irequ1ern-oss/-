@@ -13,7 +13,7 @@ from .ai_request import EmptyAnswer, provider_events
 from .ai_config import ai_unlimited, available_models, default_provider
 from pydantic import Field, ValidationError
 from .auth import ai_user, throttle
-from .calendar import school_now, lessons, minute, subjects
+from .calendar import day_events, school_now, lessons, minute, subjects
 from .db import transaction, records, audit, now
 from .models import Model, Title, Clock
 from .engine import (
@@ -265,10 +265,12 @@ def tool(db, uid, name, raw):
             strategy=strategy["title"],
         )
     if name == "get_schedule":
-        return ls
+        return day_events(db, day) or ls
     if name == "get_schedule_changes":
+        events = day_events(db, day)
         return dict(
-            changed=bool(
+            events=events,
+            changed=bool(events) or bool(
                 db.execute(
                     "SELECT 1 FROM public_calendar WHERE date=? AND body != 'null'", (str(day),)
                 ).fetchone()

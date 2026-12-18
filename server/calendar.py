@@ -21,7 +21,42 @@ def minute(clock):
     return h * 60 + m
 
 
+# Only confirmed dates for group 218. No end times or lesson attendance
+# can be inferred from an exam start or a visit after the exam.
+SPECIAL_DAYS = {
+    "2026-12-22": [
+        dict(kind="exam", title=SUBJECTS["mss"]["full"], start="10:00", room="27",
+             code="ОП.02"),
+        dict(kind="visit", title="Получение пропусков", when="После экзамена",
+             note="Всей группой идём на завод за пропусками."),
+    ],
+    "2026-12-24": [
+        dict(kind="exam", title=SUBJECTS["matved"]["full"], start="10:00", room="28",
+             code="ОП.05", note="В ведомости указано 24 декабря, но день недели подписан как вторник. Уточни дату у куратора."),
+    ],
+    "2027-01-12": [
+        dict(kind="practice", title="Начало практики на заводе", start="09:00",
+             note="Пн и вт — на заводе, остальные учебные дни — в колледже. Дальнейший график уточнят на месте."),
+    ],
+}
+
+
+def special_events(day, override=None):
+    if override is not None or os.getenv("NYX_PTK_GROUP") != "218":
+        return []
+    return SPECIAL_DAYS.get(str(day), [])
+
+
+def day_events(db, day):
+    if not special_events(day):
+        return []
+    row = db.execute("SELECT body FROM public_calendar WHERE date=?", (str(day),)).fetchone()
+    return special_events(day, json.loads(row[0]) if row else None)
+
+
 def base_day(day):
+    if special_events(day):
+        return []
     key = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")[day.weekday()]
     return SCHEDULE["week"].get(key, [])
 
@@ -114,5 +149,6 @@ def calendar_revision(db):
         "(SELECT COALESCE(SUM(version),0) FROM catalog)"
     ).fetchone()
     defaults = os.getenv("NYX_SUBJECT_TEACHERS", "")
-    revision = hashlib.sha256(defaults.encode()).hexdigest()[:16]
+    events = SPECIAL_DAYS if os.getenv("NYX_PTK_GROUP") == "218" else {}
+    revision = hashlib.sha256((defaults + json.dumps(events)).encode()).hexdigest()[:16]
     return f"{history}-{catalog}-{revision}"

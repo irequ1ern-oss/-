@@ -9,7 +9,8 @@ from html.parser import HTMLParser
 
 import httpx
 
-from .calendar import BELLS, base_day, intervals, school_now, subjects
+from .calendar import (BELLS, SPECIAL_DAYS, base_day, day_events, day_range, intervals,
+                       school_now, special_events, subjects)
 from .db import transaction
 from .schedule_edits import save, snapshot, validate
 
@@ -160,9 +161,10 @@ def bulletin(db, day):
 
 def changed_week(db, day):
     start = day - timedelta(days=day.weekday())
-    return [row[0] for row in db.execute(
+    changed = {row[0] for row in db.execute(
         """SELECT date FROM public_calendar WHERE date BETWEEN ? AND ? AND body != 'null'
-           ORDER BY date""", (str(start), str(start + timedelta(days=6))))]
+           ORDER BY date""", (str(start), str(start + timedelta(days=6))))}
+    return sorted(changed | {str(d) for d in day_range(start, 7) if special_events(d)})
 
 
 def sync(html, today=None, pending=None):
@@ -175,6 +177,8 @@ def sync(html, today=None, pending=None):
     report = []
     withdrawals = set()
     for day, rows in sheet.tables:
+        if special_events(day):
+            continue
         if not today <= day <= today + timedelta(days=14):
             continue
         if (sum(d == day for d, _ in sheet.tables) != 1 or
@@ -232,6 +236,9 @@ async def fetch():
 async def scheduler():
     if os.getenv("NYX_PTK_GROUP") != GROUP:
         return
+    with transaction() as db:
+        active = [d for d in SPECIAL_DAYS if day_events(db, d)]
+        LOG.info("NYX PTK 218 special days: %s", ", ".join(active))
     pending = set()
     LOG.info("NYX PTK 218 polling interval: %d seconds", POLL_SECONDS)
     while True:

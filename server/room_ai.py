@@ -12,7 +12,7 @@ from fastapi import HTTPException
 from .ai_config import ai_unlimited, available_models
 from .ai_request import EmptyAnswer, provider_events
 from .auth import permissions, throttle
-from .calendar import day_range, resolved_lessons, school_now, subjects
+from .calendar import day_range, resolved_lessons, school_now, special_events, subjects
 from .db import now, transaction
 
 TIMEOUT = 120
@@ -102,7 +102,7 @@ def check_room_style():
 
 # Only send the shared timetable for relevant turns, never profile overrides or teacher names.
 SCHEDULE_TOPIC = re.compile(
-    r"\b(?:расписани\w*|замен\w*|перенос\w*|перенес\w*|отмен\w*|пар(?:а|ы|е|у|ой|ами|ах)?|"
+    r"\b(?:экзамен\w*|практик\w*|завод\w*|пропуск\w*|расписани\w*|замен\w*|перенос\w*|перенес\w*|отмен\w*|пар(?:а|ы|е|у|ой|ами|ах)?|"
     r"урок\w*|заняти\w*|кабинет\w*|каб|аудитори\w*|звонк\w*|перемен\w*|прогул\w*|"
     r"во сколько (?:начинаем|учимся|заканчиваем|приходить)|к скольки|"
     r"что (?:у нас )?(?:завтра|сегодня|послезавтра)|учимся)\b", re.IGNORECASE,
@@ -118,9 +118,11 @@ def group_timetable(db, today):
     for day in days:
         raw = overrides.get(str(day))
         slots = resolved_lessons(day, raw, catalog)
+        events = special_events(day, raw)
         week[str(day)] = dict(
             weekday=("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")[day.weekday()],
-            changed=raw is not None,
+            changed=raw is not None or bool(events),
+            events=events,
             lessons=[[v["start"], v["end"], v["title"][:60], v["room"][:48]] for v in slots],
         )
     return week

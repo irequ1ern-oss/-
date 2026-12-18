@@ -103,7 +103,17 @@ export interface Substitution {
   previous: string | null;
   subject: string | null;
 }
+export interface StudyEvent {
+  kind: 'exam' | 'visit' | 'practice';
+  title: string;
+  start?: string;
+  when?: string;
+  code?: string;
+  room?: string;
+  note?: string;
+}
 export interface Desk {
+  events?: StudyEvent[];
   changed_days?: string[];
   substitutions?: { changes: Substitution[]; url: string; updated: string } | null;
   achievements?: Record<string, {value:number; goal:number; earned:string | null; subject:string|null}>;

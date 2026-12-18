@@ -1,5 +1,6 @@
 import { AttendanceFacts } from './AttendanceFacts';
 import { changeLabel, ChangeNote, Substitutions } from './Substitutions';
+import { EventCover, EventList } from './StudyEvents';
 import { Silk } from './Silk';
 import { Weather } from './Weather';
 import { WeekStrip } from './WeekStrip';
@@ -145,7 +146,9 @@ export function Dashboard({
         <h1 class="ny-day-label">
           Расписание · {d.date.split('-').reverse().join('.')}
         </h1>
-        {onDate && first && !ended ? (
+        {d.events?.length ? (
+          <EventCover date={d.date} event={d.events[0]} />
+        ) : onDate && first && !ended ? (
           <div class="ny-live">
             <LessonTimer
               lessons={d.lessons}
@@ -313,6 +316,9 @@ export function Attendance({
         setBusy(false);
       }
     });
+  }
+  if (d.events?.length) {
+    return <EventList date={d.date} events={d.events} summary={summary} />;
   }
   return (
     <section class={'rq-journal ' + (summary ? 'ny-summary' : 'rq-card')}>

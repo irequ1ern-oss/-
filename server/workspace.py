@@ -13,7 +13,7 @@ from .achievements import collection, unlock, leaderboard
 from .auth import current, catalog_editor, role, permissions
 from .auto_attendance import catch_up
 from .ai_config import available_models
-from .calendar import calendar_revision, subjects, lessons, minute, school_now, day_range
+from .calendar import calendar_revision, day_events, subjects, lessons, minute, school_now, day_range
 from .db import transaction, records, now, audit
 from .engine import (
     group,
@@ -267,6 +267,7 @@ def workspace(day: date | None = None, user=Depends(current), schema_revision: s
             records=rows,
             subjects=catalog,
             lessons=ls,
+            events=day_events(db, day),
             substitutions=bulletin(db, day),
             changed_days=changed_week(db, day),
             tomorrow=lessons(db, day + timedelta(days=1)),

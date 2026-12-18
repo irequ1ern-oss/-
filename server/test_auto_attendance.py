@@ -35,6 +35,40 @@ class AutoAttendanceTest(unittest.TestCase):
         with transaction() as db:
             return records(db, uid)
 
+    @patch.dict(os.environ, NYX_PTK_GROUP="218")
+    def test_events_replace_lessons_without_automatic_absences(self):
+        from .calendar import day_events
+        from .room_ai import group_timetable
+        from .substitutions import changed_week
+
+        exam = date(2026, 12, 22)
+        with transaction(True) as db:
+            db.execute("UPDATE users SET attendance_from='2026-12-22'")
+            self.assertEqual(changed_week(db, exam), ["2026-12-22", "2026-12-24"])
+            week = group_timetable(db, exam)
+            self.assertEqual(week[str(exam)]["lessons"], [])
+            first, visit = week[str(exam)]["events"]
+            self.assertEqual((first["code"], first["start"], first["room"]), ("ОП.02", "10:00", "27"))
+            self.assertEqual(visit["when"], "После экзамена")
+            self.assertNotIn("start", visit)
+            second, = week["2026-12-24"]["events"]
+            self.assertEqual((second["code"], second["start"], second["room"]), ("ОП.05", "10:00", "28"))
+            self.assertTrue(week["2026-12-23"]["lessons"])
+            practice, = day_events(db, date(2027, 1, 12))
+            self.assertEqual((practice["kind"], practice["start"]), ("practice", "09:00"))
+            self.assertNotIn("end", practice)
+            self.assertTrue(lessons(db, date(2027, 1, 13)))
+        for uid in (1, 2):
+            close_days(uid, date(2027, 1, 13))
+            dates = {r["data"]["date"] for r in self.rows(uid)}
+            self.assertIn("2026-12-23", dates)
+            self.assertFalse(dates & {"2026-12-22", "2026-12-24", "2027-01-12"})
+        with transaction(True) as db:
+            db.execute("INSERT INTO public_calendar VALUES('2026-12-22',1,'[]','now')")
+            self.assertEqual(day_events(db, exam), [])
+            with patch.dict(os.environ, NYX_PTK_GROUP="other"):
+                self.assertTrue(lessons(db, date(2026, 12, 24)))
+
     def test_midnight_and_concurrent_catchup(self):
         close_days(1, date(2026, 11, 26))
         self.assertFalse(self.rows())

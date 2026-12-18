@@ -1,0 +1,53 @@
+.ny-end.ny-event-cover {
+  gap: 0;
+}
+.ny-event-cover time {
+  font:
+    300 clamp(3.6rem, min(19.8vw, 9.3svh), 5.9rem)/1.16 Onest,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.06em;
+}
+.ny-events .ny-event {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  gap: 14px;
+  padding: 1.12rem 0;
+  align-items: start;
+}
+.ny-event + .ny-event {
+  border-top: 1px solid var(--line);
+}
+.ny-event-symbol {
+  display: grid;
+  place-items: center;
+  height: 42px;
+  border-radius: 15px;
+  color: var(--rose);
+  background: linear-gradient(135deg, #d8588133, #bb2c5e0f);
+  box-shadow: inset 0 0 0 1px #ffcfde1a;
+}
+.ny-events .ny-event small {
+  color: var(--rose);
+  font-size: 0.82rem;
+}
+.ny-events .ny-event h3 {
+  font:
+    520 1.12rem/1.35 Onest,
+    sans-serif;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  margin: 0.28rem 0 0;
+}
+.ny-events .ny-event p {
+  margin: 0.35rem 0 0;
+  font-size: 0.92rem;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.ny-events .ny-event .ny-event-warning {
+  color: #f3d09f;
+  margin-top: 0.85rem;
+  padding-left: 0.75rem;
+  border-left: 2px solid #e6af6b66;
+}
