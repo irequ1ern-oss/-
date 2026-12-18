@@ -36,6 +36,20 @@ class ClosedAccessTests(unittest.TestCase):
     def account(self):
         return self.client.get('/api/admin/accounts').json()[1]
 
+    @patch.dict(os.environ, SHAY_UNLIMITED="1")
+    def test_unlimited_policy_preserves_saved_limit(self):
+        self.login("operator")
+        with transaction(True) as db:
+            db.execute("UPDATE users SET token_limit=350 WHERE username='participant'")
+        r = self.account()
+        self.assertTrue(r["ai_unlimited"])
+        self.assertIsNone(r["token_limit"])
+        form = dict(role="Member", blocked=False, ai=True, schedule=False, catalog=False,
+                    revision=r["revision"], token_limit=None)
+        self.assertEqual(self.client.post(f"/api/admin/accounts/{r['id']}/policy", json=form).status_code, 200)
+        with patch.dict(os.environ, SHAY_UNLIMITED="0"):
+            self.assertEqual(self.account()["token_limit"], 350)
+
     def test_block_revoke_reset_and_grants(self):
         self.login('participant')
         old = self.client.cookies.get('__Host-requiem')

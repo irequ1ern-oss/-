@@ -2,6 +2,8 @@
 
 import json
 
+from .ai_config import ai_unlimited
+
 
 async def completion_events(response):
     response.raise_for_status()
@@ -33,7 +35,7 @@ async def completion_events(response):
             piece = delta.get("content") or ""
             if piece:
                 text += piece
-                if len(text) > 16000:
+                if len(text) > 16000 and not ai_unlimited():
                     raise ValueError("Слишком длинный ответ")
                 yield {"type": "delta", "text": piece}
             for part in delta.get("tool_calls") or []:

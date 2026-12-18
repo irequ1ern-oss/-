@@ -28,6 +28,11 @@ def available_models():
 MAX_MONTHLY_TOKENS = 100_000_000
 
 
+def ai_unlimited():
+    """Temporary group-wide override. Preserve saved quotas for later use."""
+    return os.getenv("SHAY_UNLIMITED", "").strip() == "1"
+
+
 def maximum_owner(user):
     from .auth import role
 
@@ -36,6 +41,8 @@ def maximum_owner(user):
 
 
 def monthly_tokens(user):
+    if ai_unlimited():
+        return None
     if maximum_owner(user):
         return MAX_MONTHLY_TOKENS
     limit = int(os.getenv("SHAY_MONTHLY_TOKENS", "200000"))
@@ -47,6 +54,9 @@ def check_quota_owner():
     import logging
     from .db import transaction
 
+    if ai_unlimited():
+        logging.getLogger("uvicorn.error").info("NYX AI: user quotas disabled for all accounts")
+        return
     name = os.getenv("SHAY_MAX_QUOTA_OWNER", "").strip()
     if not name:
         return

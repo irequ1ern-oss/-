@@ -8,6 +8,7 @@ from typing import Literal
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
+from .ai_config import ai_unlimited
 from .auth import current, permissions, role, throttle
 from .room_ai import answer, FAILURES, TIMEOUT
 from .db import now, transaction
@@ -116,7 +117,6 @@ def send(form: Post, jobs: BackgroundTasks, user=Depends(current)):
     if not text or "\x00" in text:
         raise HTTPException(422, "Введи текст сообщения.")
     uid = user["id"]
-    throttle(f"room:{uid}", 40, 60)
     with transaction(True) as db:
         guard(db, form, user)
         old = db.execute("SELECT id,body FROM room_messages WHERE user_id=? AND nonce=?",
@@ -131,6 +131,8 @@ def send(form: Post, jobs: BackgroundTasks, user=Depends(current)):
             if not parent:
                 raise HTTPException(409, "Сообщение удалено. Убери цитату и отправь ещё раз.")
             mention = mention or bool(parent["bot_for"])
+        if not mention or not ai_unlimited():
+            throttle(f"room:{uid}", 40, 60, connection=db)
         if mention and not permissions(user)["ai"]:
             raise HTTPException(403, "Вызов NYX для этого аккаунта отключён.")
         message = db.execute(
@@ -145,7 +147,8 @@ def send(form: Post, jobs: BackgroundTasks, user=Depends(current)):
 @router.post("/retry")
 def retry(form: Target, jobs: BackgroundTasks, user=Depends(current)):
     uid = user["id"]
-    throttle(f"room:{uid}", 40, 60)
+    if not ai_unlimited():
+        throttle(f"room:{uid}", 40, 60)
     if not permissions(user)["ai"]:
         raise HTTPException(403, "Вызов NYX для этого аккаунта отключён.")
     with transaction(True) as db:

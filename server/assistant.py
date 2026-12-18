@@ -10,7 +10,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from .ai_request import EmptyAnswer, provider_events
-from .ai_config import available_models, default_provider
+from .ai_config import ai_unlimited, available_models, default_provider
 from pydantic import Field, ValidationError
 from .auth import ai_user, throttle
 from .calendar import school_now, lessons, minute, subjects
@@ -395,7 +395,8 @@ def apply(form: Key, user=Depends(ai_user)):
 async def ask(form: Ask, user=Depends(ai_user)):
     uid = user["id"]
     provider, model, key, conf = config(uid)
-    throttle("ai:" + str(uid), 12, 300)
+    if not ai_unlimited():
+        throttle("ai:" + str(uid), 12, 300)
     month = str(school_now().date())[:7]
     messages = [
         dict(
@@ -466,7 +467,8 @@ async def ask(form: Ask, user=Depends(ai_user)):
                     answer = message.get("content")
                     if not isinstance(answer, str) or not answer.strip():
                         raise HTTPException(502, "Модель вернула пустой ответ")
-                    answer = answer[:16000]
+                    if not ai_unlimited():
+                        answer = answer[:16000]
                     with transaction(True) as db:
                         db.execute(
                             "INSERT INTO chat(user_id,at,question,answer,tools) VALUES(?,?,?,?,?)",

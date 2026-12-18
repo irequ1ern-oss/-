@@ -50,3 +50,20 @@ class QuotaTests(unittest.TestCase):
                 with self.assertRaises(HTTPException) as error:
                     reserve(uid, "2026-12", 1)
                 self.assertEqual(error.exception.status_code, 429)
+
+    @patch.dict(os.environ, SHAY_UNLIMITED="1")
+    def test_all_roles_keep_usage_without_quota_and_respect_revocation(self):
+        for uid in range(1, 5):
+            reserve(uid, "2026-12", 100000001)
+        with transaction(True) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM ai_usage WHERE tokens=100000001").fetchone()[0], 4)
+            db.execute("UPDATE users SET ai_allowed=0 WHERE id=3")
+            db.execute("UPDATE users SET blocked=1 WHERE id=1")
+        for uid in (1, 3):
+            with self.assertRaises(HTTPException) as error:
+                reserve(uid, "2026-12", 1)
+            self.assertEqual(error.exception.status_code, 403)
+        with patch.dict(os.environ, SHAY_UNLIMITED="0"):
+            with self.assertRaises(HTTPException) as error:
+                reserve(2, "2026-12", 1)
+            self.assertEqual(error.exception.status_code, 429)

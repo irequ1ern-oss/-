@@ -4,7 +4,7 @@ import logging
 import httpx
 from fastapi import HTTPException
 
-from .ai_config import PROVIDERS, available_models, monthly_tokens
+from .ai_config import PROVIDERS, ai_unlimited, available_models, monthly_tokens
 from .ai_stream import completion_events
 from .db import transaction
 
@@ -23,8 +23,8 @@ def reserve(uid, month, amount):
         limit = monthly_tokens(user)
         db.execute("INSERT OR IGNORE INTO ai_usage VALUES(?,?,0)", (uid, month))
         if not db.execute(
-            "UPDATE ai_usage SET tokens=tokens+? WHERE user_id=? AND month=? AND tokens+?<=?",
-            (amount, uid, month, amount, limit),
+            "UPDATE ai_usage SET tokens=tokens+? WHERE user_id=? AND month=? AND (? IS NULL OR tokens+?<=?)",
+            (amount, uid, month, limit, amount, limit),
         ).rowcount:
             raise HTTPException(429, "Исчерпан личный месячный лимит токенов")
 
@@ -71,7 +71,10 @@ async def model_events(client, provider, key, payload, *, stream, account, chann
             request["max_tokens"] = 4096 if attempt else 3072
             if not attempt:
                 request["reasoning"] = {"effort": "minimal", "exclude": True}
-        held = len(json.dumps(request, ensure_ascii=False).encode()) + 1024 + request["max_tokens"]
+        # Keep bounded probes and internal summaries. User replies use provider defaults.
+        if ai_unlimited() and account and channel in ("private", "room"):
+            request.pop("max_tokens", None)
+        held = len(json.dumps(request, ensure_ascii=False).encode()) + 1024 + request.get("max_tokens", 0)
         if account:
             reserve(*account, held)
         charged = held

@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 import hashlib
 import hmac
 import os
@@ -59,9 +60,9 @@ def matches(password, encoded):
     return hmac.compare_digest(derive(password, bytes.fromhex(salt)), expected)
 
 
-def throttle(key, maximum, period):
+def throttle(key, maximum, period, *, connection=None):
     ts = int(time.time())
-    with transaction(True) as db:
+    with (transaction(True) if connection is None else nullcontext(connection)) as db:
         db.execute("DELETE FROM limits WHERE until<=?", (ts,))
         db.execute(
             "INSERT INTO limits VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET count=count+1",

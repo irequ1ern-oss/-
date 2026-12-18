@@ -10,7 +10,7 @@ from pydantic import Field
 from .auth import account_manager, permissions, role, hash_password, throttle
 from .db import audit, connect, transaction
 from .models import Model
-from .ai_config import MAX_MONTHLY_TOKENS, maximum_owner
+from .ai_config import MAX_MONTHLY_TOKENS, ai_unlimited, maximum_owner
 
 router = APIRouter(prefix="/api/admin/accounts")
 
@@ -24,7 +24,8 @@ def list_accounts(actor=Depends(account_manager)):
             FROM users u ORDER BY username COLLATE NOCASE""")
         return [dict(id=u["id"], username=u["username"], role=role(u), blocked=bool(u["blocked"]),
                      permissions=permissions(u), revision=u["epoch"],
-                     token_limit=MAX_MONTHLY_TOKENS if maximum_owner(u) else u["token_limit"],
+                     ai_unlimited=ai_unlimited(),
+                     token_limit=None if ai_unlimited() else (MAX_MONTHLY_TOKENS if maximum_owner(u) else u["token_limit"]),
                      last_login=u["last_login"], sessions=u["sessions"]) for u in users]
 
 
@@ -67,13 +68,13 @@ def policy(uid: int, form: Policy, actor=Depends(account_manager)):
         target(db, uid, form.revision)
         staff = form.role == "Admin"
         db.execute("""UPDATE users SET owner=?,admin=?,blocked=?,ai_allowed=?,schedule_grant=?,
-                      catalog_grant=?,token_limit=? WHERE id=?""",
+                      catalog_grant=?,token_limit=CASE WHEN ? THEN token_limit ELSE ? END WHERE id=?""",
                    (not staff, staff, form.blocked, form.ai, staff and form.schedule,
-                    staff and form.catalog, form.token_limit, uid))
+                    staff and form.catalog, ai_unlimited(), form.token_limit, uid))
         revoke(db, uid)
         if form.blocked:
             db.execute("DELETE FROM push_devices WHERE user_id=?", (uid,))
-        audit(db, actor["id"], "account.policy", {"account_id": uid, **form.model_dump(exclude={"revision"})})
+        audit(db, actor["id"], "account.policy", {"account_id": uid, **form.model_dump(exclude={"revision", "token_limit"} if ai_unlimited() else {"revision"})})
     return {"ok": True}
 
 

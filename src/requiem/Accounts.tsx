@@ -7,6 +7,7 @@ interface AccountRow extends Identity {
   sessions: number;
   last_login: string | null;
   blocked: boolean;
+  ai_unlimited?: boolean;
   token_limit: number | null;
 }
 export function Accounts() {
@@ -116,8 +117,9 @@ export function Accounts() {
                     schedule: f.has('schedule'),
                     catalog: f.has('catalog'),
                     blocked: f.has('blocked'),
-                    token_limit:
-                      f.get('limit') === '' ? null : Number(f.get('limit')),
+                    ...(!selected.ai_unlimited && {
+                      token_limit: f.get('limit') === '' ? null : Number(f.get('limit')),
+                    }),
                   }),
                 'Доступ обновлён. Предыдущие сессии закрыты.',
               );
@@ -146,17 +148,21 @@ export function Accounts() {
                 {label}
               </label>
             ))}
-            <label>
-              Лимит токенов в месяц
-              <input
-                name="limit"
-                type="number"
-                min="0"
-                max="100000000"
-                defaultValue={selected.token_limit ?? ''}
-                placeholder="Серверный лимит"
-              />
-            </label>
+            {selected.ai_unlimited ? (
+              <small>Личные лимиты ИИ отключены для всех</small>
+            ) : (
+              <label>
+                Лимит токенов в месяц
+                <input
+                  name="limit"
+                  type="number"
+                  min="0"
+                  max="100000000"
+                  defaultValue={selected.token_limit ?? ''}
+                  placeholder="Серверный лимит"
+                />
+              </label>
+            )}
             <label class="check">
               <input
                 type="checkbox"

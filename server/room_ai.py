@@ -9,7 +9,7 @@ import re
 import httpx
 from fastapi import HTTPException
 
-from .ai_config import available_models
+from .ai_config import ai_unlimited, available_models
 from .ai_request import EmptyAnswer, provider_events
 from .auth import permissions, throttle
 from .calendar import day_range, resolved_lessons, school_now, subjects
@@ -150,9 +150,11 @@ async def complete(client, route, uid, system, memory, lines):
         ],
     )
     account = (uid, str(school_now().date())[:7]) if uid is not None else None
+    channel = "summary" if system == SUMMARIZE else "room"
     async for event in provider_events(client, provider, key, payload, stream=False,
-                                       account=account, channel="room" if account else "probe-room"):
-        return event["message"]["content"].strip()[:5000]
+                                       account=account, channel=channel if account else "probe-room"):
+        answer = event["message"]["content"].strip()
+        return answer if ai_unlimited() and channel == "room" else answer[:5000]
 
 
 FAILURES = {
@@ -194,7 +196,8 @@ def unchanged(db, uid, end, size):
 
 
 async def generate(uid, end):
-    throttle("ai:" + str(uid), 12, 300)
+    if not ai_unlimited():
+        throttle("ai:" + str(uid), 12, 300)
     models = available_models()
     if not models:
         raise HTTPException(503, "Модель не настроена")

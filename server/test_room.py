@@ -120,6 +120,27 @@ class RoomTests(unittest.TestCase):
             })
         return patch.object(httpx.AsyncClient, "post", fake)
 
+    @patch.dict(os.environ, SHAY_UNLIMITED="1")
+    def test_unlimited_member_can_use_both_chats_without_message_or_token_quotas(self):
+        self.login("alpha")
+        calls = []
+        with transaction(True) as db:
+            db.execute("UPDATE users SET token_limit=0")
+            db.execute("INSERT INTO limits VALUES('room:1',40,unixepoch()+60)")
+            db.execute("INSERT INTO limits VALUES('ai:1',12,unixepoch()+300)")
+        with self.provider(calls):
+            self.assertEqual(self.post(text="Обычный чат").status_code, 429)
+            self.assertEqual(self.post(text="@nyx вопрос").status_code, 200)
+            bot = self.client.get("/api/room").json()["messages"][-1]
+            self.assertTrue(bot["bot"])
+            self.assertEqual(self.post(text="Дальше", reply=bot["id"]).status_code, 200)
+            result = self.client.post("/api/ai/ask", json={"text":"Тест", "stream":False})
+            self.assertEqual(result.status_code, 200)
+            self.assertEqual(len(calls), 3)
+            self.assertTrue(all("max_tokens" not in request for request in calls))
+            with transaction() as db:
+                self.assertEqual(db.execute("SELECT tokens FROM ai_usage WHERE user_id=1").fetchone()[0], 75)
+
     def test_bot_is_public_only_and_never_responds_to_itself(self):
         calls = []
         self.login("alpha")
