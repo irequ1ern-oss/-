@@ -335,6 +335,11 @@ class RoomTests(unittest.TestCase):
 
     def test_room_style_follows_verified_sender_not_name_quote_or_summary(self):
         from .room_ai import AFFECTIONATE_SYSTEM, SYSTEM, SUMMARIZE, check_room_style
+        from .assistant import SYSTEM as PRIVATE
+        self.assertIn("«мой господин»", AFFECTIONATE_SYSTEM)
+        self.assertIn("робкой", AFFECTIONATE_SYSTEM)
+        for prompt in (SYSTEM, SUMMARIZE, PRIVATE):
+            self.assertNotIn("мой господин", prompt.lower())
         calls = []
         with transaction(True) as db:
             db.execute("UPDATE users SET owner=1,admin=1 WHERE username='alpha'")
