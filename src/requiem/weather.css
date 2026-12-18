@@ -1,0 +1,204 @@
+.ny-live {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.ny-live .lesson-hero {
+  min-width: 0;
+}
+.ny-live .lesson-hero small {
+  text-align: left;
+}
+.ny-live:has(.wx-button) .lesson-hero .clock-face.distant {
+  font-size: clamp(1.95rem, 10vw, 4.6rem);
+}
+.rq-cover .ny-live .wx-button {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  background: transparent;
+  color: var(--ink);
+  padding: 8px 4px;
+  margin-left: 6px;
+  border: 0;
+  border-radius: 20px;
+  text-shadow: 0 1px 8px #170512;
+}
+.wx-button span,
+.wx-button small {
+  display: flex;
+  align-items: center;
+}
+.wx-button span {
+  font:
+    360 clamp(1.6rem, 7.2vw, 2.4rem)/1 Onest,
+    sans-serif;
+  letter-spacing: -0.05em;
+  gap: 4px;
+}
+.wx-button small {
+  font-size: 0.77rem;
+  gap: 2px;
+  color: #f1cbd6;
+}
+.wx-sky {
+  width: 1.35em;
+  height: auto;
+  flex: none;
+  filter: drop-shadow(0 1px 6px #f4a1bf40);
+  color: #fff0eb;
+}
+.wx-button .wx-cloud,
+.wx-focus .wx-cloud {
+  animation: wx-float 5s ease-in-out infinite alternate;
+}
+@keyframes wx-float {
+  from {
+    transform: translate(-1px, 0);
+  }
+  to {
+    transform: translate(1px, -2px);
+  }
+}
+.wx-panel {
+  padding-top: 1.2rem;
+  display: grid;
+  gap: 1.15rem;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.wx-focus,
+.wx-exit,
+.wx-source,
+.wx-stats {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.wx-focus .wx-sky {
+  width: clamp(44px, 14vw, 72px);
+}
+.wx-focus b,
+.wx-exit b {
+  font:
+    340 clamp(2.4rem, 12vw, 4rem)/1 Onest,
+    sans-serif;
+  letter-spacing: -0.06em;
+}
+.wx-panel small,
+.wx-panel strong {
+  display: block;
+}
+.wx-panel strong {
+  font-size: 1rem;
+  font-weight: 510;
+  line-height: 1.3;
+}
+.wx-panel small,
+.wx-source,
+.wx-stats {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.wx-stats {
+  margin-top: 0.85rem;
+  justify-content: space-around;
+  text-align: center;
+  gap: 0;
+}
+.wx-stats span {
+  flex: 1;
+}
+.wx-stats span + span {
+  border-left: 1px solid var(--line);
+}
+.wx-stats b {
+  display: block;
+  font-weight: 470;
+  font-size: 1.02rem;
+  color: var(--ink);
+  margin-top: 3px;
+}
+.wx-exit {
+  padding: 16px 13px;
+  border-radius: 20px;
+  background:
+    radial-gradient(ellipse at 85% 130%, #b3375a57, transparent 70%),
+    linear-gradient(120deg, #bf37582b, #ffbace09);
+  box-shadow: inset 0 0 0 1px #ffbed31f;
+}
+.wx-exit .wx-sky {
+  width: 2.3rem;
+}
+.wx-exit b {
+  margin-left: auto;
+  font-size: 1.75rem;
+}
+.wx-exit small {
+  margin-top: 3px;
+  color: #ecc4cd;
+}
+.wx-hours {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 2px;
+}
+.rq-shell .wx-hours button {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  padding: 10px 0;
+  min-width: 0;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  border-radius: 16px;
+  font-size: 0.95rem;
+}
+.rq-shell .wx-hours button[aria-pressed='true'] {
+  background: #df759328;
+  box-shadow: inset 0 0 0 1px #ffa4c642;
+}
+.wx-hours button[aria-pressed='true'] small {
+  color: #ffcedc;
+}
+.wx-hours small {
+  font-size: clamp(0.65rem, 2.95vw, 0.78rem);
+}
+.wx-hours .wx-sky {
+  width: 1.75rem;
+}
+.wx-source {
+  justify-content: space-between;
+  font-size: 0.75rem;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.wx-source a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--rose);
+  padding: 0.5rem 0;
+}
+@media (max-width: 365px) {
+  .ny-live .wx-button small {
+    font-size: 0.7rem;
+  }
+  .ny-live .wx-button span {
+    font-size: 1.4rem;
+  }
+  .wx-panel strong {
+    font-size: 0.92rem;
+  }
+  .wx-panel .wx-exit {
+    padding: 14px 9px;
+    gap: 6px;
+  }
+  .wx-panel .wx-exit .wx-sky {
+    width: 1.75rem;
+  }
+  .rq-modal:has(.wx-panel) header h2 {
+    font-size: 1.62rem;
+  }
+}

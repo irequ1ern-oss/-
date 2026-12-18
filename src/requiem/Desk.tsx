@@ -1,6 +1,7 @@
 import { AttendanceFacts } from './AttendanceFacts';
 import { changeLabel, ChangeNote, Substitutions } from './Substitutions';
 import { Silk } from './Silk';
+import { Weather } from './Weather';
 import { WeekStrip } from './WeekStrip';
 import { roomLabel } from './DayLine';
 import { LessonTimer } from './LessonTimer';
@@ -145,12 +146,15 @@ export function Dashboard({
           Расписание · {d.date.split('-').reverse().join('.')}
         </h1>
         {onDate && first && !ended ? (
-          <LessonTimer
-            lessons={d.lessons}
-            date={d.date}
-            records={d.records}
-            openLesson={openLesson}
-          />
+          <div class="ny-live">
+            <LessonTimer
+              lessons={d.lessons}
+              date={d.date}
+              records={d.records}
+              openLesson={openLesson}
+            />
+            <Weather clock={clock} end={last?.end} />
+          </div>
         ) : (
           <div class="ny-end">
             <strong>

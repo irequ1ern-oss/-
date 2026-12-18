@@ -1,4 +1,5 @@
 import asyncio
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -11,7 +12,7 @@ from .db import migrate, ROOT
 from .ai_probe import check_primary_route
 from .room_ai import check_room_style
 from .ai_config import check_quota_owner
-from . import auto_attendance, room, profiles, rankings, substitutions
+from . import auto_attendance, room, profiles, rankings, substitutions, weather
 
 
 @asynccontextmanager
@@ -20,6 +21,7 @@ async def lifespan(app):
     migrate()
     check_quota_owner()
     check_room_style()
+    warmup = asyncio.create_task(weather.cache.get()) if os.getenv("RAILWAY_SERVICE_ID") else None
     timetable = asyncio.create_task(substitutions.scheduler())
     attendance = asyncio.create_task(auto_attendance.scheduler())
     job = asyncio.create_task(oracle.scheduler())
@@ -27,6 +29,9 @@ async def lifespan(app):
     try:
         yield
     finally:
+        if warmup:
+            warmup.cancel()
+            await asyncio.gather(warmup, return_exceptions=True)
         timetable.cancel()
         attendance.cancel()
         probe.cancel()
@@ -36,6 +41,7 @@ async def lifespan(app):
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(auth.router)
+app.include_router(weather.router)
 app.include_router(room.router)
 app.include_router(profiles.router)
 app.include_router(rankings.router)
