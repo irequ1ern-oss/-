@@ -186,10 +186,39 @@ class StreamTest(TestCase):
             with transaction() as db:
                 self.assertEqual(db.execute("SELECT tokens FROM ai_usage").fetchone()[0], 0)
 
-    def test_free_probe_expires_and_never_uses_history(self):
+    def test_stream_switches_before_first_token_only(self):
+        seen = []
+        @asynccontextmanager
+        async def stream(client, method, url, **kw):
+            seen.append(kw["json"]["model"])
+            if len(seen) == 1:
+                yield httpx.Response(429, request=httpx.Request(method, url))
+            elif len(seen) == 2:
+                frames = [[chunk({"content": "Ответ"}, "stop"), {"usage":{"total_tokens":31}}]]
+                async with fixture_stream(frames)(client, method, url, **kw) as response:
+                    yield response
+            else:
+                async def broken():
+                    yield b'data: {"choices":[{"delta":{"content":"start"}}]}\n\n'
+                    raise httpx.ReadError("interrupted")
+                yield httpx.Response(200, request=httpx.Request(method, url), content=broken())
+
+        with patch.dict(os.environ, SHAY_PROVIDER="openrouter", SHAY_OPENROUTER_KEY="fixture",
+                        SHAY_OPENROUTER_MODELS="paid,openrouter/free"), patch("httpx.AsyncClient.stream", stream):
+            result = self.c.post("/api/ai/ask", json={"text":"Первый", "stream":True})
+            self.assertEqual(json.loads(result.text.splitlines()[-1])["answer"], "Ответ")
+            with transaction() as db:
+                self.assertEqual(db.execute("SELECT tokens FROM ai_usage").fetchone()[0], 31)
+            second = self.c.post("/api/ai/ask", json={"text":"Второй", "stream":True})
+            self.assertIn("start", second.text)
+            self.assertEqual(json.loads(second.text.splitlines()[-1])["type"], "error")
+            self.assertEqual(seen, ["paid", "openrouter/free", "paid"])
+            self.assertEqual(len(self.c.get("/api/ai/history").json()), 1)
+
+    def test_primary_probe_expires_and_never_uses_history(self):
         import asyncio
         import time
-        from .ai_probe import check_free_route
+        from .ai_probe import check_primary_route
         requests = []
         frames = [[chunk({"content": "5"}, "stop")]]
         async def fake_room(client, url, json, headers):
@@ -198,16 +227,17 @@ class StreamTest(TestCase):
             return httpx.Response(200, request=httpx.Request("POST", url),
                                   json={"choices":[{"message":{"content":"5"}}]})
         with patch.dict(os.environ, SHAY_PROVIDER="openrouter", SHAY_OPENROUTER_KEY="fixture",
-                        SHAY_OPENROUTER_MODELS="openrouter/free", SHAY_PROBE_UNTIL="1"), patch(
+                        SHAY_OPENROUTER_MODELS="paid,openrouter/free", SHAY_PROBE_UNTIL="1"), patch(
             "httpx.AsyncClient.stream", fixture_stream(frames, requests)
         ):
             with patch("httpx.AsyncClient.post") as post:
-                asyncio.run(check_free_route())
+                asyncio.run(check_primary_route())
                 post.assert_not_called()
             self.assertFalse(requests)
             os.environ["SHAY_PROBE_UNTIL"] = str(int(time.time()) + 120)
             with patch("httpx.AsyncClient.post", fake_room), self.assertLogs("uvicorn.error", level="INFO") as logs:
-                asyncio.run(check_free_route())
+                asyncio.run(check_primary_route())
+            self.assertTrue(any("primary model paid" in line for line in logs.output))
             self.assertEqual(sum("answer verified" in line for line in logs.output), 2)
             self.assertEqual(len(requests[0]), 1)
             self.assertEqual(self.c.get("/api/ai/history").json(), [])

@@ -1,4 +1,4 @@
-"""Opt-in deployment check for the free OpenRouter route, without a user session."""
+"""Opt-in deployment check for the primary OpenRouter route, without a user session."""
 
 import asyncio
 import logging
@@ -13,16 +13,18 @@ from . import room_ai
 from .assistant import tools_schema
 
 
-async def check_free_route():
+async def check_primary_route():
     # Keep redeploys and routine restarts silent outside a short operator-set window.
     until = os.getenv("SHAY_PROBE_UNTIL", "")
     if not until.isascii() or not until.isdigit() or len(until) > 11 or not 0 < int(until) - time.time() <= 600:
         return
     log = logging.getLogger("uvicorn.error")
-    model = "openrouter/free"
-    if default_provider() != "openrouter" or {"provider": "openrouter", "model": model} not in available_models():
-        log.warning("NYX provider check: free route unavailable")
+    routes = available_models()
+    if default_provider() != "openrouter" or not routes or routes[0]["provider"] != "openrouter":
+        log.warning("NYX provider check: primary route unavailable")
         return
+    model = routes[0]["model"]
+    log.info("NYX provider check: primary model %s", model)
     prompt = "Сколько будет два плюс три? Ответь только цифрой. Не используй инструменты."
 
     async def verify(stream):
@@ -31,7 +33,7 @@ async def check_free_route():
             async with asyncio.timeout(65), httpx.AsyncClient(timeout=40) as client:
                 if stream:
                     payload = dict(model=model, messages=[dict(role="user", content=prompt)],
-                                   tools=tools_schema())
+                                   tools=tools_schema(), max_tokens=64)
                     async for event in provider_events(
                         client, "openrouter", os.environ["SHAY_OPENROUTER_KEY"].strip(), payload,
                         stream=True, account=None, channel="probe-stream",

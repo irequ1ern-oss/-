@@ -4,7 +4,7 @@ import logging
 import httpx
 from fastapi import HTTPException
 
-from .ai_config import PROVIDERS, monthly_tokens
+from .ai_config import PROVIDERS, available_models, monthly_tokens
 from .ai_stream import completion_events
 from .db import transaction
 
@@ -30,6 +30,34 @@ def reserve(uid, month, amount):
 
 
 async def provider_events(client, provider, key, payload, *, stream, account, channel):
+    """Fall back only within the configured provider, before exposing a reply."""
+    free = "openrouter/free"
+    fallback = (
+        provider == "openrouter" and payload["model"] != free
+        and not channel.startswith("probe-")
+        and {"provider": provider, "model": free} in available_models()
+    )
+    started = False
+    try:
+        async for event in model_events(client, provider, key, payload, stream=stream,
+                                        account=account, channel=channel):
+            started = True
+            yield event
+        return
+    except (httpx.HTTPStatusError, httpx.TransportError, EmptyAnswer) as exc:
+        if started or not fallback:
+            raise
+        if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code not in (
+            402, 404, 408, 429, 500, 502, 503, 504
+        ):
+            raise
+        log.info("NYX AI %s switching to free route (%s)", channel, type(exc).__name__)
+    async for event in model_events(client, provider, key, dict(payload, model=free),
+                                    stream=stream, account=account, channel=channel):
+        yield event
+
+
+async def model_events(client, provider, key, payload, *, stream, account, channel):
     """Retry only an empty Free completion, before any text or tool is delivered."""
     free = provider == "openrouter" and payload["model"] == "openrouter/free"
     url = PROVIDERS[provider] + "/chat/completions"

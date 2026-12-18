@@ -250,6 +250,25 @@ class RoomTests(unittest.TestCase):
         with transaction() as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM room_reactions").fetchone()[0], 0)
 
+    def test_room_uses_configured_free_backup_on_outage(self):
+        self.login("alpha")
+        calls = []
+        async def fake(client, url, json, headers):
+            calls.append(json)
+            req = httpx.Request("POST", url)
+            if len(calls) == 1:
+                return httpx.Response(503, request=req)
+            return httpx.Response(200, request=req, json={
+                "choices":[{"message":{"content":"Ответ"},"finish_reason":"stop"}],
+                "usage":{"total_tokens":21}})
+        with patch.dict(os.environ, SHAY_PROVIDER="openrouter", SHAY_OPENROUTER_KEY="fixture",
+                        SHAY_OPENROUTER_MODELS="paid,openrouter/free"), patch.object(httpx.AsyncClient, "post", fake):
+            self.post(text="@nyx вопрос")
+        self.assertEqual([c["model"] for c in calls], ["paid", "openrouter/free"])
+        self.assertEqual(calls[0]["messages"], calls[1]["messages"])
+        page = self.client.get("/api/room").json()["messages"]
+        self.assertEqual([m["text"] for m in page], ["@nyx вопрос", "Ответ"])
+
     def test_free_mention_retries_only_empty_and_charges_usage(self):
         self.login("alpha")
         calls = []

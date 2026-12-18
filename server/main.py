@@ -8,7 +8,7 @@ from fastapi.exceptions import RequestValidationError
 
 from . import auth, workspace, assistant, feed, oracle, push, resources, extras, accounts, calendar_view, schedule_edits
 from .db import migrate, ROOT
-from .ai_probe import check_free_route
+from .ai_probe import check_primary_route
 from .room_ai import check_room_style
 from .ai_config import check_quota_owner
 from . import auto_attendance, room, profiles, rankings, substitutions
@@ -23,7 +23,7 @@ async def lifespan(app):
     timetable = asyncio.create_task(substitutions.scheduler())
     attendance = asyncio.create_task(auto_attendance.scheduler())
     job = asyncio.create_task(oracle.scheduler())
-    probe = asyncio.create_task(check_free_route())
+    probe = asyncio.create_task(check_primary_route())
     try:
         yield
     finally:
