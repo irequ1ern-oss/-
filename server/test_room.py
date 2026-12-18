@@ -293,3 +293,42 @@ class RoomTests(unittest.TestCase):
             self.assertEqual(self.action("retry", mid).status_code, 409)
         self.assertEqual(len(calls), 2)
         self.assertEqual(len(self.client.get("/api/room").json()["messages"]), 2)
+
+    def test_room_persona_and_group_schedule_stay_separate_from_private_records(self):
+        from datetime import datetime
+        from .calendar import MSK
+        from .room_ai import SYSTEM, SUMMARIZE
+        from .assistant import SYSTEM as PRIVATE
+
+        self.login("alpha")
+        calls = []
+        clock = datetime(2026, 12, 17, 15, 30, tzinfo=MSK)
+        with transaction(True) as db:
+            changed = [dict(subjectId="history", start="09:00", end="09:45",
+                            room="55", teacher="secret-teacher")]
+            db.execute("INSERT INTO public_calendar VALUES('2026-12-17',1,?,'now')", (json.dumps(changed),))
+            db.execute("INSERT INTO public_calendar VALUES('2026-12-18',1,'[]','now')")
+            db.execute("INSERT INTO public_calendar VALUES('2026-12-21',1,'null','now')")
+            db.execute("INSERT INTO entries(user_id,kind,id,version,body,updated) VALUES(1,'grade','g',1,?,'now')",
+                       (json.dumps(dict(title="secret-grade", grade=3, date="2026-12-17", subject="ig")),))
+        with self.provider(calls), patch("server.room_ai.school_now", return_value=clock):
+            self.post(text="@nyx как настроение сегодня?")
+            self.post(text="@nyx какие замены на этой неделе?")
+            self.post(text="А в пятницу?", reply=self.client.get("/api/room").json()["messages"][-1]["id"])
+        self.assertIn("цундэрэ", SYSTEM)
+        for prompt in [PRIVATE, SUMMARIZE]:
+            self.assertNotIn("цундэрэ", prompt)
+        self.assertNotIn("timetable", json.loads(calls[0]["messages"][1]["content"]))
+        for call in calls[1:]:
+            self.assertEqual(call["messages"][0]["content"], SYSTEM)
+            self.assertNotIn("secret-", str(call))
+            self.assertNotIn("tools", call)
+            data = json.loads(call["messages"][1]["content"])
+            self.assertEqual(data["moscow_time"], "2026-12-17T15:30+03:00")
+            week = data["timetable"]
+            self.assertEqual(len(week), 7)
+            self.assertEqual(week["2026-12-17"]["lessons"], [["09:00", "09:45", "История", "55"]])
+            self.assertTrue(week["2026-12-17"]["changed"])
+            self.assertEqual(week["2026-12-18"]["lessons"], [])
+            self.assertFalse(week["2026-12-21"]["changed"])
+            self.assertTrue(week["2026-12-21"]["lessons"])
