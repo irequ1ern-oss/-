@@ -10,7 +10,7 @@ from html.parser import HTMLParser
 import httpx
 
 from .calendar import (BELLS, SPECIAL_DAYS, base_day, day_events, day_range, intervals,
-                       school_now, special_events, subjects)
+                       lessons, school_now, special_events, subjects, teacher_defaults)
 from .db import transaction
 from .schedule_edits import save, snapshot, validate
 
@@ -18,6 +18,7 @@ DOCUMENT = "https://docs.google.com/document/d/11vAqEhBSDcISBMptaWrREZM2PTlsk8uX
 GROUP = "218"
 POLL_SECONDS = 3 * 60 * 60
 SOURCE = "ptk-" + GROUP
+NOTICE = SOURCE + "-notice"
 TIMES = [(a, b) for bell in BELLS for a, b in (
     (bell["start"], bell["pause"]), (bell["resume"], bell["end"]))]
 LOG = logging.getLogger("uvicorn.error")
@@ -145,18 +146,66 @@ def build(day, rows, catalog):
     return result, [changes[n] for n in sorted(changes)]
 
 
+def notices():
+    if os.getenv("NYX_PTK_GROUP") != GROUP:
+        return {}
+    try:
+        config = json.loads(os.getenv("NYX_PTK_BULLETINS", "{}"))
+    except ValueError:
+        LOG.warning("NYX PTK 218 invalid bulletin configuration")
+        return {}
+    return config if isinstance(config, dict) else {}
+
+
+def apply_notices(today):
+    """Seed confirmed group notices when the online sheet hasn't arrived yet."""
+    for key_date, notice in notices().items():
+        try:
+            day = date.fromisoformat(key_date)
+            if special_events(day) or not today <= day <= today + timedelta(days=14):
+                continue
+            group = [[GROUP, nums, "", subject, staff] for nums, subject, staff in notice["rows"]]
+            with transaction(True) as db:
+                raw, version = snapshot(db, day)
+                # Never override a correction or reinstate a withdrawn sheet.
+                if not version:
+                    new, changes = build(day, group, subjects(db))
+                    if not changes:
+                        continue
+                    save(db, None, day, version, raw, new, "Замены от куратора · 218",
+                         source=NOTICE, changes=changes)
+                data = bulletin(db, day)
+                if data:
+                    slots = lessons(db, day)
+                    configured = teacher_defaults(os.getenv("NYX_PTK_218_TEACHERS", "{}"))
+                    catalog = subjects(db)
+                    matched = sum(catalog.get(sid, {}).get("teacher") == teacher
+                                  for sid, teacher in configured.items())
+                    LOG.info("NYX PTK 218 %s subjects=%s end=%s cancelled=%s reminder=%s teachers=%d/%d",
+                             day, ",".join(s["subject"] for s in slots), slots[-1]["end"] if slots else "-",
+                             sum(not c["subject"] for c in data["changes"]), bool(data.get("reminder")),
+                             matched, len(configured))
+        except (ValueError, KeyError, TypeError, AttributeError):
+            LOG.warning("NYX PTK 218 invalid group notice")
+
+
 def latest(db, day, version):
     row = db.execute("SELECT at,detail FROM schedule_history WHERE day=? ORDER BY id DESC LIMIT 1",
                      (str(day),)).fetchone()
     if row:
         item = json.loads(row["detail"])
-        if item.get("source") == SOURCE and item["version"] == version:
-            return dict(updated=row["at"], changes=item["changes"], url=DOCUMENT + "/edit")
+        if item.get("source") in (SOURCE, NOTICE) and item["version"] == version:
+            return dict(updated=row["at"], changes=item["changes"],
+                        url=DOCUMENT + "/edit" if item["source"] == SOURCE else None)
 
 
 def bulletin(db, day):
     raw, version = snapshot(db, day)
-    return latest(db, day, version) if version and raw is not None else None
+    data = latest(db, day, version) if version and raw is not None else None
+    notice = notices().get(str(day))
+    if data and isinstance(notice, dict) and isinstance(notice.get("reminder"), str):
+        data["reminder"] = notice["reminder"]
+    return data
 
 
 def changed_week(db, day):
@@ -195,7 +244,7 @@ def sync(html, today=None, pending=None):
             if not group:
                 # Require two complete polls of the same dated sheet before reverting
                 # a day. Missing documents or removed historical tables never revert it.
-                if not previous or pending is None or not any(
+                if not previous or not previous["url"] or pending is None or not any(
                     len(r) == 5 and r[0].isdigit() for r in rows[1:]
                 ) or any(GROUP in cell for r in rows[1:] for cell in r):
                     continue
@@ -210,7 +259,7 @@ def sync(html, today=None, pending=None):
             except ValueError:
                 report.append(f"{day} ambiguous rows")
                 continue
-            if not changes or (previous and raw == new and previous["changes"] == changes):
+            if not changes or (previous and previous["url"] and raw == new and previous["changes"] == changes):
                 continue
             save(db, None, day, version, raw, new, "Лист замен · 218", source=SOURCE, changes=changes)
             cancelled = sum(c["subject"] is None for c in changes)
@@ -242,6 +291,10 @@ async def scheduler():
     pending = set()
     LOG.info("NYX PTK 218 polling interval: %d seconds", POLL_SECONDS)
     while True:
+        try:
+            await asyncio.to_thread(apply_notices, school_now().date())
+        except Exception as exc:
+            LOG.warning("NYX PTK 218 notice failed: %s", type(exc).__name__)
         try:
             status = await asyncio.to_thread(sync, await fetch(), pending=pending)
             LOG.info("NYX PTK 218: %s", status)

@@ -133,3 +133,24 @@
     transform: none;
   }
 }
+.ptk-reminder {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  margin: 4px 0 12px;
+  padding: 8px 14px;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.ptk-reminder svg,
+.ptk-reminder strong {
+  color: var(--rose);
+}
+.ptk-reminder strong {
+  display: block;
+  font-size: 0.81rem;
+  font-weight: 550;
+  margin-bottom: 3px;
+  font-variant-numeric: tabular-nums;
+}

@@ -137,7 +137,10 @@ def subjects(db):
     result = {k: dict(v, teacher="", version=0) for k, v in SUBJECTS.items()}
     for row in db.execute("SELECT * FROM catalog"):
         result[row["id"]] = dict(json.loads(row["body"]), version=row["version"])
-    for key, name in teacher_defaults(os.getenv("NYX_SUBJECT_TEACHERS", "{}")).items():
+    defaults = teacher_defaults(os.getenv("NYX_SUBJECT_TEACHERS", "{}"))
+    if os.getenv("NYX_PTK_GROUP") == "218":
+        defaults = defaults | teacher_defaults(os.getenv("NYX_PTK_218_TEACHERS", "{}"))
+    for key, name in defaults.items():
         if key in result and not (result[key].get("teacher") or "").strip():
             result[key]["teacher"] = name
     return result
@@ -149,6 +152,8 @@ def calendar_revision(db):
         "(SELECT COALESCE(SUM(version),0) FROM catalog)"
     ).fetchone()
     defaults = os.getenv("NYX_SUBJECT_TEACHERS", "")
+    if os.getenv("NYX_PTK_GROUP") == "218":
+        defaults += os.getenv("NYX_PTK_218_TEACHERS", "") + os.getenv("NYX_PTK_BULLETINS", "")
     events = SPECIAL_DAYS if os.getenv("NYX_PTK_GROUP") == "218" else {}
     revision = hashlib.sha256((defaults + json.dumps(events)).encode()).hexdigest()[:16]
     return f"{history}-{catalog}-{revision}"

@@ -41,37 +41,49 @@ export function groupTeachers(
       .filter((r) => r.kind === 'subject')
       .map((r) => [r.id, String(r.data.teacher ?? '').trim()]),
   );
-  const teachers = new Map<
-    string,
-    { name: string; subjects: Map<string, TeacherSubject> }
-  >();
+  // Lesson staff can change. One subject always has a single attendance history.
+  const subjects = new Map<string, TeacherSubject>();
   for (const row of rows) {
     if (row.kind !== 'attendance' || row.schedule_conflict) continue;
     const id = String(row.data.subject);
     const status = String(row.data.status) as keyof Counts;
-    // A name recorded for this lesson survives a later profile change.
-    const name = (
-      String(row.data.teacher ?? '').trim() ||
-      desk.subjects[id]?.teacher?.trim() ||
-      personal.get(id) ||
-      ''
-    )
-      .trim()
-      .replace(/\s+/gu, ' ');
-    const key = name.toLocaleLowerCase('ru');
-    const group = teachers.get(key) ?? {
-      name,
-      subjects: new Map<string, TeacherSubject>(),
-    };
-    teachers.set(key, group);
-    const subject: TeacherSubject = group.subjects.get(id) ?? {
+    const subject: TeacherSubject = subjects.get(id) ?? {
       counts: counts(),
       rows: [],
     };
     if (!Object.hasOwn(subject.counts, status)) continue;
     subject.counts[status]++;
     subject.rows.push(row);
+    subjects.set(id, subject);
+  }
+  const teachers = new Map<
+    string,
+    { name: string; subjects: Map<string, TeacherSubject> }
+  >();
+  const clean = (value: unknown) =>
+    String(value ?? '').trim().replace(/\s+/gu, ' ');
+  for (const [id, subject] of subjects) {
+    let name = clean(desk.subjects[id]?.teacher) || clean(personal.get(id));
+    if (!name) {
+      // Only infer a missing default if all the lesson records agree.
+      const first = clean(subject.rows[0].data.teacher);
+      const normalized = first.toLocaleLowerCase('ru');
+      if (
+        first &&
+        subject.rows.every(
+          (r) => clean(r.data.teacher).toLocaleLowerCase('ru') === normalized,
+        )
+      ) {
+        name = first;
+      }
+    }
+    const key = name.toLocaleLowerCase('ru');
+    const group = teachers.get(key) ?? {
+      name,
+      subjects: new Map<string, TeacherSubject>(),
+    };
     group.subjects.set(id, subject);
+    teachers.set(key, group);
   }
   return [...teachers.values()].sort(
     (a, b) =>

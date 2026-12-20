@@ -8,7 +8,7 @@ from .auto_attendance import close_days
 from .calendar import calendar_revision, lessons
 from .db import migrate, transaction, records
 from .schedule_edits import save, snapshot
-from .substitutions import sync, bulletin
+from .substitutions import sync, bulletin, apply_notices
 
 FRIDAY = date(2026, 12, 18)
 ROWS = [
@@ -105,3 +105,36 @@ class SubstitutionTests(unittest.TestCase):
         with transaction() as db:
             self.assertEqual(lessons(db, FRIDAY), [])
             self.assertEqual(len(bulletin(db, FRIDAY)["changes"]), 8)
+
+    @patch.dict(os.environ, NYX_PTK_GROUP="218", NYX_PTK_218_TEACHERS='{"pe":"Основной"}',
+                NYX_PTK_BULLETINS='{"2026-12-21":{"rows":[["3,4,5","Физическая культура","С/З"],'
+                                  '["6,7,8","нет",""]],"reminder":"Сдать долги"}}')
+    def test_notice_until_official_substitution(self):
+        day = date(2026, 12, 21)
+        apply_notices(FRIDAY)
+        apply_notices(day)
+        pending = set()
+        for _ in range(2):
+            sync(document(ROWS[:1], day), day, pending)
+        with transaction() as db:
+            self.assertEqual(snapshot(db, day)[1], 1)
+            rows = lessons(db, day)
+            self.assertEqual([x["subject"] for x in rows], ["mss", "mss", "pe", "pe", "pe"])
+            self.assertEqual(rows[-1]["end"], "13:45")
+            self.assertEqual({(x["teacher"], x["room"]) for x in rows[2:]}, {("Основной", "Спортзал")})
+            info = bulletin(db, day)
+            self.assertEqual(info["reminder"], "Сдать долги")
+            self.assertIsNone(info["url"])
+            self.assertEqual([c["number"] for c in info["changes"] if not c["subject"]], [6, 7, 8])
+        corrected = [["218", "3,4,5", "", "Физическая культура", "Замена С/З"],
+                     ["218", "6,7,8", "", "нет", ""]]
+        sync(document(corrected, day), day)
+        apply_notices(day)
+        with transaction() as db:
+            self.assertEqual(snapshot(db, day)[1], 2)
+            self.assertEqual(lessons(db, day)[2]["teacher"], "Замена")
+            self.assertTrue(bulletin(db, day)["url"])
+            self.assertEqual(bulletin(db, day)["reminder"], "Сдать долги")
+        close_days(1, day + timedelta(days=1))
+        with transaction() as db:
+            self.assertEqual(len([r for r in records(db, 1) if r["data"]["date"] == str(day)]), 5)

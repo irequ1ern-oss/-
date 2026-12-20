@@ -66,6 +66,15 @@ export function Substitutions({
         <strong>{summary}</strong>
         <Icon name="caret-right" size={16} />
       </button>
+      {data.reminder && (
+        <aside class="ptk-reminder">
+          <Icon name="bell" size={18} />
+          <div>
+            <strong>После занятий{d.lessons.length > 0 && ' · ' + d.lessons.at(-1)?.end}</strong>
+            <div>{data.reminder}</div>
+          </div>
+        </aside>
+      )}
       {open && (
         <Sheet title={'Замены · ' + date} close={() => toggle(false)}>
           <div class="ptk-sheet">
@@ -103,9 +112,13 @@ export function Substitutions({
               );
             })}
             <footer>
-              <a href={data.url} target="_blank" rel="noopener noreferrer">
-                Лист ПТК <Icon name="arrow-square-out" size={15} />
-              </a>
+              {data.url ? (
+                <a href={data.url} target="_blank" rel="noopener noreferrer">
+                  Лист ПТК <Icon name="arrow-square-out" size={15} />
+                </a>
+              ) : (
+                <small>Лист замен от куратора</small>
+              )}
               <small>
                 Обновлено{' '}
                 {new Date(data.updated).toLocaleString('ru-RU', {

@@ -213,7 +213,7 @@ it('учитывает индивидуальную цель и отдельно
   expect(attendanceTone(75, 75)).toBe('jade');
   expect(attendanceTone(75, 95)).toBe('apricot');
 });
-it('разделяет уроки по преподавателям с учётом замен и неизвестных имён', () => {
+it('группирует целые предметы по основному преподавателю', () => {
   const rows = ['absent', 'late', 'present', 'present', 'present'].map(
     (status, i) => mark(date, status, i + ':00'),
   );
@@ -234,15 +234,15 @@ it('разделяет уроки по преподавателям с учёт�
       },
     },
   });
-  expect(groups.map((g) => g.name)).toEqual(['Анна А.', 'Борис', '']);
-  expect(percentage(groups[0].subjects.get('math')!.counts)).toBe(50);
-  expect([...groups[1].subjects.keys()]).toEqual(['math', 'history']);
+  expect(groups.map((g) => g.name)).toEqual(['Борис', '']);
+  expect(percentage(groups[0].subjects.get('math')!.counts)).toBe(66.7);
+  expect([...groups[0].subjects.keys()]).toEqual(['math', 'history']);
   expect(
     groups.flatMap((g) => [...g.subjects.values()].flatMap((s) => s.rows)),
   ).toHaveLength(5);
 });
 
-it('для старых отметок берёт имя группы, сохраняя явные замены', () => {
+it('объединяет старые отметки и замены под основным преподавателем группы', () => {
   const ordinary = mark(date, 'present');
   const substitute = mark(date, 'absent', '10:00');
   substitute.data.teacher = 'Замена';
@@ -259,8 +259,24 @@ it('для старых отметок берёт имя группы, сохр�
       },
     ],
   });
-  expect(grouped.map((t) => t.name)).toEqual(['Группа', 'Замена']);
+  expect(grouped.map((t) => t.name)).toEqual(['Группа']);
   expect(
     grouped.map((t) => percentage(t.subjects.get('math')!.counts)),
-  ).toEqual([100, 0]);
+  ).toEqual([50]);
+  expect(grouped[0].subjects.get('math')!.rows).toEqual([ordinary, substitute]);
+  expect(substitute.data.teacher).toBe('Замена');
+});
+
+it('не дробит предмет без основного преподавателя и исключает конфликтные отметки', () => {
+  const rows = [' Один  А.', 'один А.', 'Другой'].map((teacher, i) => {
+    const row = mark(date, 'present', i + ':00');
+    row.data.teacher = teacher;
+    return row;
+  });
+  const desk = { subjects: {}, records: [] };
+  expect(groupTeachers(rows, desk).map((g) => g.name)).toEqual(['']);
+  rows[2].schedule_conflict = true;
+  const [group] = groupTeachers(rows, desk);
+  expect(group.name).toBe('Один А.');
+  expect(group.subjects.get('math')!.counts.present).toBe(2);
 });

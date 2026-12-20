@@ -115,7 +115,7 @@ export interface StudyEvent {
 export interface Desk {
   events?: StudyEvent[];
   changed_days?: string[];
-  substitutions?: { changes: Substitution[]; url: string; updated: string } | null;
+  substitutions?: { changes: Substitution[]; url: string | null; updated: string; reminder?: string } | null;
   achievements?: Record<string, {value:number; goal:number; earned:string | null; subject:string|null}>;
   ai_models?: {provider:string; model:string}[];
   calendar_revision?: string;
