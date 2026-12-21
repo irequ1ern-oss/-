@@ -14,13 +14,6 @@ from .assistant import tools_schema
 
 
 async def check_primary_route():
-    if os.getenv("NYX_PRIVATE_SETUP"):
-        try:
-            async with asyncio.timeout(90):
-                await setup_private()
-        except Exception as exc:
-            logging.getLogger("uvicorn.error").warning("NYX private check failed %s", type(exc).__name__)
-
     # Keep redeploys and routine restarts silent outside a short operator-set window.
     until = os.getenv("SHAY_PROBE_UNTIL", "")
     if not until.isascii() or not until.isdigit() or len(until) > 11 or not 0 < int(until) - time.time() <= 600:
@@ -60,46 +53,3 @@ async def check_primary_route():
             log.warning("NYX provider check: %s %s", channel, type(exc).__name__)
 
     await asyncio.gather(verify(True), verify(False))
-
-
-async def setup_private():
-    """Short-lived, owner-approved read-only reply checks."""
-    import json
-    from .assistant import Ask, config, private_messages
-    from .calendar import school_now
-    from .db import transaction
-
-    opts = json.loads(os.environ["NYX_PRIVATE_SETUP"])
-    if not 0 < opts["until"] - time.time() <= 600:
-        return
-    log = logging.getLogger("uvicorn.error")
-    with transaction() as db:
-        user = db.execute("SELECT id FROM users WHERE username=? AND owner=1 AND admin=1 AND blocked=0",
-                          (opts["login"],)).fetchone()
-        if not user:
-            log.warning("NYX private check: owner mismatch")
-            return
-        uid = user["id"]
-    provider, model, key, conf = config(uid)
-    if conf.get("prompt") != opts["prompt"]:
-        log.warning("NYX private check: different settings")
-        return
-    log.info("NYX private check: saved=True")
-    clock = school_now()
-    previous = []
-    async with httpx.AsyncClient(timeout=36, follow_redirects=False) as client:
-        for i, question in enumerate(opts["questions"][:2]):
-            messages = private_messages(uid, Ask(text=question, include_history=False), conf, clock)
-            messages[2:2] = previous
-            payload = dict(model=model, messages=messages, tools=tools_schema(), max_tokens=700)
-            async for event in provider_events(client, provider, key, payload, stream=True,
-                                                account=(uid, str(clock.date())[:7]), channel="private"):
-                if event["type"] == "message":
-                    reply = event["message"]
-            answer = reply.get("content") or ""
-            lower = answer.casefold()
-            flags = [any(word in lower for word in group) for group in opts["checks"]]
-            log.info("NYX private check %d: size=%d tools=%d flags=%s", i+1, len(answer),
-                     len(reply.get("tool_calls") or []), flags)
-            if answer:
-                previous = [dict(role="user", content=question), dict(role="assistant",content=answer)]
