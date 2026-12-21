@@ -63,40 +63,28 @@ async def check_primary_route():
 
 
 async def setup_private():
-    """Short-lived, owner-approved private style update and read-only reply checks."""
+    """Short-lived, owner-approved read-only reply checks."""
     import json
     from .assistant import Ask, config, private_messages
     from .calendar import school_now
-    from .db import transaction, audit
-    from .workspace import Change, save_change
+    from .db import transaction
 
     opts = json.loads(os.environ["NYX_PRIVATE_SETUP"])
     if not 0 < opts["until"] - time.time() <= 600:
         return
     log = logging.getLogger("uvicorn.error")
-    with transaction(True) as db:
+    with transaction() as db:
         user = db.execute("SELECT id FROM users WHERE username=? AND owner=1 AND admin=1 AND blocked=0",
                           (opts["login"],)).fetchone()
         if not user:
             log.warning("NYX private check: owner mismatch")
             return
         uid = user["id"]
-        row = db.execute("SELECT version,body FROM entries WHERE user_id=? AND kind='chat_settings' "
-                         "AND id='default'", (uid,)).fetchone()
-        if not row:
-            log.warning("NYX private check: no saved settings")
-            return
-        data = json.loads(row["body"])
-        prior = data.get("prompt", "").casefold()
-        if prior and not all(s in prior for s in opts["markers"]):
-            log.warning("NYX private check: different settings")
-            return
-        data.update(prompt=opts["prompt"], style="Shay")
-        save_change(db, uid, Change(kind="chat_settings", id="default", version=row["version"], data=data))
-        last = db.execute("SELECT COALESCE(MAX(id),0) FROM chat WHERE user_id=?", (uid,)).fetchone()[0]
-        audit(db, uid, "ai.style_reset", {"through": last})
     provider, model, key, conf = config(uid)
-    log.info("NYX private check: saved=%s", conf.get("prompt") == opts["prompt"])
+    if conf.get("prompt") != opts["prompt"]:
+        log.warning("NYX private check: different settings")
+        return
+    log.info("NYX private check: saved=True")
     clock = school_now()
     previous = []
     async with httpx.AsyncClient(timeout=36, follow_redirects=False) as client:

@@ -11,8 +11,8 @@ WEEKDAYS = ("понедельник", "вторник", "среда", "четв�
 STUDY = re.compile(
     r"\b(?:расписани\w*|пар(?:а|ы|у|е|ой|ам|ами|ах)?|урок\w*|экзамен\w*|практик\w*|"
     r"замен\w*|отмен\w*|кабинет\w*|колледж\w*|уч[её]б\w*|учимся|заняти\w*|звон[ко]\w*|"
-    r"опозда\w*|посещаемост\w*|прогул\w*|пропус\w*|долг\w*|дедлайн\w*|"
-    r"ехать|едем|еду|поехать|поед\w*|езжать|идти|пойти|вставать|выходить|"
+    r"опозда\w*|посещаемост\w*|прогул(?:ы|ов|ять|ива\w*)?|пропус\w*|долг(?:и|ов|ам|а)?|дедлайн\w*|"
+    r"ехать|едем|поехать|поед(?:у|ешь|ет|ем|ете|ут)|езжать|идти|пойти|вставать|выходить|"
     r"что (?:у (?:меня|нас) )?(?:на )?(?:сегодня|завтра)|ко? скольки)\b", re.I,
 )
 FOLLOW_UP = re.compile(r"\b(?:а если|тогда|завтра|сегодня|потом|стоит|точно|почему|зачем|когда|где)\b", re.I)
@@ -40,6 +40,11 @@ def study_brief(db, uid, clock, question, previous=""):
     days = [day_brief(db, d) for d in (today, tomorrow)]
     if "послезавтра" in question.casefold():
         days.append(day_brief(db, tomorrow + timedelta(days=1)))
+    brief = {"расписание": days}
+    # Keep grades, personal tasks and unrelated records out of the model input.
+    if not re.search(r"\b(?:ехать|идти|пойти|едем|поед\w*|поехать|стоит|прогул\w*|пропус\w*|"
+                     r"посещаемост\w*|долг\w*|дедлайн\w*|риск\w*|обязательн\w*)\b", question, re.I):
+        return brief
     data = group(records(db, uid))
     strategy = strategy_for(data, (data["layout"] or [{}])[0].get("strategy", "Balance"))
     stats = {}
@@ -49,8 +54,6 @@ def study_brief(db, uid, clock, question, previous=""):
             stats[sid] = {k: info[k] for k in ("percent", "target", "attended", "total", "unit")}
     due = sorted((t for t in data["task"] if not t["done"] and t["due"] <= str(tomorrow)
                   and t["category"] != "personal"), key=lambda t: t["due"])
-    return {
-        "расписание": days,
-        "посещаемость": stats,
-        "ближайшие_задачи": [[t["due"], t["title"]] for t in due[:5]],
-    }
+    brief["посещаемость"] = stats
+    brief["ближайшие_задачи"] = [[t["due"], t["title"]] for t in due[:5]]
+    return brief

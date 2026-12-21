@@ -63,9 +63,10 @@ class PrivateContextTests(unittest.TestCase):
         self.assertNotIn("task-1", a)
         b = str(private_messages(2, form, {}, MONDAY))
         self.assertIn("old reply", b)
-        self.assertIn("task-2", b)
+        self.assertIn("расписание", b)
+        self.assertNotIn("task-2", b)
         form.include_history = False
-        self.assertNotIn("task-2", str(private_messages(2, form, {}, MONDAY)))
+        self.assertNotIn("расписание", str(private_messages(2, form, {}, MONDAY)))
         with transaction() as db:
             self.assertIsNone(study_brief(db, 1, MONDAY, "Привет!"))
             self.assertEqual(db.execute("SELECT COUNT(*) FROM chat").fetchone()[0], 3)
