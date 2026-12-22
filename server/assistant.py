@@ -9,8 +9,8 @@ from uuid import uuid4
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
-from .ai_request import EmptyAnswer, provider_events
-from .ai_config import ai_unlimited, available_models, default_provider
+from .ai_request import EmptyAnswer, provider_events, usage_month
+from .ai_config import ai_unlimited, available_models, default_provider, monthly_tokens
 from pydantic import Field, ValidationError
 from .auth import ai_user, throttle
 from .calendar import day_events, school_now, lessons, minute, subjects
@@ -382,6 +382,24 @@ def provider_error(provider, exc):
     return "Провайдер не вернул полный ответ. Проверь доступность модели и лимит."
 
 
+@router.get("/usage")
+def usage(user=Depends(ai_user)):
+    """Read only the requesting user's accounted token usage."""
+    clock = school_now()
+    months = [usage_month(clock, offset) for offset in range(-5, 1)]
+    with transaction() as db:
+        totals = dict(db.execute(
+            "SELECT month,tokens FROM ai_usage WHERE user_id=? AND month BETWEEN ? AND ? ORDER BY month",
+            (user["id"], months[0], months[-1]),
+        ))
+    return {
+        "month": months[-1],
+        "tokens": totals.get(months[-1], 0),
+        "token_limit": monthly_tokens(user),
+        "history": [{"month": month, "tokens": totals.get(month, 0)} for month in months],
+    }
+
+
 @router.get("/history")
 def history(user=Depends(ai_user)):
     with transaction() as db:
@@ -466,7 +484,7 @@ async def ask(form: Ask, user=Depends(ai_user)):
     if not ai_unlimited():
         throttle("ai:" + str(uid), 12, 300)
     clock = school_now()
-    month = str(clock.date())[:7]
+    month = usage_month(clock)
     messages = private_messages(uid, form, conf, clock)
     calls = []
     schemas = tools_schema()

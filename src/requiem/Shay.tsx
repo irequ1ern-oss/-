@@ -1,3 +1,4 @@
+import { AiUsage } from './AiUsage';
 import { useDictation, messageLimit } from './useDictation';
 import { Silk } from './Silk';
 import { Icon } from '../ui/Icon';
@@ -29,11 +30,13 @@ interface Message {
 export function Shay({
   d,
   close,
+  navigate,
   edit,
   reload,
 }: {
   d: Desk;
   close?: () => void;
+  navigate?: (id: string) => void;
   edit: Edit;
   reload: () => Promise<void>;
 }) {
@@ -48,7 +51,7 @@ export function Shay({
       null,
     );
   const [applied, markApplied] = useState<string[]>([]);
-  const [dialog, open] = useState<'name' | 'more' | null>(null);
+  const [dialog, open] = useState<'name' | 'more' | 'usage' | null>(null);
   const [draft, rename] = useState('');
   const [saving, save] = useState(false);
   const [problem, report] = useState('');
@@ -624,8 +627,27 @@ export function Shay({
           </form>
         </Sheet>
       )}
+      {dialog === 'usage' && (
+        <Sheet title="Использование ИИ" close={() => open(null)}>
+          <AiUsage />
+        </Sheet>
+      )}
       {dialog === 'more' && (
         <Sheet title="Параметры чата" close={() => open(null)}>
+          <section class="ny-ai-menu" aria-label="Быстрые переходы">
+            <h3>Быстрые переходы</h3>
+            <div class="menu-links">
+              <button onClick={() => open('usage')}>
+                <Icon name="trend-up" size={19} /><span>Использование ИИ</span><Icon name="caret-right" size={15} />
+              </button>
+              {navigate && <button onClick={() => { open(null); navigate('stats'); }}>
+                <Icon name="check-square" size={19} /><span>Учебная аналитика</span><Icon name="caret-right" size={15} />
+              </button>}
+              {navigate && <button onClick={() => { open(null); navigate('desk'); }}>
+                <Icon name="calendar" size={19} /><span>Расписание</span><Icon name="caret-right" size={15} />
+              </button>}
+            </div>
+          </section>
           <label class="check">
             <input
               type="checkbox"
@@ -642,6 +664,8 @@ export function Shay({
           >
             Модель и стиль
           </button>
+          <details class="ny-ai-data">
+            <summary>Какие данные передаются</summary>
           <p>
             Модель получает вопрос, выбранный контекст, вложение и результаты
             инструментов. Можно прикрепить TXT, MD или CSV до 6000 символов.
@@ -651,6 +675,7 @@ export function Shay({
             распознавания. NYX не сохраняет аудио. Текст останется в черновике
             до отправки.
           </p>
+          </details>
         </Sheet>
       )}
     </section>

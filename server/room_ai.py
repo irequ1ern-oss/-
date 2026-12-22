@@ -10,7 +10,7 @@ import httpx
 from fastapi import HTTPException
 
 from .ai_config import ai_unlimited, available_models
-from .ai_request import EmptyAnswer, provider_events
+from .ai_request import EmptyAnswer, provider_events, usage_month
 from .auth import permissions, throttle
 from .calendar import day_range, resolved_lessons, school_now, special_events, subjects
 from .db import now, transaction
@@ -151,7 +151,7 @@ async def complete(client, route, uid, system, memory, lines):
             dict(role="user", content=json.dumps(context, ensure_ascii=False)),
         ],
     )
-    account = (uid, str(school_now().date())[:7]) if uid is not None else None
+    account = (uid, usage_month(school_now())) if uid is not None else None
     channel = "summary" if system == SUMMARIZE else "room"
     async for event in provider_events(client, provider, key, payload, stream=False,
                                        account=account, channel=channel if account else "probe-room"):

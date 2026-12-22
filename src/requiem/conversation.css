@@ -309,3 +309,103 @@
     transform: scaleY(1.12);
   }
 }
+
+.ny-ai-usage { display: grid; gap: .95rem; }
+.ny-ai-total {
+  display: grid;
+  gap: .35rem;
+  padding: .8rem 1rem 1rem;
+  border-radius: 1rem;
+  background: radial-gradient(ellipse at 82% 0%, color-mix(in srgb, var(--user-accent, var(--rose)) 28%, transparent), transparent 70%);
+  border: 1px solid var(--line);
+}
+.ny-ai-period, .ny-ai-history h3, .ny-ai-menu h3 {
+  color: var(--rose);
+  font: 520 .72rem/1.35 Onest, sans-serif;
+  letter-spacing: .11em;
+  text-transform: uppercase;
+}
+.ny-ai-total strong {
+  font: 350 clamp(1.7rem, 7vw, 2.8rem)/1.12 Onest, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.05em;
+  overflow-wrap: anywhere;
+}
+.ny-ai-total meter {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: .33rem;
+  margin: .4rem 0 .25rem;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  border: none;
+  border-radius: 1rem;
+  overflow: hidden;
+}
+.ny-ai-total meter::-webkit-meter-bar { background: transparent; border: 0; height: 100%; }
+.ny-ai-total meter::-webkit-meter-optimum-value { background: linear-gradient(90deg, var(--ruby), var(--rose)); border-radius: 1rem; }
+.ny-ai-total meter::-moz-meter-bar { background: linear-gradient(90deg, var(--ruby), var(--rose)); border-radius: 1rem; }
+.ny-ai-balance { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .3rem .6rem; font-size: .79rem; }
+.ny-ai-balance b { font-weight: 650; font-variant-numeric: tabular-nums; }
+.ny-ai-history h3, .ny-ai-menu h3 { margin: 0 0 .45rem; }
+.ny-ai-months { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(var(--month-count), minmax(0, 1fr)); gap: .15rem; }
+.ny-ai-months li { display: grid; min-width: 0; place-items: center; gap: .25rem; font-size: clamp(.62rem, 2.45vw, .77rem); }
+.ny-ai-month-value { font-variant-numeric: tabular-nums; text-align: center; overflow-wrap: anywhere; max-width: 100%; }
+.ny-ai-column { display: flex; align-items: flex-end; justify-content: center; width: 100%; height: 3.75rem; border-bottom: 1px solid var(--line); }
+.ny-ai-column i { width: min(58%, 1.65rem); background: color-mix(in srgb, var(--rose) 48%, var(--ruby)); border-radius: 4px 4px 0 0; }
+.ny-ai-months li[data-current='true'] { color: var(--rose); }
+.ny-ai-months li[data-current='true'] i { background: linear-gradient(var(--rose), var(--ruby)); }
+.ny-ai-source { font-size: .73rem; }
+.rq-sheet .ny-ai-menu .menu-links button { gap: .65rem; }
+.ny-ai-menu button svg:first-child { color: var(--rose); }
+.ny-ai-menu button svg:last-child { margin-left: auto; opacity: .7; }
+.ny-ai-menu button:hover { color: var(--rose); }
+.ny-ai-data { padding: .55rem 0 0; font-size: .86rem; }
+.ny-ai-link { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.ny-ai-link :is(h2,p) { margin: 0; }
+.ny-ai-link p { font-size: .9rem; }
+.ny-ai-total { position: relative; isolation: isolate; overflow: hidden; border-color: transparent; }
+.ny-ai-total::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  right: -16%;
+  top: 0;
+  width: 79%;
+  height: 75%;
+  transform: rotate(12deg);
+  opacity: .7;
+  background:
+    radial-gradient(ellipse at 60% 100%, transparent 58%, #de678a40 61%, #a7295733 63%, transparent 68%),
+    radial-gradient(ellipse at 83% 3%, transparent 48%, #f784a840 53%, #9a1f4833 57%, transparent 65%);
+  mask-image: linear-gradient(90deg, transparent, #000 42%, #000 75%, transparent);
+}
+.ny-ai-period::before {
+  content: '';
+  display: inline-block;
+  vertical-align: .14em;
+  width: 6px;
+  height: 6px;
+  margin-right: .4rem;
+  border-radius: 50%;
+  background: var(--rose);
+  box-shadow: 0 0 10px 2px var(--ruby);
+}
+.rq-shell .rq-card.ny-ai-link {
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  border-radius: 0;
+  box-shadow: none;
+  padding-inline: 0;
+}
+.rq-shell .ny-ai-link button {
+  min-height: 44px;
+  padding-inline: .5rem;
+  color: var(--rose);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.rq-shell .ny-ai-link button::after { content: '›'; padding-left: .35rem; }
