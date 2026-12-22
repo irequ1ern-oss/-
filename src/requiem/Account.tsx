@@ -1,3 +1,5 @@
+import { AiUsage } from './AiUsage';
+import { Sheet } from './Sheet';
 import { colors, setDeviceLook } from './theme';
 import { Settings } from './Appearance';
 import { Choice, strategies } from './Choice';
@@ -53,6 +55,7 @@ export default function Account({
   );
   const pending = useRef<AbortController | null>(null);
   const [archive, showArchive] = useState(false);
+  const [showAiUsage, setShowAiUsage] = useState(false);
   const [assistantPanel, showAssistant] = useState(false);
   const [editor, open] = useState<{
       kind: string;
@@ -483,6 +486,7 @@ export default function Account({
               <Achievements d={d} back={() => navigate('tools')} />
             )}
             {selected === 'stats' && (
+              <>
               <Statistics
                 length={statsDays}
                 choose={(days) =>
@@ -495,6 +499,14 @@ export default function Account({
                   navigate('calendar');
                 }}
               />
+              {u.permissions.ai && <section class="rq-card ny-ai-link">
+                <div><h2>Использование ИИ</h2><p>Месячный расход и история токенов</p></div>
+                <button onClick={() => setShowAiUsage(true)}>Статистика ИИ</button>
+              </section>}
+              {showAiUsage && u.permissions.ai && <Sheet title="Использование ИИ" close={() => setShowAiUsage(false)}>
+                <AiUsage />
+              </Sheet>}
+              </>
             )}
             {selected === 'desk' && (
               <Dashboard
@@ -619,7 +631,7 @@ export default function Account({
             )}
             {selected === 'shay' &&
               (u.permissions.ai ? (
-                <Shay d={d} edit={edit} reload={reload} />
+                <Shay d={d} edit={edit} reload={reload} navigate={navigate} />
               ) : (
                 <section class="rq-card">
                   <h2>Ассистент</h2>

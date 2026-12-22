@@ -200,6 +200,39 @@ class ServerTests(unittest.TestCase):
             json={"changes": [dict(kind=kind, id=key, version=version, data=data)]},
         )
 
+    def test_ai_usage_is_private_and_bounded(self):
+        path = "/api/ai/usage"
+        self.assertEqual(self.client.get(path).status_code, 401)
+        self.login("staff")
+        self.assertEqual(self.client.get(path).status_code, 403)
+        self.login()
+        with transaction(True) as db:
+            db.executemany("INSERT INTO ai_usage VALUES(?,?,?)",
+                           [(1, "2026-07", 99), (1, "2026-08", 12),
+                            (1, "2027-01", 38), (2, "2027-01", 112)])
+        with patch("server.assistant.school_now", return_value=datetime(2027, 1, 1)), patch.dict(
+            os.environ, SHAY_UNLIMITED="1"
+        ):
+            response = self.client.get(path)
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.json(), {
+                "month": "2027-01", "tokens": 38, "token_limit": None,
+                "history": [{"month": month, "tokens": tokens} for month, tokens in [
+                    ("2026-08", 12), ("2026-09", 0), ("2026-10", 0),
+                    ("2026-11", 0), ("2026-12", 0), ("2027-01", 38),
+                ]],
+            })
+            self.login("two")
+            self.assertEqual(self.client.get(path).json()["tokens"], 112)
+
+    def test_private_history_uses_user_index(self):
+        with transaction() as db:
+            plan = db.execute(
+                "EXPLAIN QUERY PLAN SELECT id,at,question,answer,tools"
+                " FROM chat WHERE user_id=? ORDER BY id DESC LIMIT 60", (1,)
+            ).fetchall()
+        self.assertIn("USING INDEX idx_chat_user_id", plan[0]["detail"])
+
     def test_workspace_account_has_no_administration(self):
         payload = {"username": "friend", "password": SECRET}
         path = "/api/admin/accounts"

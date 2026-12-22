@@ -15,6 +15,12 @@ class EmptyAnswer(ValueError):
     pass
 
 
+def usage_month(clock, offset=0):
+    """Use one calendar bucket format for private AI, group AI and reporting."""
+    year, month = divmod(clock.year * 12 + clock.month - 1 + offset, 12)
+    return f"{year:04d}-{month + 1:02d}"
+
+
 def reserve(uid, month, amount):
     with transaction(True) as db:
         user = db.execute("SELECT username,blocked,ai_allowed,token_limit,admin,owner FROM users WHERE id=?", (uid,)).fetchone()

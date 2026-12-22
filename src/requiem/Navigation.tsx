@@ -171,48 +171,64 @@ export function Dock({
 }
 export function Launcher({ navigate }: { navigate: Navigate }) {
   const [q, query] = useState('');
+  const term = q.trim().toLocaleLowerCase('ru');
   const matched = groups
     .map(([title, ...ids]) => ({
       title,
       ids: ids.filter((id) =>
         (sections[id] + ' ' + (hints[id] ?? ''))
           .toLocaleLowerCase('ru')
-          .includes(q.trim().toLocaleLowerCase('ru')),
+          .includes(term),
       ),
     }))
     .filter((g) => g.ids.length);
   return (
-    <section class="launcher">
-      <h1>Инструменты</h1>
-      <input
-        type="search"
-        aria-label="Найти инструмент"
-        placeholder="Найти инструмент"
-        value={q}
-        onInput={(e) => query(e.currentTarget.value)}
-      />
-      {matched.map((g) => (
-        <section key={g.title}>
-          <h2>{g.title}</h2>
-          <div>
-            {g.ids.map((id) => (
-              <button
-                key={id}
-                aria-label={sections[id]}
-                onClick={() => navigate(id)}
-              >
-                <Icon name={icons[id]} size={24} />
-                <span>
-                  {sections[id]}
-                  <small>{hints[id]}</small>
-                </span>
-                <Icon name="caret-right" size={15} />
-              </button>
-            ))}
-          </div>
-        </section>
-      ))}
-      {!matched.length && <p>Ничего не найдено.</p>}
+    <section class="launcher ny-tools" aria-labelledby="ny-tools-title">
+      <header class="ny-tools-head">
+        <h1 id="ny-tools-title">Инструменты</h1>
+        <div class="ny-tools-search">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="1.65" stroke-linecap="round"
+            aria-hidden="true">
+            <circle cx="10.5" cy="10.5" r="6.5" />
+            <path d="m16 16 4 4" />
+          </svg>
+          <input
+            type="search"
+            aria-label="Найти инструмент"
+            placeholder="Найти инструмент"
+            value={q}
+            onInput={(e) => query(e.currentTarget.value)}
+          />
+        </div>
+      </header>
+      <div class="ny-tools-groups">
+        {matched.map((g) => (
+          <section class="ny-tools-group" key={g.title}>
+            <h2>{g.title}</h2>
+            <div class="ny-launcher-grid">
+              {g.ids.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-label={sections[id]}
+                  onClick={() => navigate(id)}
+                >
+                  <span class="ny-tools-icon" aria-hidden="true">
+                    <Icon name={icons[id]} size={20} />
+                  </span>
+                  <span class="ny-tools-copy">
+                    <strong>{sections[id]}</strong>
+                    {term && <small>{hints[id]}</small>}
+                  </span>
+                  <Icon name="caret-right" size={14} />
+                </button>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+      {!matched.length && <p class="ny-tools-empty" role="status">Ничего не найдено.</p>}
     </section>
   );
 }
