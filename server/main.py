@@ -13,6 +13,7 @@ from .ai_probe import check_primary_route
 from .room_ai import check_room_style
 from .ai_config import check_quota_owner
 from . import auto_attendance, room, profiles, rankings, substitutions, weather
+from . import advice
 
 
 @asynccontextmanager
@@ -50,6 +51,7 @@ app.include_router(workspace.router)
 app.include_router(calendar_view.router)
 app.include_router(schedule_edits.router)
 app.include_router(assistant.router)
+app.include_router(advice.router)
 app.include_router(feed.router)
 app.include_router(oracle.router)
 app.include_router(push.router)

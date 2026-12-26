@@ -3,6 +3,7 @@ import {
   counted,
   percentage,
   studyInsights,
+  attendanceWindow,
   attendanceTrend,
   attendanceTone,
   defaultTarget,
@@ -489,9 +490,10 @@ export function MiniAttendance({
 }) {
   const [detail, show] = useState<Detail | null>(null);
   const end = d.date < d.today ? d.date : d.today;
+  const windowed = useMemo(()=>attendanceWindow(d,end,length),[d,end,length]);
   const { start, current } = useMemo(
-    () => studyInsights(d.records, end, length),
-    [d.records, end, length],
+    () => studyInsights(windowed.records, end, windowed.days),
+    [windowed, end],
   );
   const rate = percentage(current.total);
   const subjects = [...current.subjects]
@@ -508,7 +510,7 @@ export function MiniAttendance({
         <span>
           <strong>{pct(rate)}</strong>
           <small>
-            {length} дней · {dateLabel(start)} – {dateLabel(end)}
+            {windowed.days} дн. · {dateLabel(start)} – {dateLabel(end)}
           </small>
         </span>
         <Icon name="arrow-right" size={22} />
@@ -580,9 +582,10 @@ export function Statistics({
   const [detail, show] = useState<Detail | null>(null);
   const [info, explain] = useState(false);
   const end = d.date < d.today ? d.date : d.today;
+  const windowed = useMemo(()=>attendanceWindow(d,end,length),[d,end,length]);
   const { start, current, previous } = useMemo(
-    () => studyInsights(d.records, end, length),
-    [d.records, end, length],
+    () => studyInsights(windowed.records, end, windowed.days),
+    [windowed, end],
   );
   const total = current.total,
     rate = percentage(total),
@@ -643,6 +646,10 @@ export function Statistics({
   }
   return (
     <section class="rq-card study-stats">
+      {d.semester && !grades && <div class="ny-semester">
+        <span>{end >= d.semester.first ? 'Новый семестр · с 12 января' : 'Прошлый семестр · до 24 декабря'}</span>
+        {end >= d.semester.first && <button onClick={()=>journal(d.semester?.last)}>Журнал за декабрь</button>}
+      </div>}
       <div class="na-tabs">
         <button aria-pressed={!grades} onClick={() => showGrades(false)}>
           Посещаемость
@@ -746,9 +753,9 @@ export function Statistics({
           <div>
             {rate !== null && (
               <Trend
-                records={d.records}
+                records={windowed.records}
                 end={end}
-                length={length}
+                length={windowed.days}
                 open={(b, missed) => {
                   const subset = rows.filter(
                     (r) =>

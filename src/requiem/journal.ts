@@ -12,6 +12,7 @@ export type Metric = (typeof metrics)[number][0] | 'automatic';
 export type Day = Record<Metric, number> & {
   date: string;
   lessons: number;
+  state?:string;
   events?: StudyEvent[];
   tracked: boolean;
   changed: boolean;

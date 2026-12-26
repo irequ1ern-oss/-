@@ -112,7 +112,13 @@ export interface StudyEvent {
   room?: string;
   note?: string;
 }
+export type Placement = {
+  shift:string; days:string[]; title?:string; start?:string|null; end?:string|null;
+  since?:string; until?:string|null;
+};
 export interface Desk {
+  model_hints_default?:boolean;
+  semester?: {first:string; last:string; status:'pending'|'break'|'practice'|'off'|'scheduled'; plan:Placement}|null;
   events?: StudyEvent[];
   changed_days?: string[];
   substitutions?: { changes: Substitution[]; url: string | null; updated: string; reminder?: string } | null;
@@ -228,6 +234,7 @@ export const titles: Record<string, string> = {
   note: 'Заметка',
   pulse: 'Самочувствие',
   term: 'Семестр',
+  placement: 'Практика на заводе',
   decision: 'Решение',
   workshop: 'Рабочее пространство',
   assistant_profile:'Имя ассистента',

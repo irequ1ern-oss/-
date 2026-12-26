@@ -1,3 +1,4 @@
+from . import semester
 import hashlib
 import json
 from collections import Counter
@@ -95,7 +96,7 @@ def save_change(db, uid, change, *, restore_history=False):
             + " · "
             + e.errors()[0]["msg"]
         )
-    if kind in {"layout", "commute", "travel", "chat_settings", "assistant_profile", "workshop"} and key != "default":
+    if kind in {"layout", "commute", "travel", "chat_settings", "assistant_profile", "workshop", "placement"} and key != "default":
         reject("Используй основную запись профиля")
     if "subject" in data and data["subject"] and data["subject"] not in subjects(db):
         reject("Неизвестный предмет")
@@ -245,6 +246,7 @@ def workspace(day: date | None = None, user=Depends(current), schema_revision: s
         rows = records(db, user["id"])
         g = group(rows)
         ls = lessons(db, day)
+        term = semester.describe(db, user["id"], day, ls)
         selected = (g["layout"] or [{}])[0].get("strategy", "Balance")
         strategy = strategy_for(g, selected)
         catalog = subjects(db)
@@ -267,7 +269,9 @@ def workspace(day: date | None = None, user=Depends(current), schema_revision: s
             records=rows,
             subjects=catalog,
             lessons=ls,
-            events=day_events(db, day),
+            semester=term,
+            model_hints_default=semester.is_personal_owner(user),
+            events=semester.personal_events(term, day_events(db, day)),
             substitutions=bulletin(db, day),
             changed_days=changed_week(db, day),
             tomorrow=lessons(db, day + timedelta(days=1)),

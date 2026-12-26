@@ -1,3 +1,4 @@
+import { Practice, Advice } from './Semester';
 import { AiUsage } from './AiUsage';
 import { Sheet } from './Sheet';
 import { colors, setDeviceLook } from './theme';
@@ -41,6 +42,7 @@ export default function Account({
   u: Identity;
   logout: () => void;
 }) {
+  const [question,prefill]=useState('');
   const initial = 'desk',
     [page, go] = useState(location.hash.slice(1) || initial),
     [day, date] = useState(() => moscowClock().date),
@@ -375,6 +377,7 @@ export default function Account({
             navigate={navigate}
             logout={realLogout}
             busy={busy}
+            practice={d && <Practice d={d} reload={reload} />}
           >
             {d ? (
               <section class="rq-card">
@@ -496,6 +499,7 @@ export default function Account({
                 editSubject={(id) => edit('subject', id, { subject: id })}
                 journal={(when, start) => {
                   if (when && start) return openLesson(when, start);
+                  if (when) date(when);
                   navigate('calendar');
                 }}
               />
@@ -508,6 +512,9 @@ export default function Account({
               </Sheet>}
               </>
             )}
+            {selected === 'desk' && d.date===d.today && day===d.today && u.permissions.ai &&
+              !staleCalendar && config?.daily_hints!==false && <Advice key={d.username+d.today} d={d}
+                ask={q=>{prefill(q);navigate('shay')}}/>}
             {selected === 'desk' && (
               <Dashboard
                 openLesson={(start) => openLesson(d.date, start)}
@@ -631,7 +638,7 @@ export default function Account({
             )}
             {selected === 'shay' &&
               (u.permissions.ai ? (
-                <Shay d={d} edit={edit} reload={reload} navigate={navigate} />
+                <Shay initialQuestion={question} consumed={()=>prefill('')} d={d} edit={edit} reload={reload} navigate={navigate} />
               ) : (
                 <section class="rq-card">
                   <h2>Ассистент</h2>

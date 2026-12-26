@@ -55,9 +55,10 @@ class AutoAttendanceTest(unittest.TestCase):
             self.assertEqual((second["code"], second["start"], second["room"]), ("ОП.05", "10:00", "28"))
             self.assertTrue(week["2026-12-23"]["lessons"])
             practice, = day_events(db, date(2027, 1, 12))
-            self.assertEqual((practice["kind"], practice["start"]), ("practice", "09:00"))
+            self.assertEqual(practice["kind"], "practice")
+            self.assertNotIn("start", practice)
             self.assertNotIn("end", practice)
-            self.assertTrue(lessons(db, date(2027, 1, 13)))
+            self.assertFalse(lessons(db, date(2027, 1, 13)))
         for uid in (1, 2):
             close_days(uid, date(2027, 1, 13))
             dates = {r["data"]["date"] for r in self.rows(uid)}

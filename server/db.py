@@ -65,6 +65,8 @@ def migrate():
         target = int(paths[-1].stem)
         if 0 < version < target:
             migration_backup(db, version, target)
+            import logging
+            logging.getLogger("uvicorn.error").info("NYX SQLite snapshot verified before v%d", target)
         db.execute("BEGIN IMMEDIATE")
         for path in paths:
             version = int(path.stem)

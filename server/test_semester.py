@@ -1,0 +1,127 @@
+import os
+import json
+import tempfile
+import unittest
+from datetime import datetime, date
+from unittest.mock import patch
+from fastapi import HTTPException
+from .advice import facts
+from .assistant import private_messages, Ask, tool
+from .auto_attendance import close_days
+from .calendar import MSK, lessons
+from .calendar_view import calendar_period
+from .db import migrate, transaction, records
+from .engine import group, academic, PRESETS, simulate
+from .workspace import Change, save_change
+from .rankings import board
+from .semester import placement
+
+@patch.dict(os.environ, NYX_PTK_GROUP="218", NYX_218_OWNER="owner-demo")
+class SemesterTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        env = patch.dict(os.environ, REQUIEM_DB=temp.name+"/sample.sqlite3")
+        env.start()
+        self.addCleanup(env.stop)
+        migrate()
+        with transaction(True) as db:
+            for name in ("owner-demo", "Student"):
+                db.execute("INSERT INTO users(username,password,owner,admin,attendance_from) VALUES(?,'x',1,1,'2026-12-23')", (name,))
+
+    def test_calendar_boundaries(self):
+        close_days(1, date(2027,1,18))
+        with transaction() as db:
+            self.assertEqual({r["data"]["date"] for r in records(db, 1)}, {"2026-12-23"})
+            self.assertFalse(lessons(db, date(2026,12,25)))
+            self.assertFalse(lessons(db, date(2027,1,11)))
+            self.assertFalse(lessons(db, date(2027,1,13)))
+            self.assertEqual(placement(db,1)["shift"], "2")
+            self.assertEqual(placement(db,2)["shift"], "")
+            self.assertIn("каникулы",facts(db,1,datetime(2026,12,26,tzinfo=MSK))[0])
+            self.assertIn("уточняется",facts(db,1,datetime(2027,1,12,tzinfo=MSK))[0])
+
+    def test_stale_auto_marks_and_new_stats(self):
+        close_days(1,date(2027,1,12))
+        with transaction(True) as db:
+            s = records(db,1)[0]["data"]["subject"]
+            raw = json.dumps([dict(subjectId=s,start="10:00",end="10:45")])
+            for day in ("2026-12-25","2027-01-12"):
+                db.execute("INSERT INTO public_calendar VALUES(?,1,?,'now')",(day,raw))
+                mark = dict(date=day,start="10:00",end="10:45",subject=s,teacher="",status="present" if "01-12" in day else "absent")
+                db.execute("INSERT INTO entries(user_id,kind,id,version,body,updated,automatic) VALUES(1,'attendance',?,1,?,'now',?)",
+                           (day+".10:00",json.dumps(mark),int(day=="2026-12-25")))
+            rows = records(db,1)
+            self.assertTrue(next(r for r in rows if r["id"]=="2026-12-25.10:00")["schedule_conflict"])
+            g = group(rows)
+            st = PRESETS["Balance"]
+            self.assertEqual(academic(g,s,date(2027,1,13),st)["percent"],100)
+            self.assertEqual(academic(g,s,date(2026,12,25),st)["percent"],0)
+            day = date(2027,1,12)
+            self.assertIsNone(simulate(g,day,lessons(db,day),["10:00"],st)["impacts"][0]["before"])
+            self.assertFalse(board(db,1,"absences",90,day)["own"]["absent"])
+            self.assertTrue(board(db,1,"absences",0,day)["own"]["absent"])
+
+    def test_private_shifts(self):
+        with transaction(True) as db:
+            save_change(db,2,Change(kind="placement",id="default",version=0,data=dict(shift="1",days=["Ср"],start="08:10",end="12:30")))
+            with self.assertRaises(HTTPException):
+                save_change(db,1,Change(kind="placement",id="default",version=0,data=dict(shift="2",start="17:00",end="15:00")))
+            users = db.execute("SELECT * FROM users ORDER BY id").fetchall()
+            self.assertNotIn("08:10",str(tool(db,1,"get_schedule",{"day":"2027-01-13"})))
+            self.assertIn("08:10",str(tool(db,2,"get_schedule",{"day":"2027-01-13"})))
+        d=date(2027,1,13)
+        self.assertEqual(calendar_period(d,d,users[0])["days"][0]["state"],"pending")
+        self.assertEqual(calendar_period(d,d,users[1])["days"][0]["state"],"practice")
+        close_days(2,date(2027,1,14))
+        with transaction() as db:
+            self.assertFalse([r for r in records(db,2) if r["kind"]=="attendance" and r["data"]["date"]>=str(d)])
+
+    def test_followups(self):
+        with transaction(True) as db:
+            for q in ["Начало","Ехать на завод?","Когда?","Уверена?","Точно?"]:
+                db.execute("INSERT INTO chat(user_id,at,question,answer,tools) VALUES(1,'now',?,'ok','[]')",(q,))
+        clock = datetime(2026,12,27,8,tzinfo=MSK)
+        messages=private_messages(1,Ask(text="А во сколько?"),{},clock)
+        self.assertIn("Начало",str(messages))
+        self.assertIn("каникулы",str(messages))
+        self.assertNotIn("Начало",str(private_messages(1,Ask(text="А во сколько?",include_history=False),{},clock)))
+        self.assertNotIn("Начало",str(private_messages(2,Ask(text="Ехать?"),{},clock)))
+
+    def test_advice_is_scoped_and_never_renders_model_text(self):
+        import asyncio
+        from .advice import advice, Request
+        clock = datetime(2026,12,26,8,tzinfo=MSK)
+        with transaction(True) as db:
+            user = dict(db.execute("SELECT * FROM users WHERE id=1").fetchone())
+            for i in range(2):
+                save_change(db,1,Change(kind="task",id=str(i),version=0,data=dict(title=f"Задание {i}",due="2026-12-26")))
+        form=Request(username=user["username"],day="2026-12-26")
+        async def pretend(*args, **kwargs):
+            yield dict(type="message",message={"content":"invented advice"})
+        with patch("server.advice.school_now",return_value=clock), patch("server.advice.config",return_value=("openrouter","fake","",{})), patch("server.advice.provider_events",pretend):
+            with self.assertRaises(HTTPException):
+                asyncio.run(advice(Request(username="other",day=form.day),user))
+            result = asyncio.run(advice(form,user))
+            self.assertIn("каникулы",result["text"])
+            self.assertNotIn("invented",result["text"])
+            self.assertIn("Задание",result["text"])
+        with transaction() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM chat").fetchone()[0],0)
+
+    def test_model_selection_with_real_options(self):
+        import asyncio
+        from .advice import advice, Request
+        clock = datetime(2026,12,26,8,tzinfo=MSK)
+        with transaction(True) as db:
+            user = dict(db.execute("SELECT * FROM users WHERE id=1").fetchone())
+            for i in range(2):
+                save_change(db,1,Change(kind="task",id=str(i),version=0,data=dict(title=f"Задание {i}",due="2026-12-26")))
+        async def pick(*args, **kwargs):
+            self.assertEqual(kwargs["account"][0], 1)
+            yield dict(type="message",message={"content":"2"})
+        with patch("server.advice.school_now",return_value=clock), patch("server.advice.config",return_value=("openrouter","fake","",{})), patch("server.advice.provider_events",pick):
+            with transaction() as db:
+                choices=facts(db,1,clock)
+            result=asyncio.run(advice(Request(username=user["username"],day="2026-12-26"),user))
+            self.assertEqual(result["text"],choices[1])

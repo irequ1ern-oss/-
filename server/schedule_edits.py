@@ -1,4 +1,5 @@
 """Versioned shared timetable edits. A move and its reversal each commit both dates together."""
+from . import semester
 import json
 from datetime import date
 from typing import Literal
@@ -72,6 +73,8 @@ def validate(items, catalog):
 
 
 def save(db, uid, day, version, raw, new, reason, **event):
+    if new and semester.holiday(day):
+        raise HTTPException(422, "На каникулах занятия не назначаются")
     detail = dict(day=str(day), version=version+1, previous=raw, lessons=new, reason=reason, **event)
     if uid is not None:
         audit(db, uid, "calendar", detail)

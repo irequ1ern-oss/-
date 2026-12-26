@@ -255,11 +255,13 @@ function EditProfile({
 export function Profile({
   u,
   children,
+  practice,
   logout,
   busy,
   navigate,
 }: {
   u: Identity;
+  practice?: ComponentChildren;
   children: ComponentChildren;
   logout: () => void;
   busy: boolean;
@@ -311,6 +313,7 @@ export function Profile({
       ) : (
         <p>Загружаем профиль…</p>
       )}
+      {practice}
       <h3>
         Аккаунт ·{' '}
         {

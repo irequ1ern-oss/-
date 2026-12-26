@@ -302,6 +302,8 @@ class PulseFlags(Model):
     text_size: Literal["normal", "large"] = "normal"
     stats_days: Literal[7, 28, 90] = 28
     workload_lab: bool = False
+    daily_hints: bool = True
+    model_hints: bool = False
     compact: bool = False
     reduced_motion: bool = False
 
@@ -323,3 +325,26 @@ class Term(Model):
 
 
 MODELS["term"] = Term
+
+
+class Placement(Model):
+    shift: Literal["", "1", "2"] = ""
+    days: list[Literal["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]] = Field(default_factory=list, max_length=7)
+    start: Clock | None = None
+    end: Clock | None = None
+    since: date = date(2027, 1, 12)
+    until: date | None = None
+    title: str = Field(default="", max_length=100)
+
+    @model_validator(mode="after")
+    def check_plan(self):
+        if self.end and (not self.start or self.start >= self.end):
+            raise ValueError("Проверь время начала и окончания смены")
+        if self.since < date(2027, 1, 12) or self.until and self.until < self.since:
+            raise ValueError("Проверь даты практики")
+        if self.start and not self.shift:
+            raise ValueError("Выбери смену для указанного времени")
+        return self
+
+
+MODELS["placement"] = Placement

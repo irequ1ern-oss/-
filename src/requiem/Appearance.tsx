@@ -18,6 +18,8 @@ export function Settings({
   navigate: (k: string) => void;
   canAdmin: boolean;
 }) {
+  const [smart,enable]=useState(Boolean(entry?.data.model_hints??d.model_hints_default));
+  const [hints,toggle]=useState(entry?.data.daily_hints!==false);
   const [days, period] = useState(Number(entry?.data.stats_days ?? 28));
   const [tasks, compare] = useState(!!entry?.data.workload_lab);
   const [motion, reduce] = useState(!!entry?.data.reduced_motion);
@@ -35,6 +37,9 @@ export function Settings({
             id: 'default',
             version: entry?.version ?? 0,
             data: {
+              ...entry?.data,
+              daily_hints:hints,
+              model_hints:smart,
               stats_days: days,
               workload_lab: tasks,
               reduced_motion: motion,
@@ -85,6 +90,8 @@ export function Settings({
               ))}
             </select>
           </label>
+          {u.permissions.ai && <label>Подсказки на главной<input type="checkbox" role="switch" checked={hints} onChange={e=>toggle(e.currentTarget.checked)}/></label>}
+          {u.permissions.ai && hints && <label>Выбор подсказки моделью чата · до одного запроса в день<input type="checkbox" role="switch" checked={smart} onChange={e=>enable(e.currentTarget.checked)}/></label>}
           <label>
             Сравнивать задачи со свободными окнами
             <input

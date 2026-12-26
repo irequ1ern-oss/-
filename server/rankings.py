@@ -1,4 +1,5 @@
 """Opt-in academic rankings, separate from the shared achievement collection."""
+from . import semester
 import json
 from collections import Counter, defaultdict
 from datetime import date, timedelta
@@ -90,6 +91,8 @@ def board(db, uid, category, days, today):
             if kind != "task" and not start <= item["date"] <= today.isoformat():
                 continue
             if kind == "attendance":
+                if semester.holiday(item["date"]) or (days and item["date"] < semester.lower_bound(today)):
+                    continue
                 dates.add(item["date"])
             by_user[person["id"]].append(item)
     slots = {}

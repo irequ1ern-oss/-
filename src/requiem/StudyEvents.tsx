@@ -23,10 +23,10 @@ export function EventCover({
       <span>
         {names[event.kind]} · {dayName(date)}
       </span>
-      <time dateTime={date + 'T' + event.start + ':00+03:00'}>
+      {event.start ? <time dateTime={date + 'T' + event.start + ':00+03:00'}>
         {event.start}
-      </time>
-      <span>{event.room ? 'Кабинет ' + event.room : 'Сбор на заводе'}</span>
+      </time> : <strong>{event.when}</strong>}
+      <span>{event.room ? 'Кабинет ' + event.room : event.start ? event.when || 'Сбор на заводе' : 'Время уточняется'}</span>
     </div>
   );
 }

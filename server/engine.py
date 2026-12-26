@@ -1,5 +1,6 @@
 """Deterministic calculations. Inputs are dated facts, never language-model output."""
 
+from . import semester
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 from math import ceil
@@ -24,7 +25,10 @@ def group(rows):
     for row in rows:
         if row.get("schedule_conflict"):
             continue
-        groups[row["kind"]].append(dict(row["data"], _id=row["id"]))
+        item = dict(row["data"], _id=row["id"])
+        if row["kind"] == "subject" and row.get("updated"):
+            item["_updated"] = row["updated"]
+        groups[row["kind"]].append(item)
     return groups
 
 
@@ -57,13 +61,16 @@ def attendance_units(mark, profile):
     return (units if rule == "credit" else 0), units
 
 
-def academic(g, subject, until, strategy):
+def academic(g, subject, until, strategy, *, as_of=None):
+    floor = semester.lower_bound(as_of or until - timedelta(days=1))
     profile = next((s for s in g["subject"] if s["subject"] == subject), {})
+    if floor and profile.get("_updated", floor)[:10] < floor:
+        profile = dict(profile, remaining=None)
     logs = sorted(
         (
             a
             for a in g["attendance"]
-            if a["subject"] == subject and a["date"] < str(until)
+            if a["subject"] == subject and floor <= a["date"] < str(until)
         ),
         key=lambda a: (a["date"], a["start"]),
     )
@@ -102,7 +109,7 @@ def academic(g, subject, until, strategy):
         safety=reserve,
         late=sum(a["status"] == "late" for a in logs),
         partial=sum(a["status"] == "partial" for a in logs),
-        makeups=sum(m["subject"] == subject and m["date"] < str(until) for m in g["makeup"]),
+        makeups=sum(m["subject"] == subject and floor <= m["date"] < str(until) for m in g["makeup"]),
         streak=streak,
         profile=profile,
         **budget(attended, total, profile.get("remaining"), target, reserve),
@@ -178,13 +185,13 @@ def recovery(g, day):
     tasks = {t["_id"]: t for t in g["task"]}
 
     def key(t):
-        return (t["due"] >= str(day), t["due"], -t["priority"], t["minutes"])
+        return (t["due"] >= str(day), t["due"], -t.get("priority",3), t.get("minutes",30))
 
     ordered = sorted((t for t in tasks.values() if not t["done"]), key=key)
     return [
         dict(
             t,
-            blocked=bool(t["depends"] and not tasks.get(t["depends"], {}).get("done")),
+            blocked=bool(t.get("depends") and not tasks.get(t["depends"], {}).get("done")),
         )
         for t in ordered
     ]
@@ -204,7 +211,7 @@ def simulate(g, day, lessons, skips, strategy):
     risk = 0
     academic_cost = 0
     for subject in sorted({l["subject"] for l in gone}):
-        stat = academic(g, subject, day, strategy)
+        stat = academic(g, subject, day, strategy, as_of=day)
         upcoming = [l for l in lessons if l["subject"] == subject]
         missed = [l for l in gone if l["subject"] == subject]
 
@@ -242,7 +249,7 @@ def simulate(g, day, lessons, skips, strategy):
         if profile.get("required") and strategy["protect_required"]:
             blocked.append(f"{subject} · обязательное присутствие")
         debt = sum(
-            t["category"] == "debt" and not t["done"] and t["subject"] == subject
+            t["category"] == "debt" and not t["done"] and t.get("subject") == subject
             for t in g["task"]
         )
         if debt and strategy["protect_debts"]:
@@ -265,7 +272,7 @@ def simulate(g, day, lessons, skips, strategy):
                 for a in g["attendance"]
                 if a["teacher"] == teacher
                 and a["status"] == "absent"
-                and str(day - timedelta(days=28)) <= a["date"] < str(day)
+                and max(semester.lower_bound(day), str(day - timedelta(days=28))) <= a["date"] < str(day)
             }
             observations = [
                 o
@@ -305,7 +312,7 @@ def simulate(g, day, lessons, skips, strategy):
             t
             for t in g["task"]
             if not t["done"]
-            and t["subject"] == subject
+            and t.get("subject") == subject
             and str(day) <= t["due"] <= str(day + timedelta(days=3))
         ]
         if deadlines:
@@ -320,7 +327,7 @@ def simulate(g, day, lessons, skips, strategy):
         a["date"]
         for a in g["attendance"]
         if a["status"] == "absent"
-        and str(day - timedelta(days=28)) <= a["date"] < str(day)
+        and max(semester.lower_bound(day), str(day - timedelta(days=28))) <= a["date"] < str(day)
         and date.fromisoformat(a["date"]).weekday() == day.weekday()
     }
     if gone and len(same_days) >= 2:

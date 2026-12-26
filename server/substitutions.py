@@ -1,4 +1,5 @@
 """Public PTK substitution sheet. Only group 218, never import past dates."""
+from . import semester
 import asyncio
 import json
 import logging
@@ -162,7 +163,7 @@ def apply_notices(today):
     for key_date, notice in notices().items():
         try:
             day = date.fromisoformat(key_date)
-            if special_events(day) or not today <= day <= today + timedelta(days=14):
+            if semester.holiday(day) or special_events(day) or not today <= day <= today + timedelta(days=14):
                 continue
             group = [[GROUP, nums, "", subject, staff] for nums, subject, staff in notice["rows"]]
             with transaction(True) as db:
@@ -200,6 +201,8 @@ def latest(db, day, version):
 
 
 def bulletin(db, day):
+    if semester.holiday(day):
+        return None
     raw, version = snapshot(db, day)
     data = latest(db, day, version) if version and raw is not None else None
     notice = notices().get(str(day))
@@ -226,7 +229,7 @@ def sync(html, today=None, pending=None):
     report = []
     withdrawals = set()
     for day, rows in sheet.tables:
-        if special_events(day):
+        if semester.holiday(day) or semester.new_term(day) or special_events(day):
             continue
         if not today <= day <= today + timedelta(days=14):
             continue

@@ -1,3 +1,4 @@
+from . import semester
 import hashlib
 import json
 import os
@@ -35,8 +36,8 @@ SPECIAL_DAYS = {
              code="ОП.05", note="В ведомости указано 24 декабря, но день недели подписан как вторник. Уточни дату у куратора."),
     ],
     "2027-01-12": [
-        dict(kind="practice", title="Начало практики на заводе", start="09:00",
-             note="Пн и вт — на заводе, остальные учебные дни — в колледже. Дальнейший график уточнят на месте."),
+        dict(kind="practice", title="Начало практики на заводе", when="Время уточняется",
+             note="Дни и время смен пока не подтверждены."),
     ],
 }
 
@@ -55,7 +56,7 @@ def day_events(db, day):
 
 
 def base_day(day):
-    if special_events(day):
+    if semester.holiday(day) or semester.new_term(day) or special_events(day):
         return []
     key = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")[day.weekday()]
     return SCHEDULE["week"].get(key, [])
@@ -89,6 +90,8 @@ def lessons(db, day, *, profile_user_id=None):
 
 
 def resolved_lessons(day, raw, catalog):
+    if semester.holiday(day):
+        return []
     return [dict(date=str(day), start=a, end=b, subject=item["subjectId"],
                  title=catalog[item["subjectId"]]["short"],
                  room=item.get("room") or " / ".join(item.get("rooms", [])),
@@ -106,7 +109,7 @@ def flag_conflicts(db, rows):
     ) if r["date"] in dates}
     slots = {}
     for day in dates:
-        raw = overrides.get(day)
+        raw = [] if semester.holiday(day) else overrides.get(day)
         slots[day] = {(a,b,item["subjectId"]) for a,b,item in intervals(
             base_day(date.fromisoformat(day)) if raw is None else raw)}
     for row in marks:
@@ -153,7 +156,7 @@ def calendar_revision(db):
     ).fetchone()
     defaults = os.getenv("NYX_SUBJECT_TEACHERS", "")
     if os.getenv("NYX_PTK_GROUP") == "218":
-        defaults += os.getenv("NYX_PTK_218_TEACHERS", "") + os.getenv("NYX_PTK_BULLETINS", "")
+        defaults += semester.LAST + semester.FIRST + os.getenv("NYX_PTK_218_TEACHERS", "") + os.getenv("NYX_PTK_BULLETINS", "")
     events = SPECIAL_DAYS if os.getenv("NYX_PTK_GROUP") == "218" else {}
     revision = hashlib.sha256((defaults + json.dumps(events)).encode()).hexdigest()[:16]
     return f"{history}-{catalog}-{revision}"

@@ -1,0 +1,27 @@
+.rq-shell .ny-brief,.rq-shell .ny-placement {
+  position:relative;display:block;width:min(100%, 46rem);margin:.65rem auto 1rem;
+  padding:1rem 1.1rem;border-radius:20px;text-align:left;overflow-wrap:anywhere;
+  border:1px solid color-mix(in srgb,var(--rose) 25%,transparent);
+  background:linear-gradient(112deg,#bb426421,#ad96ff0a),#19131bef;
+  color:var(--ink);box-shadow:0 12px 36px #0002;
+}
+.ny-brief strong,.ny-brief .ny-discuss,.ny-placement small {color:var(--rose);font-size:.85rem}
+.ny-brief strong {display:block;padding-right:2rem}
+.ny-brief p,.ny-plan p {line-height:1.45;margin:.45rem 0}
+.ny-brief button {background:none;border:none;padding:0;display:flex;align-items:center;gap:.45rem;min-height:36px}
+.ny-brief .ny-dismiss {position:absolute;top:.35rem;right:.4rem;width:42px;height:42px;justify-content:center}
+.rq-shell .ny-placement {display:flex;align-items:center;gap:.9rem}
+.ny-placement span {flex:1}
+.ny-placement small {display:block;margin-top:.3rem}
+.ny-plan,.ny-plan label {display:grid;min-width:0;gap:.55rem}
+.ny-plan {gap:1rem;padding:.3rem 0 1rem}
+.ny-plan input {min-width:0;width:100%;box-sizing:border-box;color-scheme:dark}
+.ny-plan>div {display:flex;gap:.35rem;flex-wrap:wrap}
+.ny-plan>div>* {min-width:0;flex:1}
+.ny-plan>div>button {padding:.45rem .25rem;min-height:42px}
+.ny-plan button[aria-pressed=true] {background:#d85e8538;color:var(--rose);border-color:var(--rose)}
+.ny-plan .ny-weekdays button {min-width:2rem}
+.ny-plan .ny-times label {min-width:7rem}
+.ny-semester {display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;margin:.6rem 0;font-size:.86rem;color:var(--rose)}
+@media(prefers-reduced-motion:no-preference){.rq-shell:not(.still) .ny-brief{animation:ny-advice-in .32s ease-out}}
+@keyframes ny-advice-in{from{opacity:0;transform:translateY(-8px)}}

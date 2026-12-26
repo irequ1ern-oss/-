@@ -162,7 +162,7 @@ export function Dashboard({
           <div class="ny-end">
             <strong>
               {!first
-                ? 'Нет занятий'
+                ? d.semester?.status==='break'?'Каникулы':d.semester?.status==='pending'?'Ждём расписание':'Нет занятий'
                 : ended
                   ? 'Пары закончились'
                   : first.start + ' – ' + last?.end}
@@ -316,6 +316,13 @@ export function Attendance({
         setBusy(false);
       }
     });
+  }
+  if(d.semester?.status==='break'||d.semester?.status==='pending'){
+    return <section class={'rq-journal '+(summary?'ny-summary':'rq-card')}>
+      <h2>{d.semester.status==='break'?'До 11 января включительно':'Расписание уточняется'}</h2>
+      <p>{d.semester.status==='break'?'12 января начинается новый семестр и практика на заводе.':'До публикации занятий пропуски не начисляются.'}</p>
+      <p>{d.semester.plan.shift?'Завод · смена '+d.semester.plan.shift:'Смена ещё не выбрана'} · <a href="#profile">Настроить в профиле</a></p>
+    </section>
   }
   if (d.events?.length) {
     return <EventList date={d.date} events={d.events} summary={summary} />;

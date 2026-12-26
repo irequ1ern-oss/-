@@ -1,4 +1,5 @@
 """Read a bounded range of the shared timetable with the current user's marks."""
+from . import semester
 import json
 from datetime import date
 
@@ -28,6 +29,7 @@ def calendar_period(start: date, end: date, user=Depends(current)):
     catch_up(user, today)
     with transaction() as db:
         catalog = subjects(db)
+        plan = semester.placement(db, user["id"]) if semester.enabled() else None
         overrides = {row["date"]: json.loads(row["body"]) for row in db.execute(
             "SELECT date,body FROM public_calendar WHERE date BETWEEN ? AND ?",
             (str(start), str(end)),
@@ -45,6 +47,8 @@ def calendar_period(start: date, end: date, user=Depends(current)):
         key = str(day)
         items = resolved_lessons(day, overrides.get(key), catalog)
         events = special_events(day, overrides.get(key))
+        state = semester.status(day, items, overrides.get(key), plan) if plan is not None else "scheduled"
+        events = semester.personal_events(dict(status=state, plan=plan), events)
         ended = [l for l in items if day < today or day == today and l["end"] <= clock]
         marked = sum((key, l["start"], l["end"], l["subject"]) in marks for l in ended)
         counts = dict(present=0, absent=0, excused=0, pending=0, automatic=0)
@@ -58,7 +62,7 @@ def calendar_period(start: date, end: date, user=Depends(current)):
             elif tracked and slot in ended:
                 counts["pending"] += 1
         result.append({
-            **counts, "tracked": tracked,
+            **counts, "tracked": tracked, "state": state,
             "date": key, "lessons": len(items), "completed": len(ended), "marked": marked,
             "changed": overrides.get(key) is not None or bool(events),
             "events": events,

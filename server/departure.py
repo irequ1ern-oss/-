@@ -33,7 +33,7 @@ def last_pair_options(g, day, lessons, strategy):
         plan = simulate(g, day, lessons, starts, strategy)
         samples = []
         for subject in sorted({lesson["subject"] for lesson in block}):
-            stat = academic(g, subject, day, strategy)
+            stat = academic(g, subject, day, strategy, as_of=day)
             notes = [
                 o
                 for o in g["observation"]

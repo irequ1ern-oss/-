@@ -28,12 +28,14 @@ interface Message {
   tools: Call[];
 }
 export function Shay({
+  initialQuestion, consumed,
   d,
   close,
   navigate,
   edit,
   reload,
 }: {
+  initialQuestion?:string; consumed?:()=>void;
   d: Desk;
   close?: () => void;
   navigate?: (id: string) => void;
@@ -41,9 +43,10 @@ export function Shay({
   reload: () => Promise<void>;
 }) {
   const [items, set] = useState<Message[]>([]),
-    [text, write] = useState(''),
+    [text, write] = useState(initialQuestion??''),
     [error, fail] = useState(''),
     [busy, work] = useState(false);
+  useEffect(()=>{if(initialQuestion)consumed?.()},[initialQuestion]);
   const [partial, setPartial] = useState(''),
     [actions, setActions] = useState<string[]>([]);
   const [useHistory, setHistory] = useState(true),

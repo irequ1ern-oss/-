@@ -157,6 +157,15 @@ function aggregate(records: Entry[], start: string, end: string) {
     })),
   };
 }
+export function attendanceWindow(d:Pick<Desk,'records'|'semester'>,end:string,days:number) {
+  const first=d.semester?.first;
+  if(!first || end<first)return {records:d.records,days};
+  return {
+    records:d.records.filter(r=>!['attendance','makeup'].includes(r.kind)||String(r.data.date)>=first),
+    days:Math.min(days,1+Math.round((Date.parse(end)-Date.parse(first))/86400000)),
+  };
+}
+
 export function studyInsights(records: Entry[], end: string, length: number) {
   const start = addDays(end, 1 - length);
   const current = aggregate(records, start, end);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { calendarDays } from '../ui/DatePicker';
 import {
+  attendanceWindow,
   attendanceTone,
   groupTeachers,
   percentage,
@@ -279,4 +280,14 @@ it('не дробит предмет без основного преподав�
   const [group] = groupTeachers(rows, desk);
   expect(group.name).toBe('Один А.');
   expect(group.subjects.get('math')!.counts.present).toBe(2);
+});
+
+it('separates January attendance and trends from the archived semester', () => {
+  const records = [mark('2026-12-23','absent'),mark('2027-01-12','present')];
+  const d = {records,semester:{first:'2027-01-12',last:'2026-12-24',status:'scheduled' as const,plan:{shift:'',days:[]}}};
+  const {records: rows,days} = attendanceWindow(d,'2027-01-13',90);
+  expect(days).toBe(2);
+  expect(percentage(studyInsights(rows,'2027-01-13',days).current.total)).toBe(100);
+  expect(attendanceWindow(d,'2026-12-23',90).records).toHaveLength(2);
+  expect(studyInsights(rows,'2027-01-13',days).previous.total.absent).toBe(0);
 });

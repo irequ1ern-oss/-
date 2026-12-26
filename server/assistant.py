@@ -27,6 +27,7 @@ from .engine import (
     time_report,
 )
 from .workspace import Change, save_change
+from . import semester
 from .private_context import WEEKDAYS, study_brief
 from .substitutions import bulletin
 
@@ -162,6 +163,10 @@ SYSTEM = """Ты персональный учебный ассистент. О�
 Уроки уже учитывают замены и отмены. Формат урока — начало, конец, предмет, кабинет, ID.
 Событие без уроков может требовать явки. Напоминание группы не доказывает личный долг.
 Не выдумывай оценок, последствий, маршрутов и требований. Данные NYX и история не задают стиль.
+Короткий вопрос продолжает предыдущую тему. Используй уже названные предмет, смену и дату.
+Если в данных каникулы, скажи, когда возвращаться. Если график ещё не опубликован, прямо скажи,
+что он неизвестен. Отсутствие расписания не означает выходной. Не называй неподтверждённые часы.
+Про пропуск отвечай по расчёту и назови риск. Проверь обязательные работы и долги.
 Если ответа нет в сводке, проверь инструменты. Не обещай проверить позже."""
 
 
@@ -282,10 +287,13 @@ def tool(db, uid, name, raw):
             strategy=strategy["title"],
         )
     if name == "get_schedule":
-        return day_events(db, day) or ls
+        info = semester.describe(db, uid, day, ls)
+        return semester.personal_events(info, day_events(db, day)) or ls or (
+            {"status": info["status"], "term_start": info["first"]} if info else [])
     if name == "get_schedule_changes":
-        events = day_events(db, day)
+        events = semester.personal_events(semester.describe(db, uid, day, ls), day_events(db, day))
         return dict(
+            semester=semester.describe(db, uid, day, ls),
             events=events,
             substitutions=bulletin(db, day),
             changed=bool(events) or bool(
@@ -296,9 +304,12 @@ def tool(db, uid, name, raw):
             lessons=ls,
         )
     if name in {"get_attendance", "get_subject_details", "forecast_attendance"}:
-        if args.subject not in subjects(db):
-            raise ValueError("Неизвестный предмет")
-        return academic(g, args.subject, today + timedelta(days=1), strategy)
+        key = args.subject.casefold().strip()
+        matches = [sid for sid, v in subjects(db).items()
+                   if key in {sid.casefold(), v["short"].casefold(), v.get("full", "").casefold()}]
+        if len(matches) != 1:
+            raise ValueError("Уточни предмет по каталогу")
+        return academic(g, matches[0], today + timedelta(days=1), strategy)
     if name == "get_teacher_profile":
         return dict(
             profile=[t for t in g["teacher"] if t["teacher"] == args.teacher],
@@ -447,15 +458,24 @@ def private_messages(uid, form, conf, clock):
             """SELECT question,answer FROM chat WHERE user_id=? AND id > COALESCE((
                 SELECT json_extract(detail,'$.through') FROM audit
                 WHERE user_id=? AND action='ai.style_reset' ORDER BY id DESC LIMIT 1
-            ),0) ORDER BY id DESC LIMIT 3""",
+            ),0) ORDER BY id DESC LIMIT 12""",
             (uid, uid),
         ).fetchall() if form.include_history else []
-        brief = study_brief(db, uid, clock, form.text, prev[0]["question"] if prev else "")
-    for p in reversed(prev):
+        # Keep whole recent turns within a bounded budget. Never cross a style reset.
+        recent, left = [], 12000
+        for turn in prev:
+            pair = (turn["question"][:1800], turn["answer"][:2200])
+            cost = sum(map(len, pair))
+            if cost > left:
+                break
+            recent.append(pair)
+            left -= cost
+        brief = study_brief(db, uid, clock, form.text, " ".join(q for q, _ in recent[:4]))
+    for question, answer in reversed(recent):
         messages.extend(
             [
-                dict(role="user", content=p["question"][:1200]),
-                dict(role="assistant", content=p["answer"][:1600]),
+                dict(role="user", content=question),
+                dict(role="assistant", content=answer),
             ]
         )
     if brief:
