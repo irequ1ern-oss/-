@@ -29,6 +29,18 @@ class SemesterTests(unittest.TestCase):
             for name in ("owner-demo", "Student"):
                 db.execute("INSERT INTO users(username,password,owner,admin,attendance_from) VALUES(?,'x',1,1,'2026-12-23')", (name,))
 
+    def test_only_confirmed_weekdays_resume_substitutions(self):
+        from .calendar import TERM_WEEKS, SCHEDULE
+        from .substitutions import sync
+        from .test_substitutions import document
+        day=date(2027,1,15)
+        self.assertEqual(sync(document(day=day), day), "no updates")
+        with patch.dict(TERM_WEEKS, {"2027-01-12":{"fri": SCHEDULE["week"]["fri"]}}):
+            self.assertIn("changed=6",sync(document(day=day), day))
+            with transaction() as db:
+                self.assertEqual(len(lessons(db,day)),7)
+                self.assertFalse(lessons(db,date(2027,1,14)))
+
     def test_calendar_boundaries(self):
         close_days(1, date(2027,1,18))
         with transaction() as db:

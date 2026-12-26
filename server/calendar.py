@@ -9,6 +9,7 @@ from .db import ROOT
 
 MSK = ZoneInfo("Europe/Moscow")
 SCHEDULE = json.loads((ROOT / "data/schedule.json").read_text())
+TERM_WEEKS = json.loads((ROOT / "data/semester-218.json").read_text())
 BELLS = json.loads((ROOT / "data/bells.json").read_text())
 SUBJECTS = {s["id"]: s for s in SCHEDULE["subjects"]}
 
@@ -55,11 +56,20 @@ def day_events(db, day):
     return special_events(day, json.loads(row[0]) if row else None)
 
 
+def day_key(day):
+    return ("mon", "tue", "wed", "thu", "fri", "sat", "sun")[day.weekday()]
+
+
+def weekly_template(day):
+    if not semester.new_term(day):
+        return SCHEDULE["week"]
+    return TERM_WEEKS.get(semester.FIRST, {})
+
+
 def base_day(day):
-    if semester.holiday(day) or semester.new_term(day) or special_events(day):
+    if semester.holiday(day) or special_events(day):
         return []
-    key = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")[day.weekday()]
-    return SCHEDULE["week"].get(key, [])
+    return weekly_template(day).get(day_key(day), [])
 
 
 def intervals(raw):
@@ -156,7 +166,7 @@ def calendar_revision(db):
     ).fetchone()
     defaults = os.getenv("NYX_SUBJECT_TEACHERS", "")
     if os.getenv("NYX_PTK_GROUP") == "218":
-        defaults += semester.LAST + semester.FIRST + os.getenv("NYX_PTK_218_TEACHERS", "") + os.getenv("NYX_PTK_BULLETINS", "")
+        defaults += json.dumps(TERM_WEEKS) + semester.LAST + semester.FIRST + os.getenv("NYX_PTK_218_TEACHERS", "") + os.getenv("NYX_PTK_BULLETINS", "")
     events = SPECIAL_DAYS if os.getenv("NYX_PTK_GROUP") == "218" else {}
     revision = hashlib.sha256((defaults + json.dumps(events)).encode()).hexdigest()[:16]
     return f"{history}-{catalog}-{revision}"

@@ -1,5 +1,6 @@
 """Public PTK substitution sheet. Only group 218, never import past dates."""
 from . import semester
+from .calendar import day_key, weekly_template
 import asyncio
 import json
 import logging
@@ -229,7 +230,11 @@ def sync(html, today=None, pending=None):
     report = []
     withdrawals = set()
     for day, rows in sheet.tables:
-        if semester.holiday(day) or semester.new_term(day) or special_events(day):
+        if semester.holiday(day) or special_events(day):
+            continue
+        if semester.new_term(day) and day_key(day) not in weekly_template(day):
+            # A partial substitutions sheet is not a full timetable.
+            # Resume normal syncing per weekday once the new template exists.
             continue
         if not today <= day <= today + timedelta(days=14):
             continue

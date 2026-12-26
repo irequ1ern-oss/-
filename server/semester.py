@@ -54,7 +54,8 @@ def status(day, slots, raw, plan):
         return "break"
     if not new_term(day) or slots:
         return "scheduled"
-    if raw is not None:
+    from .calendar import day_key, weekly_template
+    if raw is not None or (str(day) != FIRST and day_key(day) in weekly_template(day)):
         return "off"
     if str(day) == FIRST or (DAYS[day.weekday()] in plan.get("days", [])
                              and plan.get("since", FIRST) <= str(day) <= (plan.get("until") or "9999-12-31")):
