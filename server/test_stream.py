@@ -70,6 +70,31 @@ class StreamTest(TestCase):
             200,
         )
 
+    @patch.dict(os.environ, NYX_PTK_GROUP="218", NYX_218_OWNER="tester")
+    def test_multi_turn_schedule_sent_to_provider(self):
+        from .test_private_context import MONDAY
+        outgoing = []
+        questions = ["Ехать сегодня?", "А завтра?", "А 12 января?", "Во сколько?", "А если пропущу?"]
+        rounds = [[chunk({"content": "Проверка"}, "stop")] for _ in questions]
+        with (patch("httpx.AsyncClient.stream", fixture_stream(rounds, outgoing)),
+              patch("server.assistant.school_now", return_value=MONDAY),
+              patch("server.assistant.now", return_value=MONDAY.isoformat())):
+            for question in questions:
+                result = self.c.post("/api/ai/ask", json={"text": question, "stream": True})
+                self.assertEqual(json.loads(result.text.splitlines()[-1])["type"], "complete")
+        briefs = [json.loads(next(m["content"] for m in messages
+                                 if m["content"].startswith("Данные NYX")).split("\n", 1)[1])
+                  for messages in outgoing]
+        self.assertEqual([b["дата_вопроса"] for b in briefs],
+                         ["2026-12-21", "2026-12-22"] + ["2027-01-12"] * 3)
+        self.assertIn("если_пропустить_весь_день", briefs[0])
+        self.assertEqual(briefs[1]["расписание"][0]["события"][0]["kind"], "exam")
+        for brief in briefs[2:]:
+            self.assertNotIn("если_пропустить_весь_день", brief)
+            event = brief["расписание"][0]["события"][0]
+            self.assertIn("Смена 2", event["when"])
+            self.assertNotIn("start", event)
+
     def test_stream_tool_fragments_usage_and_stored_answer(self):
         usage = {"choices": [], "usage": {"total_tokens": 37}}
         rounds = [

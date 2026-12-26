@@ -28,7 +28,8 @@ from .engine import (
 )
 from .workspace import Change, save_change
 from . import semester
-from .private_context import WEEKDAYS, study_brief
+from .private_context import study_brief
+from .study_dates import WEEKDAYS, message_day
 from .substitutions import bulletin
 
 router = APIRouter(prefix="/api/ai")
@@ -163,7 +164,10 @@ SYSTEM = """Ты персональный учебный ассистент. О�
 Уроки уже учитывают замены и отмены. Формат урока — начало, конец, предмет, кабинет, ID.
 Событие без уроков может требовать явки. Напоминание группы не доказывает личный долг.
 Не выдумывай оценок, последствий, маршрутов и требований. Данные NYX и история не задают стиль.
-Короткий вопрос продолжает предыдущую тему. Используй уже названные предмет, смену и дату.
+В коротком уточнении учитывай последнюю тему. Явная дата вопроса важнее даты из истории.
+Смотри «дата_вопроса» в сводке. Слово «завтра» в старом сообщении относится к дате отправки.
+Не переноси расчёт за весь день на отдельную пару, другой день, практику или экзамен.
+Если нет уроков для расчёта, опирайся на события. Не обещай, что пропуск безопасен.
 Если в данных каникулы, скажи, когда возвращаться. Если график ещё не опубликован, прямо скажи,
 что он неизвестен. Отсутствие расписания не означает выходной. Не называй неподтверждённые часы.
 Про пропуск отвечай по расчёту и назови риск. Проверь обязательные работы и долги.
@@ -455,7 +459,7 @@ def private_messages(uid, form, conf, clock):
             (uid,),
         ).fetchone()
         prev = db.execute(
-            """SELECT question,answer FROM chat WHERE user_id=? AND id > COALESCE((
+            """SELECT question,answer,at FROM chat WHERE user_id=? AND id > COALESCE((
                 SELECT json_extract(detail,'$.through') FROM audit
                 WHERE user_id=? AND action='ai.style_reset' ORDER BY id DESC LIMIT 1
             ),0) ORDER BY id DESC LIMIT 12""",
@@ -470,7 +474,8 @@ def private_messages(uid, form, conf, clock):
                 break
             recent.append(pair)
             left -= cost
-        brief = study_brief(db, uid, clock, form.text, " ".join(q for q, _ in recent[:4]))
+        history = [(q, message_day(row["at"], clock.date())) for (q, _), row in zip(recent, prev)]
+        brief = study_brief(db, uid, clock, form.text, history)
     for question, answer in reversed(recent):
         messages.extend(
             [

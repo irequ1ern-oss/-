@@ -70,3 +70,64 @@ class PrivateContextTests(unittest.TestCase):
         with transaction() as db:
             self.assertIsNone(study_brief(db, 1, MONDAY, "Привет!"))
             self.assertEqual(db.execute("SELECT COUNT(*) FROM chat").fetchone()[0], 3)
+
+    def brief(self, question, clock=MONDAY, history=True):
+        messages = private_messages(1, Ask(text=question, include_history=history), {}, clock)
+        return next((json.loads(m["content"].split("\n", 1)[1]) for m in messages
+                     if m["content"].startswith("Данные NYX")), None)
+
+    def send(self, *questions, at="2026-12-21T02:51:00+00:00"):
+        with transaction(True) as db:
+            db.executemany("INSERT INTO chat(user_id,at,question,answer,tools) VALUES(1,?,?,'12 февраля','[]')",
+                           [(at, q) for q in questions])
+
+    def test_explicit_date_not_today_and_no_old_stats(self):
+        for day in ("12 января", "12.01", "12.01.27", "2027-01-12"):
+            brief = self.brief(f"А {day} можно пропустить?")
+            self.assertEqual(brief["дата_вопроса"], "2027-01-12")
+            self.assertEqual(brief["расписание"][0]["статус"], "практика")
+            self.assertNotIn("если_пропустить_весь_день", brief)
+            self.assertNotIn("Остаться после занятий", str(brief))
+        self.assertIn("уточнение", self.brief("Пропустить пары 31 февраля?"))
+
+    def test_exam_and_elliptical_followups(self):
+        self.send("Ехать на пары?", "А завтра?", "Точно?", "Уверена?", "Во сколько?")
+        for question in ("А если пропущу?", "А если не приду?", "Где?"):
+            brief = self.brief(question)
+            self.assertEqual(brief["дата_вопроса"], "2026-12-22")
+            self.assertEqual(brief["расписание"][0]["события"][0]["kind"], "exam")
+            self.assertNotIn("если_пропустить_весь_день", brief)
+        self.assertEqual(self.brief("А сегодня?")["дата_вопроса"], "2026-12-21")
+        self.assertIsNone(self.brief("А завтра?", history=False))
+        self.send("Посоветуй фильм")
+        self.assertIsNone(self.brief("А завтра?"))
+
+    def test_day_specific_scenario(self):
+        self.send("Расписание на послезавтра?")
+        brief = self.brief("А если пропущу?")
+        scenario = brief["если_пропустить_весь_день"]
+        self.assertEqual(scenario["дата"], "2026-12-23")
+        self.assertEqual({i["subject"] for i in scenario["impacts"]},
+                         {s[4] for s in brief["расписание"][0]["уроки"]})
+        self.assertNotIn("если_пропустить_весь_день", self.brief("Сегодня и завтра можно забить?"))
+        self.assertNotIn("если_пропустить_весь_день", self.brief("Пропустить сегодня?", MONDAY.replace(hour=17)))
+
+    def test_translation_at_midnight(self):
+        self.send("Едем завтра на пары?", at="2026-12-21T20:55:00+00:00")
+        after = MONDAY.replace(day=22, hour=0)
+        self.assertEqual(self.brief("А во сколько?", after)["дата_вопроса"], "2026-12-22")
+        self.send("Едем завтра на пары?", at="2026-12-21T21:01:00+00:00")
+        self.assertEqual(self.brief("А во сколько?", after)["дата_вопроса"], "2026-12-23")
+        self.assertIsNone(self.brief("А во сколько?", after.replace(day=25)))
+
+    def test_short_questions_and_weekdays(self):
+        self.assertEqual(self.brief("Во сколько заканчиваем?")["расписание"][0]["уроки"][-1][1], "13:45")
+        self.assertEqual(self.brief("Пары в среду?")["дата_вопроса"], "2026-12-23")
+        self.assertEqual(self.brief("Практика в пятницу?")["расписание"][0]["статус"], "каникулы")
+        self.assertEqual(self.brief("Чё послезавтра?")["дата_вопроса"], "2026-12-23")
+
+    def test_numeric_subject_and_unrelated_date(self):
+        for subject in ("МДК 06.01", "МДК 04.02", "ОП.05"):
+            self.assertEqual(self.brief(f"Сегодня есть пары по {subject}?")["дата_вопроса"], "2026-12-21")
+        self.send("Мой день рождения 12 января")
+        self.assertEqual(self.brief("А если пропущу пары?")["дата_вопроса"], "2026-12-21")
