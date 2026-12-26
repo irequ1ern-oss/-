@@ -35,6 +35,7 @@ import { Accounts } from './Accounts';
 import { LessonTimer } from './LessonTimer';
 import { Statistics } from './Statistics';
 import { Profile } from './Profile';
+import './overview.css';
 export default function Account({
   u,
   logout,
@@ -92,7 +93,7 @@ export default function Account({
     if (k === 'room' && selected !== 'room') previous.current = selected;
     showArchive(false);
     if (k !== 'calendar') selectLesson(null);
-    if (k === 'desk') date(moscowClock().date);
+    if (k === 'desk' && selected === 'desk') date(moscowClock().date);
     if (location.hash.slice(1) !== k) location.hash = k;
     go(k);
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -165,7 +166,7 @@ export default function Account({
   useEffect(() => {
     const nav = () => {
         const next = location.hash.slice(1) || initial;
-        if (next === 'desk') date(moscowClock().date);
+        if (next !== 'calendar') selectLesson(null);
         go(next);
         showMenu(null);
       },
@@ -468,11 +469,13 @@ export default function Account({
               today={d?.today ?? moscowClock().date}
               desk={d}
               select={date}
+              analytics={() => navigate('stats')}
             />
             {props && d?.date === day && (
               <Attendance
                 key={day}
                 {...props}
+                select={date}
                 initial={target?.day === day ? target.start : undefined}
                 consumed={() => selectLesson(null)}
               />
@@ -480,7 +483,7 @@ export default function Account({
           </div>
         )}
         {!d && !error && selected !== 'calendar' && (
-          <p>Загрузка рабочего пространства…</p>
+          <div class="ny-pending" role="status">Загружаю данные…</div>
         )}
         {props && d && (
           <>
@@ -512,15 +515,17 @@ export default function Account({
               </Sheet>}
               </>
             )}
-            {selected === 'desk' && d.date===d.today && day===d.today && u.permissions.ai &&
-              !staleCalendar && config?.daily_hints!==false && <Advice key={d.username+d.today} d={d}
-                ask={q=>{prefill(q);navigate('shay')}}/>}
             {selected === 'desk' && (
               <Dashboard
                 openLesson={(start) => openLesson(d.date, start)}
                 select={date}
                 {...props}
                 journal={() => navigate('calendar')}
+                advice={d.date === d.today && day === d.today && u.permissions.ai &&
+                  !staleCalendar && config?.daily_hints !== false && (
+                    <Advice key={d.username + d.today} d={d}
+                      ask={q => { prefill(q); navigate('shay'); }} />
+                  )}
               />
             )}
             {selected === 'subjects' && (

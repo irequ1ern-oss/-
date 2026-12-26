@@ -21,7 +21,7 @@ export function Practice({d, reload}: {d:Desk; reload:()=>Promise<void>}) {
   </>;
 }
 
-function Plan({d,initial,saved}:{d:Desk;initial:Placement;saved:()=>Promise<void>}) {
+export function Plan({d,initial,saved}:{d:Desk;initial:Placement;saved:()=>Promise<void>}) {
   const [p,set]=useState(initial);
   const [version]=useState(d.records.find(r=>r.kind==='placement')?.version??0);
   const [busy,work]=useState(false), [error,fail]=useState('');

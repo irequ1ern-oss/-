@@ -1,0 +1,344 @@
+/* Shared surfaces for the signed-in workspace. Keep the gateway and chat independent. */
+.rq-shell:has(> .rq-body:not([data-page="shay"])) {
+  --rose: #ffa8bc;
+  --muted: #c1b2bc;
+  --ink: #fff3ef;
+  --line: #ffe2eb1c;
+  --mint: #89dec0;
+  --ruby: #a0113a;
+  --ny-panel: linear-gradient(130deg, #25192077, #15121977), #100e12;
+  --ny-surface: #fff1f408;
+  --ny-active: linear-gradient(140deg, #a3294e, #64142c);
+  background:
+    radial-gradient(ellipse 52rem 25rem at 65% 0, #4a0b204f, transparent 90%),
+    linear-gradient(#140e14, #0b0a0e 33rem, #0a090c);
+}
+.rq-shell .rq-body:is([data-page="desk"],[data-page="stats"],[data-page="calendar"],[data-page="tools"]) {
+  --edge: clamp(1rem, 5vw, 2.25rem);
+  max-width: 71rem;
+  padding-inline: var(--edge);
+  padding-bottom: calc(7.5rem + env(safe-area-inset-bottom));
+}
+.rq-body .rq-top .date-trigger {
+  background: #ffe5ea08;
+  border: 1px solid var(--line);
+  padding-inline: .84rem;
+  margin-right: .4rem;
+  border-radius: 2rem;
+  font-variant-numeric: tabular-nums;
+}
+.rq-top .date-trigger svg { color: var(--rose); }
+.rq-body .rq-top { margin-bottom: .85rem; }
+.rq-shell .rq-dock {
+  background: linear-gradient(155deg,#271b22ed,#130f15ee 85%);
+  box-shadow: inset 0 1px #ffefef0e, 0 10px 32px #000b;
+}
+.rq-shell .rq-dock::before {
+  background: linear-gradient(160deg,#92204382,#67203c42);
+  box-shadow: inset 0 1px #ffacbf25;
+}
+.rq-shell .rq-dock button[aria-current="page"] { color: #ffbdd0; }
+.rq-shell :is(button,input,select,a,textarea):focus-visible {
+  outline: 2px solid #ffc1d0;
+  outline-offset: 2px;
+}
+.rq-body :is(button,a,input,select,textarea) {
+  scroll-margin-block: 1.2rem calc(6.5rem + env(safe-area-inset-bottom));
+}
+.ny-pending { margin: 5rem auto; text-align: center; color: var(--muted); }
+
+/* Night sky. The mark stays still, the existing silk follows motion settings. */
+.rq-shell .rq-body .rq-cover {
+  padding: 0 0 .7rem;
+  margin: -.75rem 0 0;
+  min-height: clamp(11.6rem, 24svh, 15.2rem);
+}
+.rq-body .rq-cover::before { display: none; }
+.ny-sky {
+  position: absolute;
+  inset: -14% calc(-1 * var(--edge)) -4%;
+  z-index: -2;
+  overflow: hidden;
+  pointer-events: none;
+  background: radial-gradient(ellipse 60% 59% at 50% 49%, #7d133b63, transparent 84%);
+}
+.ny-sky .ny-dust {
+  width: 100%; height: 100%; fill: #ffdebb; opacity: .8;
+  mask-image: linear-gradient(transparent 8%,black 33%,black 70%,transparent);
+}
+.ny-moon {
+  position: absolute;
+  width: clamp(7rem, 16svh, 9.5rem);
+  top: 32%; left: 50%; transform: translate(-50%,-50%);
+  filter: drop-shadow(0 0 10px #ff8c777a);
+}
+.rq-body .rq-cover .ny-silk {
+  inset: -10% auto auto calc(-1 * var(--edge));
+  width: calc(100% + 2 * var(--edge));
+  height: 116%;
+  mask-image: linear-gradient(transparent,black 30%,black 79%,transparent);
+  opacity: .85;
+}
+.rq-body .rq-cover[data-live="false"] .ny-silk {
+  mask-image: linear-gradient(transparent,black 26%,black 80%,transparent),
+    linear-gradient(90deg, black 2%, #0009 26%, #0002 50%, #0009 74%, black 98%);
+  mask-composite: intersect;
+}
+.rq-cover .ny-end {
+  padding-top: clamp(4.5rem, 10.4svh, 6.2rem);
+  gap: .38rem;
+  text-shadow: 0 1px 14px #150912;
+}
+.rq-cover .ny-end strong {
+  font-size: clamp(2.55rem, 11vw, 3.65rem);
+  line-height: 1.02;
+  letter-spacing: -.025em;
+  overflow-wrap: anywhere;
+}
+.rq-cover .ny-end span { color: #f0c9d4; font-size: .92rem; }
+.rq-cover .ny-end button { min-height: 44px; color: var(--rose); }
+.rq-cover[data-live="true"] .ny-sky {
+  background: radial-gradient(ellipse 50% 55% at 80% 47%, #950e3957, transparent 94%);
+}
+.rq-body .rq-cover[data-live="true"] .ny-silk {
+  mask-image: linear-gradient(90deg, transparent 27%, #0003 44%, black 76%),
+    linear-gradient(transparent,black 24%,black 80%,transparent);
+  mask-composite: intersect;
+}
+.ny-live .lesson-hero { gap: .28rem; }
+.ny-live .lesson-hero .clock-face { line-height: 1.05; }
+.ny-live .lesson-hero .ny-clock-track {
+  flex: none; display: block; position: relative; margin-top: .6rem;
+  height: 3px; width: min(100%, 15rem);
+  border-radius: 3px; background: #ffe1ea24;
+}
+.ny-clock-track::before { display: none; }
+.ny-clock-track i {
+  display: block; height: 100%; margin: 0; border-radius: inherit;
+  background: linear-gradient(90deg,#bd244e,#ffc2c8);
+  transform-origin: left center;
+}
+.rq-body .ny-week {
+  margin: .25rem auto 1.2rem; padding: 5px 0;
+  border-block: 1px solid var(--line);
+  touch-action: pan-y pinch-zoom;
+}
+.rq-body .ny-week button {
+  position: relative; min-height: 59px; align-content: center;
+  font-size: .81rem; font-weight: 450; gap: .25rem; isolation: isolate;
+}
+.rq-body .ny-week button b {
+  width: auto; height: auto; padding: .08rem 0;
+  background: none; box-shadow: none; font-size: 1.07rem;
+  font-weight: 520; font-variant-numeric: tabular-nums;
+}
+.ny-week button[aria-pressed=true] { color: #fff3ee; }
+.ny-week button[aria-pressed=true]::before {
+  content: ""; position: absolute; z-index: -1;
+  width: min(94%, 3rem); inset: 0 auto; justify-self: center;
+  background: var(--ny-active); border-radius: 1.15rem;
+  box-shadow: inset 0 1px #ffccda44,0 3px 14px #740e292f;
+}
+.ny-week [aria-current=date][aria-pressed=false] b { text-decoration: underline; text-underline-offset: .26rem; }
+.ny-day { display: grid; align-items: start; grid-template-columns: minmax(0,1fr); }
+.ny-day .ny-week { width: 100%; }
+.ny-day :is(.ny-schedule,.ny-practice-text) { min-width: 0; }
+.ny-day .ny-week [data-changed=true] b::after {
+  width: 5px; height: 5px; top: -1px; right: -7px; box-shadow: none;
+}
+.ny-day .ny-week [data-changed=true][aria-pressed=true] b::after { background: #ffe3cb; }
+.ny-section-head { gap: .35rem; margin-bottom: .65rem; }
+.ny-section-head > div { display: flex; align-items: center; column-gap: .8rem; }
+.ny-section-head small { color: var(--muted); font-size: .85rem; }
+.rq-shell :is(.ny-section-head h2, .ny-term h2) {
+  margin: 0; font: 600 clamp(1.7rem,7.4vw,2rem)/1.12 var(--display);
+}
+.rq-shell .ny-section-head button, .rq-shell .ny-change-shift,
+.rq-shell .cal-report .ny-view-stats {
+  display: inline-flex; align-items: center; gap: .4rem;
+  background: transparent; padding: 0; border: 0; min-height: 44px;
+  color: var(--rose); font-size: .88rem; font-weight: 480;
+}
+.rq-shell .ny-section-head button { border-radius: 8px; }
+.ny-term p { margin: .2rem 0 .9rem; font-size: .94rem; line-height: 1.45; }
+.rq-shell .ny-practice {
+  display: flex; align-items: center; text-align: left;
+  border: 0; background: transparent; gap: .92rem; width: 100%;
+  padding: .4rem 0; overflow-wrap: anywhere;
+}
+.ny-practice-date {
+  flex: none; display: grid; justify-items: center; align-content: center;
+  color: #ffbeca; padding: .5rem; border-radius: 1rem;
+  background: linear-gradient(145deg,#8b1f3e63,#41172e38);
+  border: 1px solid #ff91ac24; font-size: .75rem; min-width: 3.8rem;
+}
+.ny-practice-date b { font-size: 1.65rem; font-weight: 510; line-height: 1.08; }
+.ny-practice-text { flex: 1; display: grid; gap: .3rem; }
+.ny-practice-text strong { font-size: 1rem; font-weight: 550; line-height: 1.3; }
+.ny-practice-text small { font-size: .85rem; line-height: 1.4; color: var(--muted); }
+.ny-practice svg { flex: none; color: var(--rose); }
+.rq-shell .ny-term .ny-change-shift { margin: .2rem 0 -.3rem; }
+.rq-shell .ny-term:has(.ny-practice) .ny-change-shift { margin-left: 4.72rem; }
+.rq-shell .ny-term.ny-events .ny-change-shift { margin: 0 0 0 56px; }
+.ny-term.ny-events .ny-event { padding-bottom: .3rem; }
+.rq-shell .ny-day .ny-brief {
+  width: 100%; margin: 1.15rem 0 0; border-radius: 0; padding: 1.25rem 0 0;
+  background: none; box-shadow: none; border: 0; border-top: 1px solid var(--line);
+}
+.ny-day .ny-brief .ny-dismiss { top: .5rem; right: 0; min-height: 44px; width: 44px; }
+.ny-day .ny-brief .ny-discuss { min-height: 44px; }
+.ny-day .ny-brief p { font-size: .94rem; margin-bottom: 0; max-width: 52ch; }
+.ny-day .ny-brief strong { font-weight: 520; }
+.ny-day .ny-clock-track::before { content: none; }
+.ny-day .rq-cover[data-live=true] .ny-dust {
+  mask-image: linear-gradient(90deg,transparent 41%,black 62%,#0002 74%,#0002 90%,black),
+    linear-gradient(transparent 8%,black 33%,black 70%,transparent);
+  mask-composite: intersect;
+}
+.ny-day .rq-cover .ny-end { max-width: 100%; min-width: 0; }
+.rq-shell .ny-day .ny-lesson span { min-width: 0; }
+.ny-day .ny-event-cover strong { font-size: clamp(2.1rem, 9.2vw, 3.2rem); }
+.ny-day .ny-schedule:has(.ny-events) .ny-section-head { margin: 0; }
+.ny-day .ny-schedule:has(.ny-term) .ny-section-head { margin-bottom: .28rem; }
+
+/* The calendar, schedule and statistics use the same cues for marked lessons. */
+.rq-shell .ny-rows .journal-row { min-height: clamp(55px,7svh,64px); font-variant-numeric: tabular-nums; }
+.rq-shell .ny-rows .ny-lesson strong { overflow-wrap: anywhere; font-weight: 540; font-size: 1rem; }
+.rq-shell .ny-rows .ny-lesson time { font-size: .87rem; }
+.ny-rows .ny-lesson time small, .rq-shell .ny-rows .ny-lesson .ny-room { color: var(--muted); font-size: .8rem; }
+.ny-rows .journal-row[data-tone]:not([data-tone=""]) i { background: var(--tone); }
+.ny-rows .swipe-row:has(.journal-row.is-now) {
+  background: linear-gradient(105deg, #841a3957, #9f23401a);
+  box-shadow: inset 0 0 0 1px #ff97b51c;
+}
+.ny-rows .journal-row.is-now .ny-lesson > i { background: #ff9bb2; }
+.rq-shell .ny-rows .mark-actions button { min-height: 44px; }
+.rq-shell .ny-rows .mark-actions [data-status]:not([data-status=""]) {
+  font-size: .81rem; color: var(--tone); opacity: 1;
+}
+.rq-shell .ny-rows .mark-actions button[data-status=""]:disabled { opacity: .82; }
+.rq-shell .ny-rows .mark-actions button[data-status=""]:enabled { color: var(--rose); }
+.rq-body .cal-layout { margin: auto; }
+.rq-shell :is(.cal-intro h1,.ny-section-head h1,.ny-tools-head h1) {
+  font: 600 clamp(2.25rem,8vw,2.85rem)/1.1 var(--display); margin: 0; letter-spacing: -.03em;
+}
+.rq-shell .calendar-heading {
+  margin: .95rem auto .7rem; border-bottom: 1px solid var(--line); padding-bottom: .25rem;
+}
+.rq-shell .calendar-heading h2 { min-width: 0; font-size: 1.04rem; font-weight: 540; }
+.rq-shell .calendar-heading button { flex-shrink: 0; }
+.rq-shell .calendar-heading button.cal-today:disabled { opacity: .74; }
+.rq-shell .calendar-body.month small { font-size: .81rem; }
+.rq-shell .calendar-body button[aria-pressed="true"]::before { background: var(--ny-active); }
+.rq-shell .cal-totals {
+  border-radius: 1rem; padding: .6rem 0; margin: .9rem 0 1.4rem;
+  border: 1px solid var(--line); background: var(--ny-panel);
+  grid-template-columns: .82fr 1fr 1fr 1.2fr;
+}
+.rq-shell .cal-totals button { font-size: clamp(.75rem,3.12vw,.85rem); }
+.rq-shell .cal-totals button span { text-align: center; }
+.rq-shell .cal-report .ny-view-stats { width: 100%; justify-content: space-between; }
+.rq-shell .rq-body > .study-stats { max-width: none; }
+.rq-shell .ny-stats-controls, .rq-shell .ny-stats-controls > div { display: flex; align-items: center; }
+.rq-shell .ny-stats-controls { flex-wrap: wrap; justify-content: space-between; gap: .68rem; }
+.rq-shell .study-stats .na-tabs { margin: 0; gap: 1.4rem; border-bottom: 1px solid var(--line); }
+.rq-shell .study-stats .na-tabs button {
+  position: relative; transform: none; font: 500 1rem/1.3 Onest,sans-serif;
+  border-radius: 0; color: var(--muted);
+}
+.rq-shell .study-stats .na-tabs button[aria-pressed="true"] { color: var(--ink); }
+.na-tabs button[aria-pressed="true"]::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -1px;
+  height: 2px; background: var(--rose); border-radius: 1rem;
+}
+.rq-shell .study-stats .na-period { width: 100%; max-width: none; margin: 0; background: #0c0a0e99; border-radius: 1.1rem; }
+.rq-shell .study-stats .na-period button { border-radius: .87rem; min-height: 42px; }
+.rq-shell .study-stats .na-period [aria-pressed="true"] { background: var(--ny-active); }
+.rq-shell .study-stats .na-range,.rq-shell .study-stats .ny-semester {
+  margin: .74rem auto 0; font-size: .82rem; letter-spacing: 0; justify-content: center;
+}
+.rq-shell .study-stats .ny-semester { margin-top: .15rem; }
+.ny-semester:empty { display: none; }
+.rq-shell .na-board .na-summary {
+  background: radial-gradient(ellipse at 92% 23%,#78183d75, transparent 74%),var(--ny-panel);
+}
+.na-summary .na-gauge i { background: var(--meter-fill); box-shadow: none; }
+.na-summary .na-silk { opacity: .85; mask-image: linear-gradient(90deg, transparent 28%, black 77%); }
+.study-stats .na-facts button span { font-size: clamp(.75rem,3.1vw,.88rem); }
+.rq-shell .na-empty { padding-block: 2rem; }
+.rq-shell .ny-tools .ny-tools-search { border-radius: 1rem; background: var(--ny-surface); }
+.rq-shell .ny-tools .ny-tools-group h2 { font-size: .8rem; letter-spacing: .13em; color: var(--rose); }
+.rq-shell .ny-tools .ny-launcher-grid button { min-height: 52px; }
+.rq-shell .ny-tools .ny-tools-icon { background: #f890aa10; width: 2.25rem; height: 2.25rem; border-radius: .8rem; }
+.rq-shell .ny-tools .ny-tools-copy strong { font-size: .99rem; font-weight: 510; }
+.rq-shell .ny-tools .ny-tools-copy .ny-tool-hint { display: none; }
+
+@media (min-width: 960px) {
+  .rq-body .rq-cover .ny-silk {
+    mask-image: linear-gradient(90deg,transparent 26%,#0003 46%,black 75%, transparent),
+      linear-gradient(transparent,black 25%,black 72%,transparent);
+    mask-composite: intersect;
+  }
+  .rq-body .rq-cover[data-live="false"] .ny-silk {
+    mask-image: linear-gradient(90deg,transparent,black 14%,#0001 50%,black 86%,transparent),
+      linear-gradient(transparent,black 25%,black 73%,transparent);
+  }
+  .ny-sky { mask-image: linear-gradient(90deg,transparent,black 16%,black 84%,transparent); }
+  .rq-body .ny-week { margin-bottom: 1.8rem; max-width: none; }
+  .ny-day:not([data-running=true]) > :is(.ny-schedule, .ny-brief) {
+    width: min(100%, 48rem); justify-self: center;
+  }
+  .ny-day:not([data-running=true]):has(.ny-term) > :is(.ny-schedule,.ny-brief) { max-width: 34rem; }
+  .ny-day[data-running=true] {
+    grid-template-columns: minmax(0,1fr) minmax(0,1.25fr); gap: 0 3rem;
+    grid-template-rows: auto auto 1fr; margin-top: 1.5rem;
+  }
+  .ny-day[data-running=true] .ny-schedule { grid-area: 1/2/4/3; }
+  .ny-day[data-running=true] .ny-brief { margin: 0; padding: .5rem 0; border: 0; }
+  .ny-day[data-running=true] .ny-week { margin-bottom: 1rem; }
+  .ny-day[data-running=true] .ny-live { min-height: 13rem; }
+  .ny-day[data-running=true] .ny-live:has(.wx-button) .lesson-hero .clock-face { font-size: clamp(4rem,6.6vw,5.5rem); }
+  .ny-day[data-running=true] .ny-live:has(.wx-button) .lesson-hero .clock-face.distant { font-size: 3rem; }
+  .rq-body[data-page="calendar"] .cal-layout { gap: 2.5rem; }
+  .rq-body .cal-layout .rq-journal { padding-top: .25rem; }
+  .rq-shell .ny-stats-controls .na-period { max-width: 22rem; }
+  .rq-shell .study-stats .na-range, .rq-shell .study-stats .ny-semester { display: inline-flex; margin: 1.1rem 1rem 0 0; }
+  .rq-shell .study-stats .na-board { margin-top: 1rem; grid-template-columns: minmax(0, 1fr) minmax(0,1.27fr); gap: 2.5rem; }
+  .rq-shell .study-stats .na-board > div:first-child { position: sticky; top: 1rem; align-self: start; }
+  .rq-shell .ny-tools .ny-tools-copy .ny-tool-hint { display: block; font-size: .84rem; line-height: 1.4; }
+  .rq-shell .ny-tools .ny-tools-group .ny-launcher-grid button { min-height: 82px; padding: .7rem .5rem; }
+  .rq-shell .ny-tools .ny-tools-group { background: var(--ny-panel); border: 1px solid var(--line); padding: 1rem; border-radius: 1.3rem; }
+}
+@media (max-width: 959px) {
+  .rq-body :is(.ny-day, .ny-tools), .rq-body[data-page="stats"] > .study-stats {
+    max-width: 36rem; margin-inline: auto;
+  }
+  .rq-shell .study-stats .na-board { display: block; }
+  .rq-body .ny-day .rq-cover[data-live=true] { min-height: clamp(10rem,21svh,13rem); }
+  .rq-body .ny-stats-controls .na-tabs { width: 100%; justify-content: flex-start; }
+}
+@media (max-width: 359px) {
+  .rq-body .rq-top .date-trigger { padding: .35rem; margin-right: 0; }
+  .rq-body .rq-top .date-trigger > svg:first-child { display: none; }
+  .rq-body .rq-top .inline { gap: 0; }
+  .ny-day .ny-section-head small { display: none; }
+  .rq-shell .ny-section-head > div { gap: .5rem; }
+  .ny-day .ny-section-head h2 { font-size: 1.55rem; }
+  .rq-shell .cal-totals button { font-size: .75rem; }
+  .rq-shell .na-facts span svg { display: none; }
+  .rq-shell .ny-practice { gap: .65rem; }
+  .rq-shell .ny-term:has(.ny-practice) .ny-change-shift { margin-left: 4.45rem; }
+}
+@media (max-height: 690px) {
+  .rq-shell .rq-body .rq-cover { min-height: 10.2rem; }
+  .rq-body .ny-week { margin-bottom: .7rem; }
+}
+@media (hover: hover) {
+  .rq-shell .ny-section-head button:hover, .ny-change-shift:hover { color: var(--ink); }
+  .rq-shell .ny-week button:hover, .rq-shell .ny-practice:hover,
+  .rq-shell .ny-rows .ny-lesson:hover { background-color: #ffe1ea08; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rq-shell:not(.still) :is(.ny-schedule, .ny-stats-controls, .ny-term, .ny-tools-head) { animation: ny-rise .24s var(--ease-ios); }
+  .rq-shell:not(.still) .ny-clock-track i { transition: transform .6s linear; }
+}

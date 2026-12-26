@@ -646,24 +646,28 @@ export function Statistics({
   }
   return (
     <section class="rq-card study-stats">
-      {d.semester && !grades && <div class="ny-semester">
-        <span>{end >= d.semester.first ? 'Новый семестр · с 12 января' : 'Прошлый семестр · до 24 декабря'}</span>
-        {end >= d.semester.first && <button onClick={()=>journal(d.semester?.last)}>Журнал за декабрь</button>}
-      </div>}
-      <div class="na-tabs">
-        <button aria-pressed={!grades} onClick={() => showGrades(false)}>
-          Посещаемость
+      <header class="ny-section-head">
+        <h1>Аналитика</h1>
+        <button onClick={() => journal()} aria-label="Открыть журнал на выбранную дату">
+          <Icon name="calendar-dots" size={17} /> Журнал
         </button>
-        <button aria-pressed={grades} onClick={() => showGrades(true)}>
-          Оценки
-        </button>
-      </div>
-      <div class="na-period">
-        {[7, 28, 90].map((n) => (
-          <button aria-pressed={n === length} onClick={() => choose(n)}>
-            {n} дней
+      </header>
+      <div class="ny-stats-controls">
+        <div class="na-tabs">
+          <button aria-pressed={!grades} onClick={() => showGrades(false)}>
+            Посещаемость
           </button>
-        ))}
+          <button aria-pressed={grades} onClick={() => showGrades(true)}>
+            Оценки
+          </button>
+        </div>
+        <div class="na-period">
+          {[7, 28, 90].map((n) => (
+            <button aria-pressed={n === length} onClick={() => choose(n)}>
+              {n} дней
+            </button>
+          ))}
+        </div>
       </div>
       <div class="na-range">
         {dateLabel(start)}
@@ -671,6 +675,12 @@ export function Statistics({
           ? ' ' + start.slice(0, 4)
           : ''} — {dateLabel(end)} {end.slice(0, 4)}
       </div>
+      {d.semester && !grades && <div class="ny-semester">
+        {end >= d.semester.first
+          ? <button onClick={() => journal(d.semester?.last)}>Журнал за декабрь</button>
+          : end > d.semester.last && <span>Занятия до {new Date(d.semester.last + 'T12:00Z')
+              .toLocaleDateString('ru-RU', {day: 'numeric', month: 'long', timeZone: 'UTC'})}</span>}
+      </div>}
       {grades ? (
         <Grades entries={entries} subjects={d.subjects} />
       ) : !current.days ? (
@@ -683,6 +693,7 @@ export function Statistics({
           <div>
             <button
               class="na-summary"
+              data-attendance={attendanceTone(rate)}
               aria-label={
                 'Посещено ' +
                 (counted(total) - total.absent) +

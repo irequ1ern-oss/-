@@ -72,11 +72,13 @@ export function StudyCalendar({
   today,
   desk,
   select,
+  analytics,
 }: {
   date: string;
   today: string;
   desk: Desk | null;
   select: (d: string) => void;
+  analytics: () => void;
 }) {
   const [result, show] = useState<Period | null>(null);
   const [error, fail] = useState('');
@@ -345,6 +347,10 @@ export function StudyCalendar({
                 </small>
               </span>
             </div>
+            <button class="ny-view-stats" onClick={analytics}>
+              {date > today ? 'Аналитика на сегодня' : 'Аналитика по выбранной дате'}
+              <Icon name="caret-right" size={16} />
+            </button>
             <h3>По неделям</h3>
             {summary.weeks.map((week) => {
               const label =

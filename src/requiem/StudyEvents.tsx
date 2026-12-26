@@ -44,7 +44,7 @@ export function EventList({
     <section
       class={'rq-journal ny-events ' + (summary ? 'ny-summary' : 'rq-card')}
     >
-      <h2>{summary ? 'План дня' : dayName(date)}</h2>
+      {!summary && <h2>{dayName(date)}</h2>}
       {events.map((event) => (
         <article class="ny-event" key={event.kind}>
           <div class="ny-event-symbol">

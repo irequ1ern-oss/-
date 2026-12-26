@@ -219,7 +219,7 @@ export function Launcher({ navigate }: { navigate: Navigate }) {
                   </span>
                   <span class="ny-tools-copy">
                     <strong>{sections[id]}</strong>
-                    {term && <small>{hints[id]}</small>}
+                    <small class={term ? '' : 'ny-tool-hint'}>{hints[id]}</small>
                   </span>
                   <Icon name="caret-right" size={14} />
                 </button>

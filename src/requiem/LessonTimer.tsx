@@ -60,8 +60,13 @@ export function LessonTimer({
                 current.lesson.title +
                 ' · ' +
                 roomLabel(current.lesson.room)}{' '}
-            <i>›</i>
+            <i aria-hidden="true">›</i>
           </small>
+        )}
+        {!compact && current.label !== 'До первого урока' && (
+          <span class="ny-clock-track" aria-hidden="true">
+            <i style={{transform: 'scaleX(' + current.progress + ')'}} />
+          </span>
         )}
       </button>
       {open && (
