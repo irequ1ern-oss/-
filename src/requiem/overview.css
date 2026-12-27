@@ -249,7 +249,7 @@
 .rq-shell .ny-rows .mark-actions button[data-status=""]:disabled { opacity: .82; }
 .rq-shell .ny-rows .mark-actions button[data-status=""]:enabled { color: var(--rose); }
 .rq-body .cal-layout { margin: auto; }
-.rq-shell :is(.cal-intro h1,.ny-section-head h1,.ny-tools-head h1) {
+.rq-shell :is(.cal-intro h1,.ny-section-head h1) {
   font: 600 clamp(2.25rem,8vw,2.85rem)/1.1 var(--display); margin: 0; letter-spacing: -.03em;
 }
 .rq-shell .calendar-heading {
@@ -302,12 +302,6 @@
 .na-summary .na-silk { opacity: .85; mask-image: linear-gradient(90deg, transparent 28%, black 77%); }
 .study-stats .na-facts button span { font-size: clamp(.75rem,3.1vw,.88rem); }
 .rq-shell .na-empty { padding-block: 2rem; }
-.rq-shell .ny-tools .ny-tools-search { border-radius: 1rem; background: var(--ny-surface); }
-.rq-shell .ny-tools .ny-tools-group h2 { font-size: .8rem; letter-spacing: .13em; color: var(--rose); }
-.rq-shell .ny-tools .ny-launcher-grid button { min-height: 52px; }
-.rq-shell .ny-tools .ny-tools-icon { background: #f890aa10; width: 2.25rem; height: 2.25rem; border-radius: .8rem; }
-.rq-shell .ny-tools .ny-tools-copy strong { font-size: .99rem; font-weight: 510; }
-.rq-shell .ny-tools .ny-tools-copy .ny-tool-hint { display: none; }
 
 @media (min-width: 960px) {
   .rq-body .rq-cover[data-live="true"] .ny-silk {
@@ -348,9 +342,6 @@
   .rq-shell .study-stats .na-range, .rq-shell .study-stats .ny-semester { display: inline-flex; margin: 1.1rem 1rem 0 0; }
   .rq-shell .study-stats .na-board { margin-top: 1rem; grid-template-columns: minmax(0, 1fr) minmax(0,1.27fr); gap: 2.5rem; }
   .rq-shell .study-stats .na-board > div:first-child { position: sticky; top: 1rem; align-self: start; }
-  .rq-shell .ny-tools .ny-tools-copy .ny-tool-hint { display: block; font-size: .84rem; line-height: 1.4; }
-  .rq-shell .ny-tools .ny-tools-group .ny-launcher-grid button { min-height: 82px; padding: .7rem .5rem; background: transparent; }
-  .rq-shell .ny-tools .ny-tools-group { background: var(--ny-panel); border: 1px solid var(--line); padding: 1rem; border-radius: 1.3rem; }
 }
 @media (max-width: 959px) {
   .rq-body :is(.ny-day, .ny-tools), .rq-body[data-page="stats"] > .study-stats {
@@ -512,7 +503,7 @@
   }
 }
 @media (hover: hover) {
-  .rq-shell :is(.ny-rows .mark-actions button:enabled, .ny-pulse, .ny-practice, .ny-tools .ny-launcher-grid button, .pf-list > button, .rq-sheet header button):hover {
+  .rq-shell :is(.ny-rows .mark-actions button:enabled, .ny-pulse, .ny-practice, .pf-list > button, .rq-sheet header button):hover {
     box-shadow: inset 0 0 0 100vmax #ffdecf07;
   }
   .rq-shell .rq-sheet .mark-options button:hover { border-color: var(--tone); }
@@ -598,8 +589,6 @@
   .calendar-body.month button[aria-pressed="true"]::before { transform: scale(1); opacity: 1; }
   .calendar-body.month, .ny-undo { animation: ny-reveal .18s var(--ease-ios); }
   .calendar-body circle { transition: stroke-dasharray .24s var(--ease-ios), stroke-dashoffset .24s var(--ease-ios); }
-  .ny-tools-group .ny-tools-icon, .ny-tools-copy { transition: transform .18s var(--ease-ios); }
-  .ny-tools-group button:focus-visible .ny-tools-icon { transform: scale(1.05); }
 }
 
 /* Secondary screens share a title, back action and the same working width. */
@@ -611,20 +600,13 @@
   flex: 1 1 auto; font: 600 clamp(2.15rem, 8vw, 2.85rem)/1.1 var(--display);
   margin: 0; letter-spacing: -.03em; overflow-wrap: anywhere;
 }
-.rq-shell .ny-up, .rq-shell .pf-title button.ny-up,
-.rq-shell .ny-tools .ny-tools-search .ny-clear {
+.rq-shell .ny-up, .rq-shell .pf-title button.ny-up {
   display: inline-grid; place-items: center; background: transparent;
   color: var(--rose); border: 0; min-height: 44px; width: 44px; padding: 0;
 }
 .rq-shell .ny-up, .rq-shell .pf-title button.ny-up { margin-left: -.75rem; }
 .rq-shell .ny-subhead .live-capsule { margin: 0; min-height: 44px; font-variant-numeric: tabular-nums; }
 .rq-shell .ny-subhead .live-capsule b { font: 500 .94rem Onest,sans-serif; }
-.rq-shell .ny-tools .ny-tools-search .ny-clear { margin-right: -.72rem; flex: none; }
-.ny-tools-search input::-webkit-search-cancel-button { display: none; }
-.rq-shell .ny-tools input::placeholder { color: var(--muted); opacity: .9; }
-.rq-shell .ny-tools-group .ny-launcher-grid button { border-radius: .82rem; padding-inline: .55rem; }
-.rq-shell .ny-tools-group .ny-launcher-grid button > svg { color: var(--muted); }
-.rq-shell .ny-tools-group .ny-launcher-grid button:focus-visible { background: #ffbdd10c; }
 .rq-shell .pf-title > button { min-width: 44px; }
 .rq-shell .pf-list select, .rq-shell .pf-page button.primary { min-height: 44px; }
 .rq-shell .pf-page :is(.pf-list, .ny-placement), .rq-shell .ny-device .pf-list { background: var(--ny-panel); }
@@ -659,8 +641,6 @@
 .rq-shell .rq-dock button:has(.ny-star)::before { inset-inline: 0; }
 @media (max-width: 959px) {
   .rq-shell .ny-subhead { max-width: 36rem; margin-inline: auto; }
-  .rq-shell .ny-tools .ny-launcher-grid button { border-bottom-color: var(--line); border-radius: 0; }
-  .rq-shell .ny-tools .ny-launcher-grid button:last-child { border-bottom-color: transparent; }
 }
 @media (max-width: 540px) {
   .rq-shell .ny-subhead .live-capsule { margin-left: auto; flex: none; }
@@ -690,12 +670,6 @@
   .rq-shell .rq-body[data-page="workshop"] .pf-page > form { grid-area: 2/2/5/3; }
   .rq-shell .pf-page > form h3:first-child { margin-top: 0; }
   .rq-shell .ny-personal .pf-card { padding: 3rem 1.1rem 2.1rem; }
-  .rq-shell .ny-tools .ny-tools-head { margin: 0 0 1.45rem; }
-  .rq-shell .ny-tools .ny-tools-search { width: 100%; }
-  .rq-shell .ny-tools .ny-tools-group h2 { margin: .2rem .55rem .85rem; }
-  .rq-shell .ny-tools .ny-launcher-grid button + button { border-top: 1px solid var(--line); }
 }
 @media (hover: hover) {
-  .rq-shell .ny-tools .ny-launcher-grid button:hover .ny-tools-icon { transform: translateY(-2px); }
-  .rq-shell .ny-tools .ny-launcher-grid button:hover .ny-tools-copy { transform: translateX(3px); }
 }

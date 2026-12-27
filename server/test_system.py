@@ -14,7 +14,7 @@ from .db import migrate, transaction, records
 from .engine import budget, group, train_after, PRESETS, simulate, academic
 from .main import app
 from .oracle import evaluate, process
-from .models import Rule
+from .models import Rule, Subject
 from .assistant import tool
 
 DAY = "2026-11-26"
@@ -53,6 +53,15 @@ def trip(n, dep, arr, **kwargs):
 
 
 class EngineTests(unittest.TestCase):
+    def test_compare_missing_a_short_lesson_and_attending_all(self):
+        g = group([])
+        g["subject"] = [Subject(subject="ig", unit="minute", target=70).model_dump()]
+        ls = [dict(subject="ig", start="09:00", end="09:45"),
+              dict(subject="ig", start="10:00", end="10:15")]
+        impact = simulate(g, date.fromisoformat(DAY), ls, ["10:00"], PRESETS["Balance"])["impacts"][0]
+        self.assertEqual((impact["full"], impact["after"], impact["target"]), (100, 75, 70))
+        self.assertTrue(impact["meets"])
+
     def test_budget_bounds(self):
         self.assertIsNone(budget(0, 0, None, 80, 1)["percent"])
         self.assertIsNone(budget(0, 0, 0, 80, 1)["attainable"])
@@ -232,6 +241,51 @@ class ServerTests(unittest.TestCase):
                 " FROM chat WHERE user_id=? ORDER BY id DESC LIMIT 60", (1,)
             ).fetchall()
         self.assertIn("USING INDEX idx_chat_user_id", plan[0]["detail"])
+
+    def test_attendance_history_is_private_day_scoped_and_atomic(self):
+        day = "2020-11-27"
+        path = "/api/attendance/history?day=" + day
+        self.assertEqual(self.client.get(path).status_code, 401)
+        self.login()
+        desk = self.client.get("/api/workspace?day=" + day).json()
+        def batch(version, status):
+            return [dict(kind="attendance", version=version, id=day+"."+slot["start"],
+                         data={k:slot[k] for k in ("date","start","end","subject")} | {"status":status})
+                    for slot in desk["lessons"][:2]]
+        first = batch(0, "present")
+        self.assertEqual(len(first), 2)
+        def post(items, rev=desk["calendar_revision"]):
+            return self.client.post("/api/changes",json=dict(changes=items, calendar_revision=rev))
+        self.assertEqual(post(first, "old").status_code, 409)
+        self.assertEqual(post(first).status_code, 200)
+        next_batch = batch(1,"absent")
+        self.assertEqual(post([next_batch[0],first[1]]).status_code, 409)
+        self.assertEqual(len(self.client.get(path).json()["entries"]), 2)
+        self.assertEqual(post(next_batch).status_code, 200)
+        self.assertEqual(self.put("attendance", first[0]["id"], None, 2).status_code, 200)
+        rows = self.client.get(path).json()["entries"]
+        self.assertEqual(len(rows),5)
+        self.assertEqual((rows[0]["action"],rows[0]["before"]), ("delete","absent"))
+        self.assertEqual((rows[1]["before"],rows[1]["after"]), ("present","absent"))
+        self.assertNotIn("teacher",rows[0])
+        self.assertFalse(self.client.get(path[:-1]+"8").json()["entries"])
+        self.login("two")
+        self.assertFalse(self.client.get(path).json()["entries"])
+
+    def test_edit_legacy_mark_without_reassigning_teacher(self):
+        self.login()
+        day = "2020-11-27"
+        slot = self.client.get("/api/workspace?day=" + day).json()["lessons"][0]
+        key = day + "." + slot["start"]
+        row = {k: slot[k] for k in ("date","start","end","subject")}
+        self.assertEqual(self.put("attendance", key, dict(row,status="absent")).status_code, 200)
+        with transaction(True) as db:
+            db.execute("UPDATE entries SET body=json_remove(body,'$.teacher') WHERE id=?", (key,))
+        changed = dict(row, status="present", teacher="Новый преподаватель")
+        self.assertEqual(self.put("attendance", key, changed, 1).status_code, 200)
+        with transaction() as db:
+            data = next(r["data"] for r in records(db, 1) if r["id"] == key)
+        self.assertEqual((data["subject"],data["teacher"],data["status"]), (slot["subject"],"","present"))
 
     def test_workspace_account_has_no_administration(self):
         payload = {"username": "friend", "password": SECRET}

@@ -6,13 +6,48 @@ import { commute } from './Commute';
 import { useClock } from './useClock';
 
 type Schedule = Pick<Desk, 'records' | 'date'>;
-export function nextConnection(d: Schedule, release: number) {
+export function travelSetup(d: Pick<Desk, 'records'>) {
   const legacy = !commute(d).entry;
   const p = d.records.find((r) => r.kind === 'travel')?.data ?? {};
-  const access =
-    Number(p.metro ?? (legacy ? 28 : 0)) + Number(p.walk ?? (legacy ? 12 : 0));
-  const cushion = Number(p.cushion ?? (legacy ? 20 : 0));
-  const boarding = Number(p.boarding ?? (legacy ? 15 : 0));
+  const metro = Number(p.metro ?? (legacy ? 28 : 0)),
+    walk = Number(p.walk ?? (legacy ? 12 : 0));
+  return {
+    metro,
+    walk,
+    access: metro + walk,
+    cushion: Number(p.cushion ?? (legacy ? 20 : 0)),
+    boarding: Number(p.boarding ?? (legacy ? 15 : 0)),
+    p,
+  };
+}
+
+export function inboundLeave(d: Schedule, first: number) {
+  const { p, access, cushion } = travelSetup(d);
+  if (p.last_mile == null || !commute(d).scheduled) return null;
+  let latest: number | null = null;
+  for (const entry of d.records) {
+    const t = entry.data;
+    if (
+      entry.kind !== 'trip' ||
+      t.direction !== 'in' ||
+      t.date !== d.date ||
+      t.cancelled
+    )
+      continue;
+    const delay = Number(t.delay ?? 0);
+    if (
+      toMinutes(String(t.arrival)) + delay + (t.overnight ? 1440 : 0) + access >
+      first
+    )
+      continue;
+    const leave =
+      toMinutes(String(t.departure)) + delay - cushion - Number(p.last_mile);
+    if (latest == null || latest < leave) latest = leave;
+  }
+  return latest;
+}
+export function nextConnection(d: Schedule, release: number) {
+  const { p, access, cushion, boarding } = travelSetup(d);
   return d.records
     .filter(
       (r) =>
@@ -49,7 +84,7 @@ function journeyTime(minutes: number) {
     </>
   );
 }
-function duration(n: number) {
+export function duration(n: number) {
   const h = Math.floor(n / 60),
     m = n % 60;
   return h ? h + ' ч' + (m ? ' ' + m + ' мин' : '') : m + ' мин';

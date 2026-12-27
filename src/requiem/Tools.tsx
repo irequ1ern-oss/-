@@ -1,9 +1,9 @@
+import { toMinutes } from '../core/time';
+import { useClock } from './useClock';
+import { RouteLine, PlacementTrip, stopsFor } from './RouteLine';
 import { CommuteSettings, DirectJourney, commute } from './Commute';
-import { Choice, strategies } from './Choice';
 import { DatePicker } from '../ui/DatePicker';
-import { dayPresets, trainPresets } from './studyInsights';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { addDays } from '../core/time';
+import { useEffect, useState } from 'preact/hooks';
 import {
   api,
   download,
@@ -13,8 +13,7 @@ import {
   type Desk,
   type Plan,
 } from './client';
-import { layout, Summary, type Edit } from './Desk';
-import { LastPair } from './LastPair';
+import { type Edit } from './Desk';
 export type Runner = (fn: () => Promise<void>) => void;
 export function ArchiveList({
   d,
@@ -55,17 +54,19 @@ export function ArchiveList({
                 )
               }
             >
-              + {titles[k]}
+              + {k === 'rule' ? 'Новое правило' : titles[k]}
             </button>
           ))}
       </div>
-      <input
-        class="search"
-        aria-label="Поиск записей"
-        placeholder="Найти запись…"
-        value={query}
-        onInput={(e) => set(e.currentTarget.value)}
-      />
+      {(rows.length > 4 || query) && (
+        <input
+          class="search"
+          aria-label="Поиск записей"
+          placeholder="Найти запись…"
+          value={query}
+          onInput={(e) => set(e.currentTarget.value)}
+        />
+      )}
       {rows.map((r) => (
         <div class="rq-record" key={r.kind + r.id}>
           <button class="text-btn" onClick={() => edit(r.kind, r.id)}>
@@ -157,289 +158,14 @@ export function ArchiveList({
           </button>
         </div>
       ))}
-      {rows.length === 0 && <p>Записей пока нет.</p>}
-    </section>
-  );
-}
-export function Simulator({
-  d,
-  run,
-  reload,
-}: {
-  d: Desk;
-  run: Runner;
-  reload: () => Promise<void>;
-}) {
-  const result = useRef<HTMLElement>(null);
-  const presets = dayPresets(d.lessons);
-  const trains = trainPresets(d);
-  const pref = layout(d),
-    [skip, set] = useState<string[]>([]),
-    [strategy, choose] = useState(pref.strategy),
-    [plan, show] = useState<Plan | null>(null),
-    [msg, report] = useState('');
-  const saving = useRef(false);
-  const [savingPlan, setSavingPlan] = useState(false);
-  const [savedKey, setSavedKey] = useState('');
-  const planKey = JSON.stringify([d.date, d.calendar_revision, [...skip].sort(), strategy]);
-  useEffect(() => {
-    let active = true;
-    show(null);
-    report('');
-    const validStarts = new Set(d.lessons.map(l=>l.start));
-    const retained = skip.filter(start => validStarts.has(start));
-    if (retained.length !== skip.length) { set(retained); return; }
-    api<Plan>('simulate', { day: d.date, skip, strategy })
-      .then((s) => {
-        if (active) show(s);
-      })
-      .catch((e) => {
-        if (active) report(e.message);
-      });
-    return () => {
-      active = false;
-    };
-  }, [d, skip, strategy]);
-  return (
-    <>
-      <div class="rq-grid">
-        <section class="rq-card">
-          <h2>Как провести день</h2>
-          {presets.length ? (
-            <div class="rq-presets" aria-label="Готовые сценарии">
-              {presets.map((p) => (
-                <button
-                  key={p.title}
-                  aria-pressed={
-                    p.starts.length === skip.length &&
-                    p.starts.every((t) => skip.includes(t))
-                  }
-                  onClick={() => set(p.starts)}
-                >
-                  {p.title}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <p>На этот день занятий нет. Выбери другую дату для сравнения.</p>
-          )}
-          {trains.length > 0 && (
-            <details class="scenario-detail">
-              <summary>Подобрать занятия под расписание транспорта</summary>
-              {trains.map((t) => (
-                <button class="line" key={t.id} onClick={() => set(t.starts)}>
-                  {hm(t.departure)} · № {t.number}
-                  <small>
-                    Выйти до {hm(t.leave)} · пропустить уроков:{' '}
-                    {t.starts.length}
-                  </small>
-                </button>
-              ))}
-              <small>
-                По рейсам на выбранную дату и твоему запасу до посадки. Расчёт
-                ниже подберёт ближайший подходящий рейс.
-              </small>
-            </details>
-          )}
-          <div class="rq-date-field">
-            <span>Стратегия расчёта</span>
-            <Choice
-              title="Стратегия расчёта"
-              value={strategy}
-              options={strategies(d)}
-              change={choose}
-            />
-          </div>
-          {d.lessons.length > 0 && (
-            <details class="scenario-detail">
-              <summary>Выбрать отдельные уроки · {skip.length}</summary>
-              {d.lessons.map((l) => (
-                <label class="check">
-                  <input
-                    type="checkbox"
-                    checked={skip.includes(l.start)}
-                    onChange={() =>
-                      set(
-                        skip.includes(l.start)
-                          ? skip.filter((s) => s !== l.start)
-                          : [...skip, l.start],
-                      )
-                    }
-                  />
-                  {l.start} · {l.title}
-                </label>
-              ))}
-            </details>
-          )}
-        </section>
-        <section class="rq-card" ref={result} aria-live="polite">
-          <h2>Последствия</h2>
-          {plan && (
-            <>
-              <Summary p={plan} subjects={d.subjects} />
-              <button
-                class="primary"
-                disabled={
-                  !!plan.blocked.length ||
-                  !d.lessons.length ||
-                  savingPlan ||
-                  savedKey === planKey
-                }
-                onClick={() =>
-                  run(async () => {
-                    if (saving.current || savedKey === planKey) return;
-                    saving.current = true;
-                    setSavingPlan(true);
-                    try {
-                      await api('decide', { day: d.date, skip, strategy });
-                      setSavedKey(planKey);
-                      await reload();
-                    } finally {
-                      saving.current = false;
-                      setSavingPlan(false);
-                    }
-                  })
-                }
-              >
-                {savedKey === planKey
-                  ? 'Решение сохранено'
-                  : savingPlan
-                    ? 'Сохранение…'
-                    : 'Сохранить решение'}
-              </button>
-            </>
-          )}
-          {msg && <p>{msg}</p>}
-        </section>
-      </div>
-      <LastPair
-        d={d}
-        strategy={strategy}
-        select={(starts) => {
-          set(starts);
-          result.current?.scrollIntoView({ block: 'start' });
-        }}
-      />
-    </>
-  );
-}
-interface Report {
-  time: {
-    categories: Record<string, number>;
-    total: number;
-    estimated: number;
-    actual: number;
-    measured: number;
-  };
-  weekdays: { absent: number; total: number; late: number }[];
-}
-export function Reports({ d, run }: { d: Desk; run: Runner }) {
-  const [start, from] = useState(addDays(d.date, -6)),
-    [end, to] = useState(d.date),
-    [report, show] = useState<Report | null>(null);
-  const [range, setRange] = useState('7');
-  useEffect(() => {
-    let active = true;
-    run(async () => {
-      show(null);
-      const v = await api<Report>('report?start=' + start + '&end=' + end);
-      if (active) show(v);
-    });
-    return () => {
-      active = false;
-    };
-  }, [start, end, d]);
-  return (
-    <section class="rq-card">
-      <h2>Время и посещаемость</h2>
-      <div class="inline">
-        <select
-          aria-label="Период"
-          value={range}
-          onChange={(e) => {
-            const x = e.currentTarget.value;
-            setRange(x);
-            if (x !== 'custom') {
-              from(addDays(d.date, 1 - Number(x)));
-              to(d.date);
-            }
-          }}
-        >
-          {[
-            ['1', 'День'],
-            ['7', 'Неделя'],
-            ['30', '30 дней'],
-            ['custom', 'Свой период'],
-          ].map(([v, t]) => (
-            <option value={v}>{t}</option>
-          ))}
-        </select>
-        <div class="rq-date-field">
-          <span>От</span>
-          <DatePicker
-            label="От"
-            value={start}
-            max={end}
-            onChange={(v) => {
-              setRange('custom');
-              from(v);
-            }}
-          />
-        </div>
-        <div class="rq-date-field">
-          <span>До</span>
-          <DatePicker
-            label="До"
-            value={end}
-            min={start}
-            onChange={(v) => {
-              setRange('custom');
-              to(v);
-            }}
-          />
-        </div>
-      </div>
-      {report && (
-        <>
-          <div class="rq-metrics">
-            <span>
-              Учтено<b>{report.time.total} мин</b>
-            </span>
-            <span>
-              Прогноз экономии<b>{report.time.estimated} мин</b>
-            </span>
-            <span>
-              По факту
-              <b>
-                {report.time.measured
-                  ? report.time.actual + ' мин'
-                  : 'Нет замеров'}
-              </b>
-            </span>
-          </div>
-          {Object.entries(report.time.categories).map(([k, n]) => (
-            <p>
-              {words[k]} · {n} мин
-            </p>
-          ))}
-          <div class="rq-week">
-            {report.weekdays.map((w, i) => (
-              <div
-                style={
-                  {
-                    '--fill': w.total ? w.absent / w.total : 0,
-                  } as preact.JSX.CSSProperties
-                }
-              >
-                <strong>{['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'][i]}</strong>
-                <small>
-                  {w.absent}/{w.total}
-                </small>
-              </div>
-            ))}
-          </div>
-          <small>Пропусков / отмеченных уроков по дням недели</small>
-        </>
+      {rows.length === 0 && (
+        <p>
+          {query
+            ? 'Ничего не найдено'
+            : kinds[0] === 'rule'
+              ? 'Выбери, когда напоминать о выходе, сроках или занятиях.'
+              : 'Записей пока нет.'}
+        </p>
       )}
     </section>
   );
@@ -455,11 +181,52 @@ export function Transit({
   run: Runner;
   reload: () => Promise<void>;
 }) {
-  return <><CommuteSettings d={d} reload={reload}/>{commute(d).scheduled ?
-    <ScheduledTransit d={d} edit={edit} run={run} reload={reload}/> :
-    <section class="rq-card"><h2>Дорога до учёбы и домой</h2><DirectJourney d={d} interactive/></section>}</>;
+  const route = commute(d);
+  const setup = !route.scheduled && typeof route.outbound !== 'number';
+  const [expanded, toggle] = useState(setup);
+  return (
+    <div class="nt-panel">
+      {d.semester?.status === 'practice' ? (
+        <PlacementTrip d={d} />
+      ) : (
+        <>
+          {route.scheduled ? (
+            <ScheduledTransit d={d} edit={edit} run={run} reload={reload} />
+          ) : (
+            <DirectJourney d={d} />
+          )}
+          <details
+            class="nt-disclosure"
+            open={expanded}
+            onToggle={(e) => toggle(e.currentTarget.open)}
+          >
+            <summary>{setup ? 'Настроить маршрут' : 'Способ расчёта'}</summary>
+            <CommuteSettings d={d} reload={reload} />
+          </details>
+        </>
+      )}
+    </div>
+  );
 }
-function ScheduledTransit({d,edit,run,reload}: {d:Desk;edit:Edit;run:Runner;reload:()=>Promise<void>}) {
+function ScheduledTransit({
+  d,
+  edit,
+  run,
+  reload,
+}: {
+  d: Desk;
+  edit: Edit;
+  run: Runner;
+  reload: () => Promise<void>;
+}) {
+  const now = useClock();
+  const [manual, set] = useState<string>();
+  const end = d.lessons.at(-1)?.end;
+  const release =
+    manual ??
+    (d.date === now.date
+      ? hm(Math.max(end ? toMinutes(end) : 0, now.minutes))
+      : (end ?? '00:00'));
   const [source, setSource] = useState<{
     enabled: boolean;
     updated: string | null;
@@ -467,271 +234,184 @@ function ScheduledTransit({d,edit,run,reload}: {d:Desk;edit:Edit;run:Runner;relo
   useEffect(() => {
     run(async () => setSource(await api('transit/source')));
   }, [d]);
-  const [release, set] = useState(d.lessons.at(-1)?.end ?? '16:30'),
-    [result, show] = useState<{
-      train: Plan['train'];
-      later: Plan['train'];
-      delta: number | null;
-      cutoff: number | null;
-      fallback: Plan['train'];
-      after_cutoff: number | null;
-      inbound: {
-        number: string;
-        dep: number;
-        arr: number;
-        college: number;
-        leave: number | null;
-      } | null;
-    } | null>(null);
+  const [failed, fail] = useState(false),
+    [retry, again] = useState(0);
+  const [result, show] = useState<{
+    train: Plan['train'];
+    later: Plan['train'];
+    delta: number | null;
+    cutoff: number | null;
+    fallback: Plan['train'];
+    after_cutoff: number | null;
+    inbound: {
+      number: string;
+      dep: number;
+      arr: number;
+      college: number;
+      leave: number | null;
+    } | null;
+  } | null>(null);
   useEffect(() => {
-    let active = true;
-    run(async () => {
-      const v = await api<typeof result>(
-        'transit?day=' + d.date + '&release=' + release,
-      );
-      if (active) show(v);
-    });
-    return () => {
-      active = false;
-    };
-  }, [release, d]);
+    const c = new AbortController();
+    show(null);
+    fail(false);
+    api<typeof result>(
+      'transit?day=' + d.date + '&release=' + release,
+      undefined,
+      c.signal,
+    )
+      .then((v) => {
+        if (!c.signal.aborted) show(v);
+      })
+      .catch(() => {
+        if (!c.signal.aborted) fail(true);
+      });
+    return () => c.abort();
+  }, [release, d, retry]);
+  const train = result?.train;
   return (
     <>
-      <section class="rq-card">
-        <h2>Если выйти в…</h2>
-        <div class="inline">
-          <input
-            type="time"
-            aria-label="Выход с учёбы"
-            value={release}
-            onChange={(e) => {
-              if (e.currentTarget.value) set(e.currentTarget.value);
-            }}
-          />
-          <button onClick={() => edit('travel', 'default', {metro:0,walk:0,cushion:0,boarding:0,station:'Остановка у места учёбы',destination:'Остановка у дома'})}>
-            Настроить дорогу
-          </button>
-        </div>
-        {result?.train ? (
-          <>
-            <p class="rq-big">{hm(result.train.dep)}</p>
-            <p>
-              Рейс {result.train.number} · в месте высадки {hm(result.train.arr)} ·
-              дома {hm(result.train.home)}
-            </p>
-            <p>
-              Комфортный выход {hm(result.train.leave)} · к посадке до{' '}
-              {hm(result.train.latest)}
-            </p>
-            {result.train.tight && <p>Остаётся время только к посадке.</p>}
-            {result.cutoff !== null && (
-              <div class="rq-scenario">
-                <strong>Последняя минута выхода · {hm(result.cutoff)}</strong>
-                {result.fallback ? (
-                  <p>
-                    При выходе с {hm(result.cutoff + 1)} следующий рейс в{' '}
-                    {hm(result.fallback.dep)}. Прибытие в{' '}
-                    {hm(result.fallback.arr)}
-                    {result.after_cutoff !== null && result.after_cutoff > 0
-                      ? ' · на ' + result.after_cutoff + ' мин позже'
-                      : ''}
-                    .
-                  </p>
-                ) : (
-                  <p>
-                    После этого времени в сохранённом расписании подходящих
-                    рейсов больше нет.
-                  </p>
-                )}
-              </div>
-            )}
-          </>
-        ) : (
-          <p>Подходящих рейсов на выбранную дату и время нет.</p>
-        )}
-      </section>
-      {result?.inbound && (
-        <section class="rq-card">
-          <h2>К первому уроку</h2>
-          <p class="rq-big">{hm(result.inbound.dep)}</p>
-          <p>
-            Рейс {result.inbound.number} · прибытие к месту высадки{' '}
-            {hm(result.inbound.arr)} · на учёбе {hm(result.inbound.college)}.
-          </p>
-          <small>
-            {result.inbound.leave === null
-              ? 'Время выхода из дома появится после ввода пути до посадки.'
-              : 'Комфортный выход из дома в ' + hm(result.inbound.leave)}
-          </small>
-        </section>
-      )}
-      <section class="rq-card">
-        <h2>Импорт рейсов</h2>
-        {source?.enabled && (
-          <button
-            onClick={() =>
-              run(async () => {
-                await api('transit/refresh', {});
-                await reload();
-              })
-            }
-          >
-            Обновить из источника
-          </button>
-        )}
-        <small>
-          {source?.updated
-            ? 'Последнее обновление источника · ' + source.updated
-            : 'Подключено ручное расписание'}
-        </small>
-        <p>
-          Файл JSON с массивом рейсов. Дата и направление указываются для
-          каждого рейса.
+      <label class="nt-time">
+        Выйти не раньше
+        <input
+          type="time"
+          aria-label="Выход с учёбы"
+          value={release}
+          onChange={(e) => set(e.currentTarget.value || undefined)}
+        />
+      </label>
+      {failed ? (
+        <p role="alert">
+          Не удалось загрузить рейсы.{' '}
+          <button onClick={() => again(retry + 1)}>Повторить</button>
         </p>
-        <div class="inline">
-          <button
-            onClick={() =>
-              download(
-                'trips.json',
-                JSON.stringify(
-                  d.records.filter((r) => r.kind === 'trip').map((r) => r.data),
-                  null,
-                  2,
-                ),
-              )
-            }
-          >
-            Экспорт рейсов
-          </button>
-          <label class="file">
-            Выбрать JSON
-            <input
-              type="file"
-              accept=".json"
-              onChange={(e) => {
-                const f = e.currentTarget.files?.[0];
-                if (f)
-                  run(async () => {
-                    if (f.size > 500000) throw Error('Слишком большой файл');
-                    const data = JSON.parse(await f.text());
-                    const batch = Array.isArray(data) ? { trips: data } : data;
-                    if (!Array.isArray(batch?.trips) || !batch.trips.length)
-                      throw Error('Нужен непустой список рейсов');
-                    await api('trips/import', batch);
-                    await reload();
-                  });
-              }}
-            />
-          </label>
-        </div>
-        <small>
-          Поля: date, direction (out / in), number, departure, arrival,
-          overnight. Импорт обновляет совпадающий номер на ту же дату и
-          направление.
-        </small>
-      </section>
-      <ArchiveList
-        d={d}
-        kinds={['trip']}
-        edit={edit}
-        run={run}
-        reload={reload}
-      />
-    </>
-  );
-}
-export function Horizon({ d, run }: { d: Desk; run: Runner }) {
-  const [plan, showPlan] = useState<{
-    days: { date: string; skip: string[]; net: number | null }[];
-  } | null>(null);
-  const term = d.records.find(
-    (r) =>
-      r.kind === 'term' &&
-      String(r.data.start) <= d.date &&
-      String(r.data.end) >= d.date,
-  );
-  const termDays = term
-    ? Math.round(
-        (Date.parse(String(term.data.end)) - Date.parse(d.date)) / 86400000,
-      ) + 1
-    : null;
-  const [days, set] = useState(7),
-    [rows, show] = useState<
-      {
-        date: string;
-        lessons: number;
-        class_minutes: number;
-        deadlines: string[];
-        train: Plan['train'];
-      }[]
-    >([]);
-  useEffect(() => {
-    let active = true;
-    run(async () => {
-      const data = await api<typeof rows>(
-        'horizon?start=' + d.date + '&days=' + days,
-      );
-      if (active) show(data);
-    });
-    return () => {
-      active = false;
-    };
-  }, [days, d]);
-  useEffect(() => showPlan(null), [days, d]);
-  return (
-    <section class="rq-card">
-      <h2>Горизонт</h2>
-      <select
-        aria-label="Горизонт"
-        value={days}
-        onChange={(e) => set(Number(e.currentTarget.value))}
-      >
-        {Array.from(new Set([7, 14, 30, ...(termDays ? [termDays] : [])])).map(
-          (x) => (
-            <option value={x}>
-              {x === termDays ? 'До конца семестра' : x + ' дней'}
-            </option>
-          ),
-        )}
-      </select>
-      <button
-        onClick={() =>
-          run(async () =>
-            showPlan(await api('optimize?start=' + d.date + '&days=' + days)),
-          )
-        }
-      >
-        Рассчитать план
-      </button>
-      {plan && (
-        <details open>
-          <summary>Последовательный прогноз</summary>
-          {plan.days
-            .filter((x) => x.skip.length)
-            .map((x) => (
-              <p>
-                {x.date} · {x.skip.join(', ')} · {x.net ?? '—'} мин
-              </p>
-            ))}
-          {!plan.days.some((x) => x.skip.length) && (
-            <p>
-              По текущим данным выгодных пропусков в рамках ограничений нет.
-            </p>
+      ) : !result ? (
+        <p role="status">Подбираю рейс…</p>
+      ) : train ? (
+        <RouteLine day={d.date} stops={stopsFor(d, train, toMinutes(release))}>
+          <p>
+            Выйти не позднее <b>{hm(train.latest)}</b>
+            {train.tight ? ' · запас до посадки минимальный' : ''}
+          </p>
+          {result.fallback ? (
+            <small>
+              Следующий рейс в {hm(result.fallback.dep)}, прибытие в{' '}
+              {hm(result.fallback.arr)}.
+            </small>
+          ) : (
+            <small>Это последний подходящий рейс в расписании.</small>
           )}
+        </RouteLine>
+      ) : (
+        <p>В сохранённом расписании нет подходящих рейсов на это время.</p>
+      )}
+      {result?.inbound && (
+        <details class="nt-disclosure">
+          <summary>К первому уроку · рейс в {hm(result.inbound.dep)}</summary>
+          <p>
+            {result.inbound.leave === null
+              ? 'Укажи время до посадки, чтобы узнать время выхода.'
+              : 'Из дома в ' + hm(result.inbound.leave) + '.'}{' '}
+            Рейс № {result.inbound.number}, прибытие в {hm(result.inbound.arr)}.
+            На учёбе в {hm(result.inbound.college)}.
+          </p>
         </details>
       )}
-      {rows.map((r) => (
-        <div class="line">
-          <b>{r.date}</b>
-          <span>
-            {r.lessons} уроков · {r.class_minutes} мин
-          </span>
+      <button
+        class="nt-action"
+        onClick={() =>
+          edit('travel', 'default', {
+            metro: 0,
+            walk: 0,
+            cushion: 0,
+            boarding: 0,
+            station: 'Остановка у места учёбы',
+            destination: 'Остановка у дома',
+          })
+        }
+      >
+        Настроить пересадки
+      </button>
+      <details class="nt-disclosure">
+        <summary>Рейсы и импорт</summary>
+        <section class="rq-card">
+          <h2>Импорт рейсов</h2>
+          {source?.enabled && (
+            <button
+              onClick={() =>
+                run(async () => {
+                  await api('transit/refresh', {});
+                  await reload();
+                })
+              }
+            >
+              Обновить из источника
+            </button>
+          )}
           <small>
-            {r.deadlines.join(' · ')} {r.train ? 'рейс ' + hm(r.train.dep) : ''}
+            {source?.updated
+              ? 'Последнее обновление источника · ' + source.updated
+              : 'Подключено ручное расписание'}
           </small>
-        </div>
-      ))}
-    </section>
+          <p>
+            Файл JSON с массивом рейсов. Дата и направление указываются для
+            каждого рейса.
+          </p>
+          <div class="inline">
+            <button
+              onClick={() =>
+                download(
+                  'trips.json',
+                  JSON.stringify(
+                    d.records
+                      .filter((r) => r.kind === 'trip')
+                      .map((r) => r.data),
+                    null,
+                    2,
+                  ),
+                )
+              }
+            >
+              Экспорт рейсов
+            </button>
+            <label class="file">
+              Выбрать JSON
+              <input
+                type="file"
+                accept=".json"
+                onChange={(e) => {
+                  const f = e.currentTarget.files?.[0];
+                  if (f)
+                    run(async () => {
+                      if (f.size > 500000) throw Error('Слишком большой файл');
+                      const data = JSON.parse(await f.text());
+                      const batch = Array.isArray(data)
+                        ? { trips: data }
+                        : data;
+                      if (!Array.isArray(batch?.trips) || !batch.trips.length)
+                        throw Error('Нужен непустой список рейсов');
+                      await api('trips/import', batch);
+                      await reload();
+                    });
+                }}
+              />
+            </label>
+          </div>
+          <small>
+            Поля: date, direction (out / in), number, departure, arrival,
+            overnight. Импорт обновляет совпадающий номер на ту же дату и
+            направление.
+          </small>
+        </section>
+        <ArchiveList
+          d={d}
+          kinds={['trip']}
+          edit={edit}
+          run={run}
+          reload={reload}
+        />
+      </details>
+    </>
   );
 }
 export function Journal({ run }: { run: Runner }) {
@@ -762,43 +442,11 @@ export function Journal({ run }: { run: Runner }) {
     </section>
   );
 }
-export function Oracle({ d, run }: { d: Desk; run: Runner }) {
-  const [list, show] = useState<{ id: number; title: string; at: string }[]>(
-      [],
-    ),
-    [at, time] = useState(d.date + 'T05:40'),
+export function RulePreview({ d, run }: { d: Desk; run: Runner }) {
+  const [at, time] = useState(d.date + 'T05:40'),
     [msg, say] = useState('');
-  useEffect(() => {
-    let live = true;
-    const load = () => {
-      if (document.hidden) return;
-      api<typeof list>('oracle/notices')
-        .then((v) => {
-          if (live) show(v);
-        })
-        .catch(() => {});
-    };
-    load();
-    const id = setInterval(load, 30000);
-    document.addEventListener('visibilitychange', load);
-    return () => {
-      live = false;
-      document.removeEventListener('visibilitychange', load);
-      clearInterval(id);
-    };
-  }, []);
   return (
     <section class="rq-card">
-      <h2>Уведомления</h2>
-      {list.length ? (
-        list.slice(0, 8).map((n) => (
-          <p>
-            {n.title} <small>{n.at.slice(0, 16)} UTC</small>
-          </p>
-        ))
-      ) : (
-        <p>Уведомлений пока нет.</p>
-      )}
       <h2>Проверить правило</h2>
       <div class="inline">
         <DatePicker
@@ -840,7 +488,11 @@ export function Oracle({ d, run }: { d: Desk; run: Runner }) {
   );
 }
 
-export function AdminCatalog({ run, owner, reload }: {
+export function AdminCatalog({
+  run,
+  owner,
+  reload,
+}: {
   run: Runner;
   owner: boolean;
   reload: () => Promise<void>;
@@ -919,7 +571,9 @@ export function AdminCatalog({ run, owner, reload }: {
           </label>
         ))}
         <button>
-          {confirm ? 'Подтвердить изменение для группы' : 'Сохранить для группы'}
+          {confirm
+            ? 'Подтвердить изменение для группы'
+            : 'Сохранить для группы'}
         </button>
       </form>
       {msg && <p>{msg}</p>}

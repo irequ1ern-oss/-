@@ -800,47 +800,7 @@ summary:active {
 .ny-prompts svg:last-child {
   margin-left: auto;
 }
-.rq-shell .launcher section {
-  margin: 1rem 0 1.4rem;
-}
-.launcher > input {
-  margin: 0 0 0.4rem;
-}
-.rq-shell .launcher h2 {
-  font:
-    500 0.76rem/1.3 Onest,
-    sans-serif;
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
-  color: var(--rose);
-  margin-bottom: 5px;
-}
-.launcher section > div {
-  grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
-  gap: 0 20px;
-}
-.launcher section button {
-  min-width: 0;
-  padding: 13px 0;
-  background: none;
-  border: 0;
-  border-radius: 0;
-  border-bottom: 1px solid var(--line);
-  line-height: 1.4;
-}
-.launcher section button small {
-  display: block;
-  font-size: 0.81rem;
-  margin-top: 3px;
-}
-.launcher section svg {
-  color: var(--rose);
-  flex: none;
-}
-.launcher section svg:last-child {
-  margin-left: auto;
-  color: var(--muted);
-}
+
 .ny-prompts {
   margin: 12px auto;
   width: min(100%, 32rem);

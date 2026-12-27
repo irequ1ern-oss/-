@@ -7,13 +7,16 @@ async function worker() {
   return navigator.serviceWorker.ready;
 }
 export function PushControl() {
-  const [key, set] = useState<string | null>(null),
+  const [key, set] = useState<string | null>(),
     [active, check] = useState(false),
     [msg, say] = useState('');
   useEffect(() => {
     api<{ public_key: string | null }>('push/config')
       .then((c) => set(c.public_key))
-      .catch((e) => say(e.message));
+      .catch((e) => {
+        set(null);
+        say(e.message);
+      });
     if ('serviceWorker' in navigator)
       navigator.serviceWorker
         .getRegistration('/account/')
@@ -56,7 +59,9 @@ export function PushControl() {
   return (
     <section class="rq-card">
       <h2>Уведомления на устройстве</h2>
-      {key && 'PushManager' in window ? (
+      {key === undefined ? (
+        <p role="status">Проверяю доступность…</p>
+      ) : key && 'PushManager' in window ? (
         <button onClick={flip}>
           {active ? 'Отключить Web Push' : 'Включить Web Push'}
         </button>
@@ -64,7 +69,7 @@ export function PushControl() {
         <p>
           {key
             ? 'Браузер не поддерживает Web Push'
-            : 'Для доставки при закрытом приложении нужны серверные ключи Web Push.'}
+            : 'Пока напоминания доступны только внутри NYX.'}
         </p>
       )}
       {msg && <p>{msg}</p>}

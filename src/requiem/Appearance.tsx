@@ -11,11 +11,15 @@ export function Settings({
   reload,
   navigate,
   canAdmin,
+  back,
+  backLabel,
 }: {
   u: Identity;
   d: Desk;
   entry?: Entry;
   reload: () => Promise<void>;
+  back: () => void;
+  backLabel: string;
   navigate: (k: string) => void;
   canAdmin: boolean;
 }) {
@@ -62,11 +66,7 @@ export function Settings({
   return (
     <section class="pf-page">
       <div class="pf-title">
-        <button
-          class="ny-up"
-          aria-label="К инструментам"
-          onClick={() => navigate('tools')}
-        >
+        <button class="ny-up" aria-label={backLabel} onClick={back}>
           <Icon name="caret-left" size={19} />
         </button>
         <h1>Настройки</h1>

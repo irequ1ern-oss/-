@@ -263,6 +263,8 @@ export function Profile({
   logout,
   busy,
   navigate,
+  back,
+  backLabel,
 }: {
   u: Identity;
   practice?: ComponentChildren;
@@ -270,6 +272,8 @@ export function Profile({
   children: ComponentChildren;
   logout: () => void;
   busy: boolean;
+  back: () => void;
+  backLabel: string;
   navigate: (page: string) => void;
 }) {
   const [profile, set] = useState<AccountProfile | null>(null),
@@ -296,11 +300,7 @@ export function Profile({
   return (
     <section class="pf-page">
       <div class="pf-title">
-        <button
-          class="ny-up"
-          aria-label="К инструментам"
-          onClick={() => navigate('tools')}
-        >
+        <button class="ny-up" aria-label={backLabel} onClick={back}>
           <Icon name="caret-left" size={19} />
         </button>
         <h1>Профиль</h1>

@@ -286,7 +286,12 @@ def check(page, context, origin, database):
         expect(nav.get_by_role("button", name=name, exact=True)).to_be_visible()
     def tool(name):
         nav.get_by_role("button",name="Инструменты",exact=True).click()
-        page.locator(".launcher").get_by_role("button",name=name,exact=True).click()
+        hub = page.locator(".launcher")
+        if name == "Настройки":
+            hub.get_by_role("button", name="Профиль", exact=True).click()
+            page.get_by_role("button", name="Настройки приложения").click()
+        else:
+            hub.get_by_role("button", name=name, exact=True).click()
     tool("Достижения")
     with sqlite3.connect(database) as db:
         db.execute("""INSERT INTO achievements(user_id,badge,earned)
@@ -434,7 +439,9 @@ def check(page, context, origin, database):
     today = page.evaluate("new Intl.DateTimeFormat('ru-RU', {timeZone:'Europe/Moscow'}).format(new Date())")
     expect(page.locator(".rq-cover")).to_contain_text(today)
     select_date(page, "2026-11-27")
-    tool("Сценарии")
+    nav.get_by_role("button", name="Аналитика", exact=True).click()
+    page.get_by_role("button", name="Прогноз посещаемости", exact=True).click()
+    page.get_by_text("Сравнить время ухода", exact=True).click()
     compare = page.locator("section").filter(
         has=page.get_by_role("heading", name="Оставаться на последнюю пару?")
     )
@@ -443,8 +450,11 @@ def check(page, context, origin, database):
     ).to_be_visible()
     options = compare.get_by_role("article")
     pair = options.filter(has=page.get_by_role("heading", name="Пропустить всю пару"))
-    pair.get_by_role("button", name="Подставить в симулятор").click()
-    expect(page.locator(".rq-body input[type='checkbox']:checked")).to_have_count(2)
+    pair.get_by_role("button", name="Посмотреть прогноз").click()
+    expect(page.locator(".nt-slots input[type='checkbox']:checked")).to_have_count(2)
+    expect(page.locator(".nt-impact").first).to_contain_text("Без пропусков")
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("dialog")).to_have_count(0)
     with sqlite3.connect(database) as db:
         assert (
             db.execute(
@@ -471,6 +481,16 @@ def check(page, context, origin, database):
     expect(first.locator("button[data-status]")).to_have_text("Пропуск")
     journal.get_by_role("button",name="Отменить отметку").click()
     expect(first.locator("button[data-status]")).to_have_attribute("data-status","")
+    journal.get_by_role("button", name="Отметить день").click()
+    picker = page.locator(".nt-picker")
+    picker.get_by_role("button", name="Пропуск",exact=True).click()
+    picker.get_by_role("button", name="Сохранить · 8").click()
+    expect(journal.locator('button[data-status="absent"]')).to_have_count(8)
+    journal.get_by_role("button",name="Отменить отметку").click()
+    expect(journal.locator('button[data-status="absent"]')).to_have_count(0)
+    journal.get_by_role("button", name="История",exact=True).click()
+    expect(page.locator(".nt-history")).to_contain_text("Пропуск → Снято")
+    page.keyboard.press("Escape")
     first.locator("button[data-status]").click()
     page.get_by_role("dialog").get_by_role("button", name="Пропуск").click()
     expect(first.locator("button[data-status]")).to_have_text("Пропуск")
@@ -665,7 +685,22 @@ def check(page, context, origin, database):
     nav.get_by_role("button",name="Инструменты",exact=True).click()
     expect(page.locator(".launcher")).not_to_contain_text("Материалы")
     expect(page.locator(".launcher")).not_to_contain_text("заметки")
-    for name in ["Сценарии","Учёт времени","Уведомления","Задачи","Дорога"]:
+    hub = page.locator(".launcher")
+    for retired in ["Сценарии","Учёт времени","Общий чат","Настройки"]:
+        expect(hub.get_by_role("button",name=retired,exact=True)).to_have_count(0)
+    expect(hub.locator(".nt-tile")).to_have_count(4)
+    for width,height in [(320,660),(360,746),(390,844),(1500,900)]:
+        page.set_viewport_size({"width":width,"height":height})
+        expect(hub.locator(".nt-tile").last).to_be_in_viewport()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert hub.evaluate("el=>el.getBoundingClientRect().bottom < document.querySelector('.rq-dock').getBoundingClientRect().top")
+    hub.get_by_role("button",name="Настроить избранное").click()
+    hub.get_by_role("button",name="Дорога").click()
+    hub.get_by_role("button",name="Готово",exact=True).click()
+    expect(hub.locator(".nt-tile").first).to_have_attribute("data-tool","transit")
+    page.reload()
+    expect(hub.locator(".nt-tile").first).to_have_attribute("data-tool","transit")
+    for name in ["Уведомления","Задачи","Дорога"]:
         tool(name)
     tool("Настройки")
     page.get_by_role("button", name="Управление доступом и расписанием").click()

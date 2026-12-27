@@ -1,3 +1,4 @@
+import { TIME_ZONE } from '../core/time';
 export interface Identity {
   username: string;
   role: 'Owner' | 'Admin' | 'Member';
@@ -71,7 +72,7 @@ export interface Plan {
   unknown: string[];
   minutes: number;
   risk_points: number;
-  impacts: { subject: string; before: number | null; after: number }[];
+  impacts: { subject: string; before: number | null; after: number; full?:number; target?:number; meets?:boolean }[];
 }
 export interface Stat {
   subject: string;
@@ -391,4 +392,14 @@ export function download(
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+export function localStamp(at: string) {
+  return new Date(at).toLocaleString('ru-RU', {
+    timeZone: TIME_ZONE,
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }

@@ -40,10 +40,10 @@ self.addEventListener('fetch',e=>{
  e.respondWith(caches.open(NAME).then(async c=>(await c.match(u.pathname))||fetch(e.request)));
 });
 self.addEventListener('push',e=>{
- let title='Уведомление Requiem';let id='oracle';try{const data=e.data.json();title=data.title;id=String(data.id);}catch{}
+ let title='Уведомление NYX';let id='oracle';try{const data=e.data.json();title=data.title;id=String(data.id);}catch{}
  e.waitUntil(self.registration.showNotification(title,{tag:id,body:'Открыть уведомления'}));
 });
-self.addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(self.clients.openWindow('/account/#oracle'));});
+self.addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(self.clients.openWindow('/account/#oracle/received'));});
 `;
   writeFileSync(resolve(outDir, 'account/worker.js'), code);
 }

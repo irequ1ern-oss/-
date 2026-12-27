@@ -10,7 +10,7 @@ export function staticMotion(el: Element) {
 }
 
 const sources =
-  '.dir-card,.ny-change-shift,.pf-edit,.ny-placement,.room-content,.room-person,.ny-lesson,.cal-score,.ny-pulse,.dir-person';
+  '.nt-action,.dir-card,.ny-change-shift,.pf-edit,.ny-placement,.room-content,.room-person,.ny-lesson,.cal-score,.ny-pulse,.dir-person';
 let tapped: HTMLElement | null = null;
 
 // Keep a pointer trigger for just this dispatch on browsers that don't focus tapped buttons.
@@ -21,7 +21,7 @@ export function useFeedback() {
       if (!e.isPrimary || e.button !== 0 || !(e.target instanceof Element))
         return;
       const host = e.target.closest<HTMLElement>(
-        '.rq-cover,.pf-card,.dir-hero,.room-head,.ns-collection',
+        '.rq-cover,.pf-card,.dir-hero,.room-head,.ns-collection,.nt-hero,.nt-tile',
       );
       const light = host?.querySelector<HTMLElement>('.ny-light');
       if (!host || !light?.animate || staticMotion(host)) return;
@@ -52,7 +52,7 @@ export function useFeedback() {
         e.isTrusted &&
         e.detail &&
         e.target.closest(
-          '.rq-dock button,.ny-week button,.mark-options button,.room-emojis button,.room-votes button,.ny-weekdays button,.ns-next button,.dir-card,.dir-person,.na-period button,.room-send',
+          '.rq-dock button,.ny-week button,.mark-options button,.room-emojis button,.room-votes button,.ny-weekdays button,.ns-next button,.dir-card,.dir-person,.na-period button,.room-send,.nt-tile,.nt-edit,.nt-person,.nt-awards',
         )
       )
         haptic();

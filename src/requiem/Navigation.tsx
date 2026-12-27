@@ -1,4 +1,6 @@
-import { useRef, useState } from 'preact/hooks';
+import { clean, directoryData } from './directoryData';
+import type { DirectoryView } from './Directory';
+import { useMemo, useRef, useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/iconData';
 import { Sheet } from './Sheet';
@@ -15,9 +17,7 @@ export const sections: Record<string, string> = {
   room: 'Общий чат',
   achievements: 'Достижения',
   tasks: 'Задачи',
-  chronos: 'Сценарии',
   transit: 'Дорога',
-  ledger: 'Учёт времени',
   oracle: 'Уведомления',
   profile: 'Профиль',
   workshop: 'Настройки',
@@ -33,32 +33,24 @@ const icons: Record<string, IconName> = {
   room: 'users-three',
   achievements: 'confetti',
   tasks: 'check-square',
-  chronos: 'git-branch',
   transit: 'map-pin',
-  ledger: 'clock',
   oracle: 'bell',
   profile: 'user',
   workshop: 'gear',
   admin: 'shield',
 };
-const hints: Record<string, string> = {
-  room: 'Беседа группы и @nyx',
-  achievements: 'Коллекция наград и рейтинг «Олимп»',
-  subjects: 'Предметы, преподаватели и оценки',
-  chronos: 'Сравнить варианты учебного дня',
-  transit: 'Рейсы и время выхода',
-  ledger: 'Нагрузка и свободное время',
-  tasks: 'Дедлайны и выполненные работы',
-  oracle: 'Правила и напоминания',
-  profile: 'Ник, фото, пароль и данные',
-  workshop: 'Учёба, уведомления и офлайн-доступ',
+const aliases: Record<string, string> = {
+  calendar: 'календарь отметки посещаемость',
+  subjects: 'предметы преподаватели оценки',
+  achievements: 'ачивки награды опыт олимп рейтинг лидерборд',
+  transit: 'электричка поезд транспорт маршрут домой рейсы',
+  stats: 'статистика посещаемость прогноз пропуски',
+  oracle: 'замены напоминания события',
+  profile: 'ник фото аватар пароль практика смены',
+  tasks: 'задания дедлайны домашние работы сроки',
+  workshop: 'вибрация движение офлайн',
 };
 const primary = ['desk', 'calendar', 'shay', 'stats', 'tools'];
-const groups = [
-  ['Занятия', 'room', 'achievements', 'subjects'],
-  ['Планирование', 'tasks', 'chronos', 'transit', 'ledger'],
-  ['Приложение', 'profile', 'oracle', 'workshop'],
-];
 type Navigate = (id: string) => void;
 function AssistantMark() {
   return (
@@ -169,113 +161,16 @@ export function Dock({
     </nav>
   );
 }
-export function Launcher({ navigate }: { navigate: Navigate }) {
-  const [q, query] = useState('');
-  const term = q.trim().toLocaleLowerCase('ru');
-  const search = useRef<HTMLInputElement>(null);
-  const matched = groups
-    .map(([title, ...ids]) => ({
-      title,
-      ids: ids.filter((id) =>
-        (sections[id] + ' ' + (hints[id] ?? ''))
-          .toLocaleLowerCase('ru')
-          .includes(term),
-      ),
-    }))
-    .filter((g) => g.ids.length);
-  return (
-    <section class="launcher ny-tools" aria-labelledby="ny-tools-title">
-      <header class="ny-tools-head">
-        <div class="ny-tools-search">
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.65"
-            stroke-linecap="round"
-            aria-hidden="true"
-          >
-            <circle cx="10.5" cy="10.5" r="6.5" />
-            <path d="m16 16 4 4" />
-          </svg>
-          <input
-            type="search"
-            ref={search}
-            aria-label="Найти инструмент"
-            onKeyDown={(e) => {
-              if (e.isComposing) return;
-              if (e.key === 'Escape') query('');
-              if (
-                e.key === 'Enter' &&
-                matched.length === 1 &&
-                matched[0].ids.length === 1
-              )
-                navigate(matched[0].ids[0]);
-            }}
-            placeholder="Найти инструмент"
-            value={q}
-            onInput={(e) => query(e.currentTarget.value)}
-          />
-          {q && (
-            <button
-              class="ny-clear"
-              aria-label="Очистить поиск"
-              onClick={() => {
-                query('');
-                search.current?.focus();
-              }}
-            >
-              <Icon name="x" size={17} />
-            </button>
-          )}
-        </div>
-      </header>
-      <div class="ny-tools-groups">
-        {matched.map((g) => (
-          <section class="ny-tools-group" key={g.title}>
-            <h2>{g.title}</h2>
-            <div class="ny-launcher-grid">
-              {g.ids.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-label={sections[id]}
-                  onClick={() => navigate(id)}
-                >
-                  <span class="ny-tools-icon" aria-hidden="true">
-                    <Icon name={icons[id]} size={20} />
-                  </span>
-                  <span class="ny-tools-copy">
-                    <strong>{sections[id]}</strong>
-                    <small class={term ? '' : 'ny-tool-hint'}>
-                      {hints[id]}
-                    </small>
-                  </span>
-                  <Icon name="caret-right" size={14} />
-                </button>
-              ))}
-            </div>
-          </section>
-        ))}
-      </div>
-      {!matched.length && (
-        <p class="ny-tools-empty" role="status">
-          Ничего не найдено.
-        </p>
-      )}
-    </section>
-  );
-}
 export function Search({
   valid,
+  openDirectory,
   navigate,
   d,
   edit,
   close,
 }: {
   valid: string[];
+  openDirectory: (target: DirectoryView['trail'][number]) => void;
   navigate: Navigate;
   d: Desk | null;
   edit: Edit;
@@ -300,15 +195,33 @@ export function Search({
       : (items[next] ?? input.current)
     )?.focus();
   }
-  const matches = (s: string) =>
-    s.toLocaleLowerCase('ru').includes(q.trim().toLocaleLowerCase('ru'));
+  const directory = useMemo(() => (d ? directoryData(d) : null), [d]);
+  const term = clean(q);
+  const matches = (s: string | undefined) => clean(s).includes(term);
   const links = valid.filter(
-    (k) =>
-      matches(sections[k]) ||
-      (k === 'achievements' &&
-        matches('ачивки награды опыт олимп рейтинг лидерборд')) ||
-      (k === 'calendar' && matches('Календарь посещаемости')),
+    (k) => matches(sections[k]) || matches(aliases[k]),
   );
+  const matchesInDirectory: {
+    target: DirectoryView['trail'][number];
+    title: string;
+  }[] = [];
+  if (term && d && directory) {
+    for (const [key, name] of directory.staff) {
+      if (matches(name))
+        matchesInDirectory.push({
+          target: { kind: 'teacher', key },
+          title: name,
+        });
+    }
+    for (const subject of d.stats) {
+      const row = d.subjects[subject.subject];
+      if (row && matches(row.short + ' ' + row.full))
+        matchesInDirectory.push({
+          target: { kind: 'subject', key: subject.subject },
+          title: row.full,
+        });
+    }
+  }
   const actions: [string, () => void][] = d
     ? [
         ['Новая задача', () => edit('task')],
@@ -320,9 +233,9 @@ export function Search({
     d?.records
       .filter(
         (r) =>
-          r.kind !== 'assistant_profile' &&
-          r.kind !== 'workshop' &&
-          r.kind !== 'note' &&
+          ['task', 'grade', 'rule', 'trip', 'observation', 'critical'].includes(
+            r.kind,
+          ) &&
           q.trim() &&
           matches(Object.values(r.data).join(' ')),
       )
@@ -360,6 +273,22 @@ export function Search({
             {sections[k]}
           </button>
         ))}
+        {matchesInDirectory.slice(0, 8).map(({ target, title }) => (
+          <button
+            key={target.kind + target.key}
+            onClick={() => openDirectory(target)}
+          >
+            <Icon
+              name={
+                target.kind === 'teacher'
+                  ? 'chalkboard-teacher'
+                  : 'book-bookmark'
+              }
+              size={18}
+            />
+            {title}
+          </button>
+        ))}
         {results.map((r) => (
           <button
             key={r.kind + r.id}
@@ -370,6 +299,7 @@ export function Search({
           >
             {String(
               r.data.title ||
+                (r.data.number && 'Рейс № ' + r.data.number) ||
                 r.data.text ||
                 r.data.content ||
                 titles[r.kind] ||
@@ -379,6 +309,7 @@ export function Search({
         ))}
       </div>
       {!links.length &&
+        !matchesInDirectory.length &&
         !results.length &&
         !actions.some(([label]) => matches(label)) && <p>Совпадений нет.</p>}
     </Sheet>

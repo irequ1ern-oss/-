@@ -231,6 +231,9 @@ def simulate(g, day, lessons, skips, strategy):
                 subject=subject,
                 before=stat["percent"],
                 after=round(pct, 1),
+                full=round(100 * (stat["attended"] + units(upcoming)) / total, 1),
+                target=target,
+                meets=attend * 100 >= target * total,
                 total=stat["total"],
             )
         )

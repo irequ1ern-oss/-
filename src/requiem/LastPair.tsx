@@ -141,7 +141,7 @@ export function LastPair({
                     )}
                   </details>
                   <button onClick={() => select(starts)}>
-                    Подставить в симулятор
+                    Посмотреть прогноз
                   </button>
                 </article>
               );

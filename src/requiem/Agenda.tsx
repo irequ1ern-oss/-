@@ -1,0 +1,234 @@
+import { useState } from 'preact/hooks';
+import { Icon } from '../ui/Icon';
+import { toMinutes } from '../core/time';
+import { api, type Desk, type Entry } from './client';
+import { type Edit } from './Desk';
+import { Sheet } from './Sheet';
+import { ToolArt } from './ToolArt';
+
+export function Agenda({
+  d,
+  edit,
+  workload,
+  reload,
+}: {
+  d: Desk;
+  edit: Edit;
+  workload: boolean;
+  reload: () => Promise<void>;
+}) {
+  const [tab, change] = useState(0),
+    [filter, search] = useState('');
+  const [pending, ask] = useState<Entry>(),
+    [busy, lock] = useState(false),
+    [error, fail] = useState(''),
+    [stale, warn] = useState(false);
+  const tasks = d.records.filter((e) => e.kind === 'task');
+  const open = new Map(
+    d.tasks.map((t, i) => [t._id, { i, blocked: t.blocked }]),
+  );
+  const shown = tasks
+    .filter(({ id, data: t }) => {
+      if (
+        tab === 2
+          ? !t.done
+          : t.done || (tab === 1 && (!t.portable || open.get(id)?.blocked))
+      )
+        return false;
+      return [t.title, d.subjects[String(t.subject)]?.short]
+        .join(' ')
+        .toLowerCase()
+        .includes(filter.trim().toLowerCase());
+    })
+    .sort((a, b) =>
+      tab === 2
+        ? b.updated.localeCompare(a.updated)
+        : (open.get(a.id)?.i ?? 0) - (open.get(b.id)?.i ?? 0),
+    );
+  const due = d.tasks.filter((t) => t.due <= d.date);
+  const estimate = due.reduce(
+    (sum, t) => sum + Math.max(0, Number(t.minutes) - Number(t.spent)),
+    0,
+  );
+  const gaps = d.lessons
+    .slice(1)
+    .reduce(
+      (sum, l, i) =>
+        sum + Math.max(0, toMinutes(l.start) - toMinutes(d.lessons[i].end)),
+      0,
+    );
+  async function refresh() {
+    await reload();
+    warn(false);
+    fail('');
+  }
+  async function write(entry: Entry, remove = false) {
+    if (busy || stale) return;
+    lock(true);
+    fail('');
+    let saved = false;
+    try {
+      await api('changes', {
+        username: d.username,
+        changes: [
+          {
+            kind: 'task',
+            id: entry.id,
+            version: entry.version,
+            data: remove ? null : { ...entry.data, done: !entry.data.done },
+          },
+        ],
+      });
+      saved = true;
+      ask(undefined);
+      await refresh();
+    } catch (e) {
+      warn(saved);
+      fail(
+        saved ? 'Изменения сохранены. Обнови список.' : (e as Error).message,
+      );
+    } finally {
+      lock(false);
+    }
+  }
+  return (
+    <div class="nt-panel">
+      <div class="nt-summary">
+        <div>
+          <small>В работе</small>
+          <strong>{d.tasks.length}</strong>
+        </div>
+        <div>
+          <small>На сегодня</small>
+          <strong>{d.tasks.filter((t) => t.due === d.today).length}</strong>
+        </div>
+        <button class="nt-primary" onClick={() => edit('task')}>
+          <Icon name="plus" size={18} />
+          Задача
+        </button>
+      </div>
+      {workload && !!estimate && (
+        <p>
+          К выбранной дате осталось дел на {estimate} мин. Между занятиями
+          свободно {gaps} мин.
+        </p>
+      )}
+      <div class="nt-tabs" role="group" aria-label="Список задач">
+        {['Все', 'В дороге', 'Готово'].map((l, i) => (
+          <button key={i} aria-pressed={tab === i} onClick={() => change(i)}>
+            {l}
+          </button>
+        ))}
+      </div>
+      {(tasks.length > 5 || filter) && (
+        <input
+          type="search"
+          aria-label="Поиск задач"
+          placeholder="Название или предмет…"
+          value={filter}
+          onInput={(e) => search(e.currentTarget.value)}
+        />
+      )}
+      {error && !pending && (
+        <p role="alert">
+          {error}{' '}
+          {stale && (
+            <button onClick={() => refresh().catch(() => fail(error))}>
+              Обновить
+            </button>
+          )}
+        </p>
+      )}
+      {shown.length ? (
+        <div class="nt-list">
+          {shown.map((r) => {
+            const t = r.data,
+              blocked = open.get(r.id)?.blocked;
+            const date = String(t.due);
+            const when =
+              date === d.today
+                ? 'Сегодня'
+                : date.split('-').reverse().join('.');
+            return (
+              <div class="nt-row" key={r.id}>
+                <button
+                  class="nt-done"
+                  disabled={busy || stale || blocked}
+                  aria-label={
+                    (t.done ? 'Вернуть в работу · ' : 'Завершить · ') + t.title
+                  }
+                  onClick={() => write(r)}
+                >
+                  <Icon name={t.done ? 'check-circle' : 'circle'} size={25} />
+                </button>
+                <button class="nt-main" onClick={() => edit('task', r.id)}>
+                  <b>{String(t.title)}</b>
+                  <small class={!t.done && date < d.today ? 'nt-late' : ''}>
+                    {[
+                      !t.done && date < d.today ? 'Просрочено · ' + when : when,
+                      d.subjects[String(t.subject)]?.short,
+                      blocked
+                        ? 'Ждёт предыдущую задачу'
+                        : !t.done &&
+                          Math.max(0, Number(t.minutes) - Number(t.spent)) +
+                            ' мин',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </small>
+                </button>
+                <button
+                  disabled={busy || stale}
+                  aria-label={'Удалить · ' + t.title}
+                  onClick={() => {
+                    fail('');
+                    ask(r);
+                  }}
+                >
+                  <Icon name="trash" size={17} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div class="nt-empty" role="status">
+          <ToolArt id="tasks" />
+          <strong>
+            {filter
+              ? 'Ничего не нашлось'
+              : tab === 0
+                ? tasks.length
+                  ? 'Все дела закрыты'
+                  : 'Пока нет задач'
+                : tab === 1
+                  ? 'В дорогу пока нечего взять'
+                  : 'Здесь появятся готовые работы'}
+          </strong>
+          {filter ? (
+            <button onClick={() => search('')}>Сбросить поиск</button>
+          ) : tab === 1 ? (
+            <p>Отметь «Можно сделать в дороге» в задаче без зависимостей.</p>
+          ) : tab === 0 ? (
+            <button onClick={() => edit('task')}>Добавить задачу</button>
+          ) : null}
+        </div>
+      )}
+      {pending && (
+        <Sheet
+          title="Удалить задачу?"
+          close={() => {
+            ask(undefined);
+            fail('');
+          }}
+        >
+          <p>«{String(pending.data.title)}» и все её вложения будут удалены.</p>
+          {error && <p role="alert">{error}</p>}
+          <button disabled={busy} onClick={() => write(pending, true)}>
+            Удалить задачу
+          </button>
+        </Sheet>
+      )}
+    </div>
+  );
+}

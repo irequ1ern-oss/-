@@ -75,7 +75,11 @@ export function AttendanceForecast({
               onInput={(e) => setMissed(Number(e.currentTarget.value))}
             />
           </label>
-          <div class="projected-rate" aria-live="polite">
+          <div
+            class="projected-rate"
+            data-below={model.reachesTarget === false}
+            aria-live="polite"
+          >
             <strong>{percent(model.percent)}</strong>
             <span>
               {model.reachesTarget === null
@@ -85,6 +89,17 @@ export function AttendanceForecast({
                   : 'Прогноз ниже цели'}
             </span>
           </div>
+          {model.percent != null && (
+            <div class="nt-meter" aria-hidden="true">
+              <i
+                style={{
+                  transform: 'scaleX(' + (model.maximum ?? 0) / 100 + ')',
+                }}
+              />
+              <i style={{ transform: 'scaleX(' + model.percent / 100 + ')' }} />
+              <em style={{ left: stat.target + '%' }} />
+            </div>
+          )}
           {model.attainable === true && (
             <p>
               До цели нужно посетить ещё {model.required} из {n}. Резерв

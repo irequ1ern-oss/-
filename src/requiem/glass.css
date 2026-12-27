@@ -236,34 +236,7 @@ textarea:focus-visible {
   font-family: var(--display);
   font-weight: 600;
 }
-.launcher {
-  max-width: 68rem;
-  margin: auto;
-}
-.launcher > input {
-  width: min(100%, 32rem);
-  margin: 1rem 0;
-}
-.launcher section {
-  margin: 1.5rem 0;
-}
-.launcher h2 {
-  font-size: 1.15rem;
-  color: var(--muted);
-}
-.launcher section > div {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
-  gap: 0.6rem;
-}
-.launcher section button {
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
-  padding: 1rem;
-  background: var(--user-ground);
-  text-align: left;
-}
+
 .study-links {
   display: flex;
   gap: 0.4rem;

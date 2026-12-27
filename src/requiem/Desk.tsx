@@ -1,3 +1,4 @@
+import { DayMarks } from './DayMarks';
 import { useDateSwipe } from './motion';
 import { commute } from './Commute';
 import { HomeJourney } from './HomeJourney';
@@ -19,16 +20,7 @@ import { Sheet } from './Sheet';
 import { Icon } from '../ui/Icon';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { toMinutes } from '../core/time';
-import {
-  api,
-  hm,
-  mins,
-  type Change,
-  type Desk,
-  type Fields,
-  type Plan,
-  words,
-} from './client';
+import { api, hm, type Change, type Desk, type Fields, words } from './client';
 
 export type Edit = (kind: string, id?: string, initial?: Fields) => void;
 type Props = {
@@ -65,54 +57,6 @@ export function layout(d: Desk) {
       : saved.hidden.filter(active),
     wide: saved.wide.filter(active),
   };
-}
-export function Summary({
-  p,
-  subjects,
-}: {
-  p: Plan;
-  subjects: Desk['subjects'];
-}) {
-  return (
-    <>
-      <strong>
-        {p.skip.length
-          ? 'Пропустить уроки в ' + p.skip.join(', ')
-          : 'Посетить все занятия'}
-      </strong>
-      <div class="rq-metrics">
-        <span>
-          Вне учёбы <b>{mins(p.away_saved)}</b>
-        </span>
-        <span>
-          Восполнение <b>{mins(p.makeup)}</b>
-        </span>
-        <span>
-          Чистая экономия <b>{mins(p.net)}</b>
-        </span>
-      </div>
-      {p.home_at != null && (
-        <p>
-          Выход из дома в {hm(p.leave_home)} · дома около {hm(p.home_at)}
-        </p>
-      )}
-      {p.train && (
-        <p>
-          Рейс {p.train.number} в {hm(p.train.dep)} · в месте высадки в{' '}
-          {hm(p.train.arr)}
-        </p>
-      )}
-      {p.impacts.map((v) => (
-        <p>
-          {subjects[v.subject]?.short ?? v.subject} · {v.before ?? '—'}% →{' '}
-          {v.after}%
-        </p>
-      ))}
-      {[...p.blocked, ...p.reasons, ...p.unknown].map((s) => (
-        <p>{s}</p>
-      ))}
-    </>
-  );
 }
 export function Dashboard({
   d,
@@ -320,6 +264,7 @@ export function Attendance({
     ...changes.filter((change) => !change.subject),
   ].sort((a, b) => a.start.localeCompare(b.start));
   const [active, setActive] = useState<string | null>(null);
+  const [bulk, setBulk] = useState(false);
   const [markError, setMarkError] = useState('');
   function choose(start: string | null) {
     setMarkError('');
@@ -374,7 +319,11 @@ export function Attendance({
     setBusy(true);
     await run(async () => {
       try {
-        await api('changes', { username: d.username, changes: undo });
+        await api('changes', {
+          username: d.username,
+          calendar_revision: d.calendar_revision,
+          changes: undo,
+        });
         setUndo(null);
         await reload();
       } finally {
@@ -407,13 +356,18 @@ export function Attendance({
           }));
         if (changes.length) {
           try {
-            await api('changes', { username: d.username, changes });
+            await api('changes', {
+              username: d.username,
+              calendar_revision: d.calendar_revision,
+              changes,
+            });
           } catch (e) {
-            if (!active) throw e;
+            if (!active && !bulk) throw e;
             setMarkError((e as Error).message);
             return;
           }
           choose(null);
+          setBulk(false);
           setUndo(
             changes.map((c) => ({
               ...c,
@@ -472,6 +426,21 @@ export function Attendance({
             </small>
           )}
         </div>
+      )}
+      {!summary && (d.lessons.length > 0 || marks.size > 0) && (
+        <DayMarks
+          d={d}
+          available={d.lessons.filter((l) => allowed(l.start))}
+          marks={marks}
+          busy={busy}
+          mark={mark}
+          error={markError}
+          editing={bulk}
+          change={(v) => {
+            setMarkError('');
+            setBulk(v);
+          }}
+        />
       )}
       <Substitutions d={d} open={showChanges} toggle={toggleChanges} />
       {d.records

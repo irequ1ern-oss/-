@@ -50,6 +50,7 @@ class Change(Model):
 class Batch(Model):
     # Old installed clients may omit the expected account.
     username: str | None = Field(default=None, min_length=1, max_length=80)
+    calendar_revision: str | None = Field(default=None, max_length=128)
     changes: list[Change] = Field(min_length=1, max_length=500)
 
 
@@ -85,7 +86,10 @@ def save_change(db, uid, change, *, restore_history=False):
         db.execute(
             "DELETE FROM entries WHERE user_id=? AND kind=? AND id=?", (uid, kind, key)
         )
-        audit(db, uid, "delete", dict(kind=kind, id=key, version=version))
+        detail = dict(kind=kind, id=key, version=version)
+        if kind == "attendance":
+            detail["before"] = json.loads(old["body"])["status"]
+        audit(db, uid, "delete", detail)
         return
     try:
         data = cls.model_validate(change.data).model_dump(mode="json")
@@ -125,7 +129,9 @@ def save_change(db, uid, change, *, restore_history=False):
         source = data if restore_history and not old else prior or match
         data.update(subject=source["subject"], end=source["end"])
         if prior:
-            data["teacher"] = prior["teacher"]
+            # Older records may predate the teacher field. Never attach a
+            # current substitute to a historical mark when editing its status.
+            data["teacher"] = prior.get("teacher") or ""
         elif not restore_history:
             data["teacher"] = match.get("teacher", "")
         duration = minute(data["end"]) - minute(data["start"])
@@ -193,7 +199,10 @@ def save_change(db, uid, change, *, restore_history=False):
         (uid, kind, key, version + 1, json.dumps(data, ensure_ascii=False), now(),
          kind == "attendance" and change.restore_auto and data["status"] == "absent"),
     )
-    audit(db, uid, "save", dict(kind=kind, id=key, version=version + 1))
+    detail = dict(kind=kind, id=key, version=version + 1)
+    if kind == "attendance":
+        detail.update(before=prior["status"] if prior else None, after=data["status"])
+    audit(db, uid, "save", detail)
     if (
         kind == "task"
         and data["done"]
@@ -226,6 +235,8 @@ def changes(form: Batch, user=Depends(current)):
     if form.username is not None and form.username != user["username"]:
         raise HTTPException(409, "Аккаунт изменился. Вернись в исходный аккаунт.")
     with transaction(True) as db:
+        if form.calendar_revision is not None and form.calendar_revision != calendar_revision(db):
+            raise HTTPException(409, "Расписание изменилось. Обнови журнал перед повтором.")
         for change in form.changes:
             save_change(db, user["id"], change)
     return {"saved": len(form.changes)}
@@ -394,6 +405,30 @@ def report(start: date, end: date, user=Depends(current)):
                 ]
             ],
         )
+
+
+@router.get("/attendance/history")
+def mark_history(day: date, user=Depends(current)):
+    """Keep earlier revisions readable without guessing missing statuses."""
+    with transaction() as db:
+        rows = db.execute(
+            """SELECT id,at,action,detail FROM audit WHERE user_id=? AND (
+                 (action IN ('save','delete') AND json_extract(detail,'$.kind')='attendance'
+                  AND json_extract(detail,'$.id') LIKE ?)
+                 OR (action='attendance.auto' AND json_extract(detail,'$.date')=?)
+               ) ORDER BY id DESC LIMIT 100""",
+            (user["id"], f"{day}.%", str(day)),
+        )
+        entries = []
+        for r in rows:
+            data = json.loads(r["detail"])
+            entries.append(dict(
+                id=r["id"], at=r["at"], action=r["action"],
+                start=data.get("id", "")[11:16],
+                before=data.get("before"), after=data.get("after"),
+                lessons=data.get("lessons"),
+            ))
+        return dict(username=user["username"], entries=entries)
 
 
 @router.get("/audit")

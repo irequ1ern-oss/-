@@ -6,26 +6,24 @@ import { AiUsage } from './AiUsage';
 import { Sheet } from './Sheet';
 import { colors, setDeviceLook } from './theme';
 import { Settings } from './Appearance';
-import { Choice, strategies } from './Choice';
+import { Agenda } from './Agenda';
+import { Inbox } from './Inbox';
 import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'preact/hooks';
-import { moscowClock, toMinutes } from '../core/time';
+import { moscowClock } from '../core/time';
 import { api, download, type Identity, type Desk, type Fields } from './client';
 import { Editor } from './Editor';
-import { Attendance, Dashboard, layout, type Edit } from './Desk';
+import { Attendance, Dashboard, type Edit } from './Desk';
 import {
   AdminCatalog,
   ArchiveList,
-  Oracle,
-  Horizon,
   Journal,
-  Reports,
-  Simulator,
   Transit,
   type Runner,
 } from './Tools';
@@ -36,7 +34,8 @@ import { Room, RoomButton } from './Room';
 import { Shay } from './Shay';
 import { Icon } from '../ui/Icon';
 import { DatePicker } from '../ui/DatePicker';
-import { Dock, Launcher, Search, sections } from './Navigation';
+import { Launcher } from './Launcher';
+import { Dock, Search, sections } from './Navigation';
 import { ScheduleEditor } from './ScheduleEditor';
 import { StudyCalendar } from './StudyCalendar';
 import { Achievements, AwardNotice } from './Achievements';
@@ -78,8 +77,7 @@ export default function Account({
       id?: string;
       initial?: Fields;
     } | null>(null),
-    [menu, showMenu] = useState<'search' | null>(null),
-    [focus, filter] = useState(false);
+    [menu, showMenu] = useState<'search' | null>(null);
   const [restore, stage] = useState<{
     format: number;
     records: unknown[];
@@ -87,16 +85,25 @@ export default function Account({
   const canAdmin =
     u.permissions.accounts || u.permissions.schedule || u.permissions.catalog;
   const valid = Object.keys(sections).filter((k) => k !== 'admin' || canAdmin);
-  const selected = ['academy', 'journal'].includes(page)
-    ? 'calendar'
-    : valid.includes(page)
-      ? page
-      : initial;
+  const selected =
+    page === 'oracle/received'
+      ? 'oracle'
+      : ['academy', 'journal'].includes(page)
+        ? 'calendar'
+        : ['ledger', 'chronos'].includes(page)
+          ? 'stats'
+          : valid.includes(page)
+            ? page
+            : initial;
+  useLayoutEffect(() => {
+    if (['ledger', 'chronos'].includes(page)) {
+      history.replaceState(history.state, '', '#stats');
+      go('stats');
+    }
+  }, [page]);
   const secondary = [
     'subjects',
     'tasks',
-    'chronos',
-    'ledger',
     'transit',
     'oracle',
     'admin',
@@ -116,6 +123,7 @@ export default function Account({
     period?.preference === defaultDays ? period.days : defaultDays;
 
   const directory = useRef<DirectoryView | null>(null);
+  const [directoryKey, remountDirectory] = useState(0);
   const [review, resume] = useState<Review>();
   const [fromStats, cameFromStats] = useState(false);
   const position = useRef<number | null>(null);
@@ -126,6 +134,24 @@ export default function Account({
   };
   const previous = useRef('desk');
   const navigate = (k: string, view?: Review) => {
+    if (
+      (k === 'tools' || k === 'profile') &&
+      history.state?.nyxFrom === k &&
+      !menu &&
+      [
+        'profile',
+        'workshop',
+        'subjects',
+        'tasks',
+        'transit',
+        'oracle',
+        'achievements',
+        'admin',
+      ].includes(selected)
+    ) {
+      history.back();
+      return;
+    }
     if (k === 'room' && selected !== 'room') previous.current = selected;
     if (k === 'subjects') directory.current = null;
     showArchive(false);
@@ -134,10 +160,13 @@ export default function Account({
     if (selected !== k) {
       // Only view preferences and coordinates, never the underlying records.
       history.replaceState(
-        { nyx: { day, y: window.scrollY, view, fromStats } },
+        {
+          nyxFrom: history.state?.nyxFrom,
+          nyx: { day, y: window.scrollY, view, fromStats },
+        },
         '',
       );
-      history.pushState(null, '', '#' + k);
+      history.pushState({ nyxFrom: selected }, '', '#' + k);
       resume(undefined);
       cameFromStats(selected === 'stats' && k === 'calendar');
       position.current = null;
@@ -146,6 +175,18 @@ export default function Account({
     window.scrollTo({ top: 0, behavior: 'instant' });
     showMenu(null);
   };
+  const from = useMemo(() => history.state?.nyxFrom, [page]);
+  const up =
+    typeof from === 'string' &&
+    valid.includes(from) &&
+    ['tools', 'profile', 'workshop', 'oracle', 'desk'].includes(from)
+      ? from
+      : 'tools';
+  const upLabel = up === 'tools' ? 'К инструментам' : 'Назад · ' + sections[up];
+  function back() {
+    if (history.state?.nyxFrom === up) history.back();
+    else navigate('tools');
+  }
   const run: Runner = useCallback(async (fn) => {
     try {
       fail('');
@@ -335,6 +376,8 @@ export default function Account({
           key={u.username}
           u={u}
           back={() => {
+            if (history.state?.nyxFrom === previous.current)
+              return history.back();
             history.replaceState(null, '', '#' + previous.current);
             go(previous.current);
           }}
@@ -406,17 +449,11 @@ export default function Account({
             </div>
           </header>
         )}
-        {(secondary || selected === 'tools') && (
+        {secondary && (
           <div class="ny-subhead">
-            {secondary && (
-              <button
-                class="ny-up"
-                aria-label="К инструментам"
-                onClick={() => navigate('tools')}
-              >
-                <Icon name="caret-left" size={19} />
-              </button>
-            )}
+            <button class="ny-up" aria-label={upLabel} onClick={back}>
+              <Icon name="caret-left" size={19} />
+            </button>
             <h1 class="page-title" id="ny-tools-title">
               {sections[selected]}
             </h1>
@@ -466,6 +503,8 @@ export default function Account({
             key={u.username}
             u={u}
             navigate={navigate}
+            back={back}
+            backLabel={upLabel}
             logout={realLogout}
             busy={busy}
             summary={
@@ -522,6 +561,16 @@ export default function Account({
                   {archive && (
                     <>
                       {records(['memory', 'term'])}
+                      {d.records.some((r) =>
+                        ['strategy', 'decision', 'ledger', 'pulse'].includes(
+                          r.kind,
+                        ),
+                      ) && (
+                        <details>
+                          <summary>Архив планирования</summary>
+                          {records(['strategy', 'decision', 'ledger', 'pulse'])}
+                        </details>
+                      )}
                       <MemoryReview d={d} run={run} reload={reload} />
                       <Journal run={run} />
                     </>
@@ -554,6 +603,8 @@ export default function Account({
             entry={settings}
             reload={reload}
             navigate={navigate}
+            back={back}
+            backLabel={upLabel}
             canAdmin={canAdmin}
           />
         )}
@@ -590,8 +641,10 @@ export default function Account({
           !error &&
           selected !== 'calendar' &&
           !(selected === 'desk' && snapshot) && (
-            <div class="ny-pending" role="status">
-              Загружаю данные…
+            <div class="ny-pending" role="status" aria-label="Загружаю данные">
+              <i />
+              <i />
+              <i />
             </div>
           )}
         {selected === 'desk' && snapshot && (
@@ -628,9 +681,11 @@ export default function Account({
         )}
         {props && d && (
           <>
-            {selected === 'tools' && <Launcher navigate={navigate} />}
+            {selected === 'tools' && (
+              <Launcher key={d.username} d={d} navigate={navigate} />
+            )}
             {selected === 'achievements' && (
-              <Achievements d={d} back={() => navigate('tools')} />
+              <Achievements d={d} back={back} backLabel={upLabel} />
             )}
             {selected === 'stats' && (
               <>
@@ -672,6 +727,7 @@ export default function Account({
             {selected === 'subjects' && (
               <>
                 <Directory
+                  key={directoryKey}
                   d={d}
                   edit={edit}
                   initial={directory.current}
@@ -686,111 +742,23 @@ export default function Account({
                 </details>
               </>
             )}
-            {selected === 'chronos' && (
-              <>
-                <Simulator key={d.date} {...props} />
-                <section class="rq-card">
-                  <h2>Активная стратегия</h2>
-                  <Choice
-                    title="Активная стратегия"
-                    options={strategies(d)}
-                    value={layout(d).strategy}
-                    change={(strategy) => {
-                      run(async () => {
-                        const item = d.records.find((r) => r.kind === 'layout');
-                        await api('changes', {
-                          username: d.username,
-                          changes: [
-                            {
-                              kind: 'layout',
-                              id: 'default',
-                              version: item?.version ?? 0,
-                              data: {
-                                ...layout(d),
-                                strategy,
-                              },
-                            },
-                          ],
-                        });
-                        await reload();
-                      });
-                    }}
-                  />
-                </section>
-                {records(['strategy', 'decision'])}
-                <Horizon d={d} run={run} />
-              </>
-            )}
             {selected === 'transit' && <Transit key={d.date} {...props} />}
-            {selected === 'tasks' && config?.workload_lab && (
-              <section class="rq-card">
-                <h2>Нагрузка дня</h2>
-                {(() => {
-                  const due = d.tasks.filter((t) => t.due <= d.date);
-                  const estimated = due.reduce(
-                    (n, t) =>
-                      n + Math.max(0, Number(t.minutes) - Number(t.spent)),
-                    0,
-                  );
-                  const window = d.lessons
-                    .slice(1)
-                    .reduce(
-                      (n, l, i) =>
-                        n +
-                        Math.max(
-                          0,
-                          toMinutes(l.start) - toMinutes(d.lessons[i].end),
-                        ),
-                      0,
-                    );
-                  return (
-                    <p>
-                      Дел со сроком к выбранной дате на {estimated} мин. Между
-                      уроками {window} мин.{' '}
-                      {estimated > window
-                        ? 'Для части дел понадобится время за пределами учебного дня.'
-                        : ''}
-                    </p>
-                  );
-                })()}
-              </section>
-            )}
             {selected === 'tasks' && (
-              <>
-                <section class="rq-card">
-                  <header>
-                    <h2>План задач</h2>
-                    <button onClick={() => filter(!focus)}>
-                      {focus ? 'Все задачи' : 'Для дороги'}
-                    </button>
-                  </header>
-                  {d.tasks
-                    .filter((t) => !focus || (t.portable && !t.blocked))
-                    .map((t) => (
-                      <button class="line" onClick={() => edit('task', t._id)}>
-                        {t.title}
-                        <small>
-                          {t.blocked ? 'Ждёт предыдущую задачу' : t.due} ·{' '}
-                          {String(t.minutes)} мин
-                        </small>
-                      </button>
-                    ))}
-                </section>
-                {records(['task'])}
-              </>
+              <Agenda {...props} workload={!!config?.workload_lab} />
             )}
             {selected === 'oracle' && (
-              <>
-                <Oracle {...props} />
+              <Inbox
+                key={d.date}
+                {...props}
+                travel={() => navigate('transit')}
+                journal={(when) => {
+                  date(when);
+                  navigate('calendar');
+                }}
+              >
                 <PushControl />
                 {records(['rule'])}
-              </>
-            )}
-            {selected === 'ledger' && (
-              <>
-                <Reports key={d.date} {...props} />
-                {records(['ledger', 'pulse'])}
-              </>
+              </Inbox>
             )}
             {selected === 'shay' &&
               (u.permissions.ai ? (
@@ -832,6 +800,18 @@ export default function Account({
       {menu && (
         <Search
           valid={valid}
+          openDirectory={(target) => {
+            navigate('subjects');
+            directory.current = {
+              teachers: target.kind === 'teacher',
+              trail: [target],
+              filter: false,
+              limit: 6,
+              query: '',
+              position: 0,
+            };
+            remountDirectory((v) => v + 1);
+          }}
           navigate={navigate}
           d={d}
           edit={edit}

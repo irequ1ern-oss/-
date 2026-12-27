@@ -82,7 +82,15 @@ function Crest() {
 }
 
 const filters = ['Все', 'Получены', 'В процессе', 'Секретные'] as const;
-export function Achievements({ d, back }: { d: Desk; back: () => void }) {
+export function Achievements({
+  d,
+  back,
+  backLabel,
+}: {
+  d: Desk;
+  back: () => void;
+  backLabel: string;
+}) {
   const [board, showBoard] = useState(false);
   const badges = awardsFor(d);
   const rank = levelFor(badges);
@@ -101,7 +109,7 @@ export function Achievements({ d, back }: { d: Desk; back: () => void }) {
   return (
     <section class="ach" aria-label="Коллекция достижений">
       <div class="ach-heading">
-        <button onClick={back} aria-label="К инструментам">
+        <button onClick={back} aria-label={backLabel}>
           <Icon name="caret-left" size={20} />
         </button>
         <h1>Достижения</h1>

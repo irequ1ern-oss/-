@@ -1,3 +1,4 @@
+import { Forecast } from './Forecast';
 import { useMemo, useState } from 'preact/hooks';
 import {
   counted,
@@ -738,6 +739,7 @@ export function Statistics({
           ? ' ' + start.slice(0, 4)
           : ''} — {dateLabel(end)} {end.slice(0, 4)}
       </div>
+      {!grades&&<Forecast d={d} edit={editSubject}/>}
       {d.semester && !grades && (
         <div class="ny-semester">
           {end >= d.semester.first ? (
