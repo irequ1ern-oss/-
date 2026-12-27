@@ -4,7 +4,13 @@ import { Sheet } from './Sheet';
 import { colors, setDeviceLook } from './theme';
 import { Settings } from './Appearance';
 import { Choice, strategies } from './Choice';
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'preact/hooks';
 import { moscowClock, toMinutes } from '../core/time';
 import { api, download, type Identity, type Desk, type Fields } from './client';
 import { Editor } from './Editor';
@@ -26,6 +32,7 @@ import { opened, syncDrafts } from './vault';
 import { PushControl } from './PushControl';
 import { Room, RoomButton } from './Room';
 import { Shay } from './Shay';
+import { Icon } from '../ui/Icon';
 import { DatePicker } from '../ui/DatePicker';
 import { Dock, Launcher, Search, sections } from './Navigation';
 import { ScheduleEditor } from './ScheduleEditor';
@@ -33,7 +40,7 @@ import { StudyCalendar } from './StudyCalendar';
 import { Achievements, AwardNotice } from './Achievements';
 import { Accounts } from './Accounts';
 import { LessonTimer } from './LessonTimer';
-import { Statistics } from './Statistics';
+import { Statistics, type Review } from './Statistics';
 import { Profile } from './Profile';
 import './overview.css';
 export default function Account({
@@ -43,13 +50,15 @@ export default function Account({
   u: Identity;
   logout: () => void;
 }) {
-  const [question,prefill]=useState('');
+  const [question, prefill] = useState('');
   const initial = 'desk',
     [page, go] = useState(location.hash.slice(1) || initial),
     [day, date] = useState(() => moscowClock().date),
-    [d, set] = useState<Desk | null>(null),
+    [snapshot, set] = useState<Desk | null>(null),
     [error, fail] = useState(''),
     [busy, work] = useState(false);
+  // Keep the frame while another date loads. Only the exact day may be edited.
+  const d = snapshot?.date === day ? snapshot : null;
   const [staleCalendar, setStaleCalendar] = useState(false);
   const activeDay = useRef(day);
   activeDay.current = day;
@@ -79,22 +88,54 @@ export default function Account({
     : valid.includes(page)
       ? page
       : initial;
+  const secondary = [
+    'subjects',
+    'tasks',
+    'chronos',
+    'ledger',
+    'transit',
+    'oracle',
+    'admin',
+  ].includes(selected);
   const [target, selectLesson] = useState<{
     day: string;
     start: string;
   } | null>(null);
-  const openLesson = (when: string, start: string) => {
+  const settings = snapshot?.records.find((r) => r.kind === 'workshop');
+  const config = settings?.data;
+  const defaultDays = Number(config?.stats_days ?? 28);
+  const [period, choosePeriod] = useState<{
+    days: number | 'month';
+    preference: number;
+  } | null>(null);
+  const statsDays =
+    period?.preference === defaultDays ? period.days : defaultDays;
+
+  const [review, resume] = useState<Review>();
+  const [fromStats, cameFromStats] = useState(false);
+  const position = useRef<number | null>(null);
+  const openLesson = (when: string, start: string, view?: Review) => {
     date(when);
     selectLesson({ day: when, start });
-    navigate('calendar');
+    navigate('calendar', view);
   };
   const previous = useRef('desk');
-  const navigate = (k: string) => {
+  const navigate = (k: string, view?: Review) => {
     if (k === 'room' && selected !== 'room') previous.current = selected;
     showArchive(false);
     if (k !== 'calendar') selectLesson(null);
     if (k === 'desk' && selected === 'desk') date(moscowClock().date);
-    if (location.hash.slice(1) !== k) location.hash = k;
+    if (selected !== k) {
+      // Only view preferences and coordinates, never the underlying records.
+      history.replaceState(
+        { nyx: { day, y: window.scrollY, view, fromStats } },
+        '',
+      );
+      history.pushState(null, '', '#' + k);
+      resume(undefined);
+      cameFromStats(selected === 'stats' && k === 'calendar');
+      position.current = null;
+    }
     go(k);
     window.scrollTo({ top: 0, behavior: 'instant' });
     showMenu(null);
@@ -123,7 +164,7 @@ export default function Account({
           syncError = e;
         }
       }
-      if (signal.aborted) return;
+      if (signal.aborted || activeDay.current !== day) return;
       const cached = forms.current;
       const query = new URLSearchParams({ day });
       if (cached) query.set('schema_revision', cached.revision);
@@ -133,7 +174,7 @@ export default function Account({
           schemas: Desk['schemas'] | null;
         }
       >('workspace?' + query, undefined, signal);
-      if (signal.aborted) return;
+      if (signal.aborted || activeDay.current !== day) return;
       if (data.username !== u.username) {
         window.dispatchEvent(new Event('session-ended'));
         return;
@@ -151,27 +192,50 @@ export default function Account({
       setStaleCalendar(false);
       if (syncError) throw syncError;
     } catch (e) {
-      if (!signal.aborted) throw e;
+      if (!signal.aborted && activeDay.current === day) throw e;
     } finally {
       if (pending.current === request) pending.current = null;
     }
   }, [day, u.username]);
   useEffect(() => {
-    set(null);
     void run(reload);
     return () => {
       pending.current?.abort();
     };
   }, [reload]);
+  useLayoutEffect(() => {
+    const prior = history.scrollRestoration;
+    history.scrollRestoration = 'manual';
+    return () => {
+      history.scrollRestoration = prior;
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (!d || position.current === null) return;
+    window.scrollTo({ top: position.current, behavior: 'instant' });
+    position.current = null;
+  }, [d, selected]);
   useEffect(() => {
     const nav = () => {
         const next = location.hash.slice(1) || initial;
-        if (next !== 'calendar') selectLesson(null);
+        const saved = history.state?.nyx;
+        if (saved?.day) date(saved.day);
+        if (saved?.view)
+          choosePeriod({ days: saved.view.length, preference: defaultDays });
+        resume(saved?.view);
+        cameFromStats(!!saved?.fromStats);
+        position.current = saved?.y ?? 0;
+        selectLesson(null);
         go(next);
         showMenu(null);
       },
       key = (e: KeyboardEvent) => {
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        if (
+          (e.ctrlKey || e.metaKey) &&
+          (e.code === 'KeyK' || e.key.toLowerCase() === 'k')
+        ) {
+          if (e.repeat || (document.querySelector('dialog[open]') && !menu))
+            return;
           e.preventDefault();
           showMenu((x) => (x === 'search' ? null : 'search'));
         }
@@ -187,7 +251,7 @@ export default function Account({
       removeEventListener('keydown', key);
       removeEventListener('online', online);
     };
-  }, [reload, initial]);
+  }, [reload, initial, defaultDays, menu]);
   useEffect(() => {
     if (!d?.calendar_revision) return;
     const controller = new AbortController();
@@ -252,16 +316,6 @@ export default function Account({
         work(false);
       }
     });
-  const settings = d?.records.find((r) => r.kind === 'workshop');
-  const config = settings?.data;
-  const defaultDays = Number(config?.stats_days ?? 28);
-  const [period, choosePeriod] = useState<{
-    days: number;
-    preference: number;
-  } | null>(null);
-  const statsDays =
-    period?.preference === defaultDays ? period.days : defaultDays;
-
   useEffect(() => {
     if (d) setDeviceLook(config ?? {});
   }, [config, d]);
@@ -293,9 +347,23 @@ export default function Account({
       <div class="rq-body" data-page={selected}>
         {(selected !== 'shay' || !u.permissions.ai) && (
           <header class="rq-top">
-            <strong class="wordmark">NYX</strong>
+            <button
+              class="ny-brand"
+              aria-label="На главную"
+              onClick={() => navigate('desk')}
+            >
+              <strong class="wordmark">NYX</strong>
+            </button>
             <div class="inline">
-              <DatePicker label="Учебная дата" value={day} onChange={date} />
+              <DatePicker
+                label="Учебная дата"
+                value={day}
+                onChange={(v) => {
+                  selectLesson(null);
+                  resume(undefined);
+                  date(v);
+                }}
+              />
               {u.permissions.ai && selected !== 'shay' && (
                 <button
                   class="rq-assistant-toggle"
@@ -307,6 +375,7 @@ export default function Account({
               )}
               <RoomButton user={u.username} open={() => navigate('room')} />
               <button
+                aria-keyshortcuts="Control+k Meta+k"
                 onClick={() => showMenu('search')}
                 aria-label="Поиск и команды"
               >
@@ -322,29 +391,40 @@ export default function Account({
                   <circle cx="10" cy="10" r="7" />
                   <path d="M15 15l6 6" />
                 </svg>
-                <kbd>⌘ K</kbd>
+                <kbd>
+                  {/Mac|iPhone|iPad/.test(navigator.platform)
+                    ? '⌘ K'
+                    : 'Ctrl K'}
+                </kbd>
               </button>
             </div>
           </header>
         )}
-        {![
-          'desk',
-          'shay',
-          'stats',
-          'calendar',
-          'achievements',
-          'profile',
-          'workshop',
-        ].includes(selected) &&
-          d && (
-            <LessonTimer
-              lessons={d.lessons}
-              date={d.date}
-              records={d.records}
-              openLesson={(start) => openLesson(d.date, start)}
-              compact
-            />
-          )}
+        {(secondary || selected === 'tools') && (
+          <div class="ny-subhead">
+            {secondary && (
+              <button
+                class="ny-up"
+                aria-label="К инструментам"
+                onClick={() => navigate('tools')}
+              >
+                <Icon name="caret-left" size={19} />
+              </button>
+            )}
+            <h1 class="page-title" id="ny-tools-title">
+              {sections[selected]}
+            </h1>
+            {d && (
+              <LessonTimer
+                lessons={d.lessons}
+                date={d.date}
+                records={d.records}
+                openLesson={(start) => openLesson(d.date, start)}
+                compact
+              />
+            )}
+          </div>
+        )}
         {staleCalendar && (
           <aside role="status">
             Показано последнее загруженное расписание.{' '}
@@ -353,7 +433,11 @@ export default function Account({
         )}
         {error && (
           <aside class="rq-error" role="alert">
-            {error} <button onClick={() => run(reload)}>Обновить</button>
+            {snapshot && !d
+              ? 'Не удалось загрузить данные на ' +
+                day.split('-').reverse().join('.')
+              : error}{' '}
+            <button onClick={() => run(reload)}>Обновить</button>
           </aside>
         )}
         {selected === 'admin' && canAdmin && (
@@ -466,11 +550,20 @@ export default function Account({
           <div class="cal-layout">
             <StudyCalendar
               date={day}
-              today={d?.today ?? moscowClock().date}
+              today={snapshot?.today ?? moscowClock().date}
               desk={d}
               select={date}
-              analytics={() => navigate('stats')}
+              analytics={() => {
+                choosePeriod({ days: 'month', preference: defaultDays });
+                navigate('stats');
+              }}
+              back={fromStats ? () => history.back() : undefined}
             />
+            {!d && !error && (
+              <div class="ny-loading-rows" role="status">
+                Загружаю уроки…
+              </div>
+            )}
             {props && d?.date === day && (
               <Attendance
                 key={day}
@@ -482,8 +575,45 @@ export default function Account({
             )}
           </div>
         )}
-        {!d && !error && selected !== 'calendar' && (
-          <div class="ny-pending" role="status">Загружаю данные…</div>
+        {!d &&
+          !error &&
+          selected !== 'calendar' &&
+          !(selected === 'desk' && snapshot) && (
+            <div class="ny-pending" role="status">
+              Загружаю данные…
+            </div>
+          )}
+        {selected === 'desk' && snapshot && (
+          <Dashboard
+            d={snapshot}
+            requested={day}
+            failed={!!error}
+            edit={edit}
+            run={run}
+            reload={reload}
+            length={statsDays}
+            stats={() => navigate('stats')}
+            travel={() => navigate('transit')}
+            openLesson={(start) => openLesson(snapshot.date, start)}
+            select={date}
+            journal={() => navigate('calendar')}
+            advice={
+              d &&
+              d.date === d.today &&
+              u.permissions.ai &&
+              !staleCalendar &&
+              config?.daily_hints !== false && (
+                <Advice
+                  key={d.username + d.today}
+                  d={d}
+                  ask={(q) => {
+                    prefill(q);
+                    navigate('shay');
+                  }}
+                />
+              )
+            }
+          />
         )}
         {props && d && (
           <>
@@ -493,44 +623,43 @@ export default function Account({
             )}
             {selected === 'stats' && (
               <>
-              <Statistics
-                length={statsDays}
-                choose={(days) =>
-                  choosePeriod({ days, preference: defaultDays })
-                }
-                d={d}
-                editSubject={(id) => edit('subject', id, { subject: id })}
-                journal={(when, start) => {
-                  if (when && start) return openLesson(when, start);
-                  if (when) date(when);
-                  navigate('calendar');
-                }}
-              />
-              {u.permissions.ai && <section class="rq-card ny-ai-link">
-                <div><h2>Использование ИИ</h2><p>Месячный расход и история токенов</p></div>
-                <button onClick={() => setShowAiUsage(true)}>Статистика ИИ</button>
-              </section>}
-              {showAiUsage && u.permissions.ai && <Sheet title="Использование ИИ" close={() => setShowAiUsage(false)}>
-                <AiUsage />
-              </Sheet>}
+                <Statistics
+                  initial={review}
+                  length={statsDays}
+                  choose={(days) =>
+                    choosePeriod({ days, preference: defaultDays })
+                  }
+                  d={d}
+                  editSubject={(id) => edit('subject', id, { subject: id })}
+                  journal={(when, start, view) => {
+                    if (when && start) return openLesson(when, start, view);
+                    if (when) date(when);
+                    navigate('calendar', view);
+                  }}
+                />
+                {u.permissions.ai && (
+                  <section class="rq-card ny-ai-link">
+                    <div>
+                      <h2>Использование ИИ</h2>
+                      <p>Месячный расход и история токенов</p>
+                    </div>
+                    <button onClick={() => setShowAiUsage(true)}>
+                      Статистика ИИ
+                    </button>
+                  </section>
+                )}
+                {showAiUsage && u.permissions.ai && (
+                  <Sheet
+                    title="Использование ИИ"
+                    close={() => setShowAiUsage(false)}
+                  >
+                    <AiUsage />
+                  </Sheet>
+                )}
               </>
-            )}
-            {selected === 'desk' && (
-              <Dashboard
-                openLesson={(start) => openLesson(d.date, start)}
-                select={date}
-                {...props}
-                journal={() => navigate('calendar')}
-                advice={d.date === d.today && day === d.today && u.permissions.ai &&
-                  !staleCalendar && config?.daily_hints !== false && (
-                    <Advice key={d.username + d.today} d={d}
-                      ask={q => { prefill(q); navigate('shay'); }} />
-                  )}
-              />
             )}
             {selected === 'subjects' && (
               <>
-                <h1 class="page-title">Дисциплины</h1>
                 <Twin d={d} edit={edit} />
                 {records(['grade', 'teacher', 'observation', 'critical'])}
               </>
@@ -643,7 +772,14 @@ export default function Account({
             )}
             {selected === 'shay' &&
               (u.permissions.ai ? (
-                <Shay initialQuestion={question} consumed={()=>prefill('')} d={d} edit={edit} reload={reload} navigate={navigate} />
+                <Shay
+                  initialQuestion={question}
+                  consumed={() => prefill('')}
+                  d={d}
+                  edit={edit}
+                  reload={reload}
+                  navigate={navigate}
+                />
               ) : (
                 <section class="rq-card">
                   <h2>Ассистент</h2>

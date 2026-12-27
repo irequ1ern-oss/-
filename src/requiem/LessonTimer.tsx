@@ -22,6 +22,7 @@ export function LessonTimer({
   const [open, show] = useState(false);
   const current = lessonClock(lessons, date, clock);
   if (!current) return null;
+  const value = countdown(current.seconds);
   return (
     <>
       <button
@@ -29,7 +30,7 @@ export function LessonTimer({
         onClick={() => show(true)}
         aria-label={
           current.label +
-          ' · ' +
+          ' · ' + value + ' · ' +
           current.lesson.title +
           ' · ' +
           roomLabel(current.lesson.room) +
@@ -48,8 +49,17 @@ export function LessonTimer({
             <em> · {roomLabel(current.lesson.room)}</em>
           )}
         </span>
-        <b class={'clock-face' + (current.seconds >= 3600 ? ' distant' : '')}>
-          {countdown(current.seconds)}
+        <b
+          class={'clock-face' + (current.seconds >= 3600 ? ' distant' : '')}
+          data-short={current.seconds < 600}
+        >
+          {compact || current.seconds >= 3600
+            ? value
+            : Array.from(value, (digit, i) => (
+                <i class="ny-digit" key={value.length - i + digit}>
+                  {digit}
+                </i>
+              ))}
         </b>
         {!compact && (
           <small>
@@ -64,8 +74,12 @@ export function LessonTimer({
           </small>
         )}
         {!compact && current.label !== 'До первого урока' && (
-          <span class="ny-clock-track" aria-hidden="true">
-            <i style={{transform: 'scaleX(' + current.progress + ')'}} />
+          <span
+            key={current.label + current.lesson.start}
+            class="ny-clock-track"
+            aria-hidden="true"
+          >
+            <i style={{ transform: 'scaleX(' + current.progress + ')' }} />
           </span>
         )}
       </button>

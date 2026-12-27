@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { calendarDays } from '../ui/DatePicker';
 import {
   attendanceWindow,
+  studyPeriod,
   attendanceTone,
   groupTeachers,
   percentage,
@@ -290,4 +291,21 @@ it('separates January attendance and trends from the archived semester', () => {
   expect(percentage(studyInsights(rows,'2027-01-13',days).current.total)).toBe(100);
   expect(attendanceWindow(d,'2026-12-23',90).records).toHaveLength(2);
   expect(studyInsights(rows,'2027-01-13',days).previous.total.absent).toBe(0);
+});
+
+describe('Journal and analytics periods', () => {
+  const desk = { records: [], date: '2024-02-04', today: '2026-12-17' };
+  it('keeps the selected day separate from the end of a complete month', () => {
+    expect(studyPeriod(desk, 'month')).toMatchObject({ end: '2024-02-29', days: 29 });
+    expect(studyPeriod(desk, 28)).toMatchObject({ end: desk.date, days: 28 });
+  });
+  it('includes only elapsed days in the current month', () => {
+    expect(studyPeriod({ ...desk, date: '2026-12-01' }, 'month'))
+      .toMatchObject({ end: desk.today, days: 17 });
+  });
+  it('caps future dates at today in both modes', () => {
+    const next = { ...desk, date: '2027-01-14' };
+    expect(studyPeriod(next, 'month')).toMatchObject({ end: desk.today, days: 17 });
+    expect(studyPeriod(next, 7)).toMatchObject({ end: desk.today, days: 7 });
+  });
 });

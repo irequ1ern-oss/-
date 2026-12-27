@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/iconData';
 import { Sheet } from './Sheet';
@@ -172,6 +172,7 @@ export function Dock({
 export function Launcher({ navigate }: { navigate: Navigate }) {
   const [q, query] = useState('');
   const term = q.trim().toLocaleLowerCase('ru');
+  const search = useRef<HTMLInputElement>(null);
   const matched = groups
     .map(([title, ...ids]) => ({
       title,
@@ -185,21 +186,50 @@ export function Launcher({ navigate }: { navigate: Navigate }) {
   return (
     <section class="launcher ny-tools" aria-labelledby="ny-tools-title">
       <header class="ny-tools-head">
-        <h1 id="ny-tools-title">Инструменты</h1>
         <div class="ny-tools-search">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
-            stroke="currentColor" stroke-width="1.65" stroke-linecap="round"
-            aria-hidden="true">
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.65"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
             <circle cx="10.5" cy="10.5" r="6.5" />
             <path d="m16 16 4 4" />
           </svg>
           <input
             type="search"
+            ref={search}
             aria-label="Найти инструмент"
+            onKeyDown={(e) => {
+              if (e.isComposing) return;
+              if (e.key === 'Escape') query('');
+              if (
+                e.key === 'Enter' &&
+                matched.length === 1 &&
+                matched[0].ids.length === 1
+              )
+                navigate(matched[0].ids[0]);
+            }}
             placeholder="Найти инструмент"
             value={q}
             onInput={(e) => query(e.currentTarget.value)}
           />
+          {q && (
+            <button
+              class="ny-clear"
+              aria-label="Очистить поиск"
+              onClick={() => {
+                query('');
+                search.current?.focus();
+              }}
+            >
+              <Icon name="x" size={17} />
+            </button>
+          )}
         </div>
       </header>
       <div class="ny-tools-groups">
@@ -219,7 +249,9 @@ export function Launcher({ navigate }: { navigate: Navigate }) {
                   </span>
                   <span class="ny-tools-copy">
                     <strong>{sections[id]}</strong>
-                    <small class={term ? '' : 'ny-tool-hint'}>{hints[id]}</small>
+                    <small class={term ? '' : 'ny-tool-hint'}>
+                      {hints[id]}
+                    </small>
                   </span>
                   <Icon name="caret-right" size={14} />
                 </button>
@@ -228,7 +260,11 @@ export function Launcher({ navigate }: { navigate: Navigate }) {
           </section>
         ))}
       </div>
-      {!matched.length && <p class="ny-tools-empty" role="status">Ничего не найдено.</p>}
+      {!matched.length && (
+        <p class="ny-tools-empty" role="status">
+          Ничего не найдено.
+        </p>
+      )}
     </section>
   );
 }
@@ -246,6 +282,24 @@ export function Search({
   close: () => void;
 }) {
   const [q, query] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  function step(e: KeyboardEvent) {
+    if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)) return;
+    const items = Array.from(list.current?.querySelectorAll('button') ?? []);
+    const index = items.findIndex((b) => b === e.target);
+    if (e.key === 'Enter') {
+      if (e.target === input.current && q.trim()) items[0]?.click();
+      return;
+    }
+    e.preventDefault();
+    const next = index + (e.key === 'ArrowDown' ? 1 : -1);
+    (next < 0 && index < 0
+      ? items.at(-1)
+      : (items[next] ?? input.current)
+    )?.focus();
+  }
   const matches = (s: string) =>
     s.toLocaleLowerCase('ru').includes(q.trim().toLocaleLowerCase('ru'));
   const links = valid.filter(
@@ -277,13 +331,15 @@ export function Search({
     <Sheet title="Поиск и команды" close={close}>
       <input
         autoFocus
+        ref={input}
+        onKeyDown={step}
         type="search"
         aria-label="Поиск"
         placeholder="Раздел, действие или запись"
         value={q}
         onInput={(e) => query(e.currentTarget.value)}
       />
-      <div class="menu-links">
+      <div class="menu-links" ref={list} onKeyDown={step}>
         {actions
           .filter(([label]) => matches(label))
           .map(([label, fn]) => (
@@ -294,6 +350,7 @@ export function Search({
                 fn();
               }}
             >
+              <Icon name="plus" size={18} />
               {label}
             </button>
           ))}

@@ -1,3 +1,6 @@
+import { commute } from './Commute';
+import { HomeJourney } from './HomeJourney';
+import { MiniAttendance } from './Statistics';
 import { AttendanceFacts } from './AttendanceFacts';
 import { changeLabel, ChangeNote, Substitutions } from './Substitutions';
 import { EventCover, EventList } from './StudyEvents';
@@ -119,13 +122,31 @@ export function Dashboard({
   openLesson,
   select,
   advice,
+  length,
+  stats,
+  travel,
+  requested,
+  failed,
 }: Props & {
+  length: number | 'month';
+  stats: () => void;
+  travel: () => void;
+  requested: string;
+  failed: boolean;
   advice: ComponentChildren;
   select: (date: string) => void;
   journal: () => void;
   openLesson: (start: string) => void;
 }) {
   const clock = useClock();
+  const changing = requested !== d.date;
+  const { hidden } = layout(d);
+  const route = commute(d);
+  const journey =
+    !hidden.includes('travel') &&
+    d.date >= clock.date &&
+    d.lessons.length > 0 &&
+    (route.scheduled || typeof route.outbound === 'number');
   const onDate = clock.date === d.date;
   const first = d.lessons[0],
     last = d.lessons.at(-1);
@@ -145,8 +166,18 @@ export function Dashboard({
       ).length
     : 0;
   return (
-    <div class="ny-day" data-running={live}>
-      <div class="rq-cover" data-live={live}>
+    <div
+      class="ny-day"
+      data-running={live}
+      data-changing={changing}
+      data-failed={failed && changing}
+    >
+      {changing && !failed && (
+        <div role="status" class="ny-fetching">
+          Загружаю расписание…
+        </div>
+      )}
+      <div class="rq-cover" data-live={live} inert={changing}>
         <DaySky moon={!live} />
         <Silk />
         <h1 class="ny-day-label">
@@ -155,7 +186,7 @@ export function Dashboard({
         {d.events?.length ? (
           <EventCover date={d.date} event={d.events[0]} />
         ) : live ? (
-          <div class="ny-live">
+          <div class="ny-live" key={d.date}>
             <LessonTimer
               lessons={d.lessons}
               date={d.date}
@@ -165,15 +196,21 @@ export function Dashboard({
             <Weather clock={clock} end={last?.end} />
           </div>
         ) : (
-          <div class="ny-end">
+          <div class="ny-end" key={d.date} data-hours={!onDate && !!first}>
             <strong>
               {!first
-                ? d.semester?.status==='break'?'Каникулы':d.semester?.status==='pending'?'Ждём расписание':'Нет занятий'
+                ? d.semester?.status === 'break'
+                  ? 'Каникулы'
+                  : d.semester?.status === 'pending'
+                    ? 'Ждём расписание'
+                    : 'Нет занятий'
                 : ended
                   ? 'Пары закончились'
                   : first.start + ' – ' + last?.end}
             </strong>
-            {term?.status === 'break' && <span>{untilBreakEnds(term.first)}</span>}
+            {term?.status === 'break' && (
+              <span>{untilBreakEnds(term.first)}</span>
+            )}
             {ended && pendingCount > 0 && (
               <button onClick={journal}>
                 Без отметки · {pendingCount}
@@ -181,26 +218,44 @@ export function Dashboard({
               </button>
             )}
             {!onDate && first && (
-              <span>Первый урок · {first.title} · {roomLabel(first.room)}</span>
+              <span>
+                Первый урок · {first.title} · {roomLabel(first.room)}
+              </span>
             )}
           </div>
         )}
       </div>
       <WeekStrip
         changed={d.changed_days}
-        date={d.date}
+        date={requested}
         today={clock.date}
         select={select}
       />
-      <section data-panel="bells" class="ny-schedule">
+      <section
+        key={d.date}
+        data-panel="bells"
+        class="ny-schedule"
+        inert={changing}
+      >
         <header class="ny-section-head">
-          <h2>{term?.status === 'break' ? 'После каникул' :
-            term?.status === 'pending' ? 'Новый семестр' :
-            d.events?.length ? 'План дня' : 'Расписание'}</h2>
+          <h2>
+            {term?.status === 'break'
+              ? 'После каникул'
+              : term?.status === 'pending'
+                ? 'Новый семестр'
+                : d.events?.length
+                  ? 'План дня'
+                  : 'Расписание'}
+          </h2>
           <div>
             {!!last && onDate && <small>До {last.end}</small>}
-            {!onDate && <button onClick={() => select(clock.date)}>Сегодня</button>}
-            <button onClick={journal} aria-label="Открыть журнал на выбранную дату">
+            {!onDate && (
+              <button onClick={() => select(clock.date)}>Сегодня</button>
+            )}
+            <button
+              onClick={journal}
+              aria-label="Открыть журнал на выбранную дату"
+            >
               <Icon name="calendar-dots" size={17} /> Журнал
             </button>
           </div>
@@ -212,10 +267,29 @@ export function Dashboard({
           edit={edit}
           reload={reload}
           select={select}
+          journalLesson={openLesson}
           summary
         />
       </section>
-      {advice}
+      <div class="ny-context" inert={changing}>
+        {!hidden.includes('risks') && (
+          <MiniAttendance d={d} length={length} stats={stats} />
+        )}
+        {journey && (
+          <section class="ny-return">
+            <h2>Дорога домой</h2>
+            <HomeJourney
+              key={d.date}
+              d={d}
+              open={travel}
+              add={() =>
+                edit('trip', undefined, { date: d.date, direction: 'out' })
+              }
+            />
+          </section>
+        )}
+        {advice}
+      </div>
     </div>
   );
 }
@@ -227,18 +301,33 @@ export function Attendance({
   summary = false,
   initial,
   consumed,
+  journalLesson,
   select,
-}: Props & { select: (date: string) => void; summary?: boolean; initial?: string; consumed?: () => void }) {
+}: Props & {
+  journalLesson?: (start: string) => void;
+  select: (date: string) => void;
+  summary?: boolean;
+  initial?: string;
+  consumed?: () => void;
+}) {
   const [showChanges, toggleChanges] = useState(false);
   const changes = d.substitutions?.changes ?? [];
   const timeline = [
     ...d.lessons,
     ...changes.filter((change) => !change.subject),
   ].sort((a, b) => a.start.localeCompare(b.start));
-  const [active, choose] = useState<string | null>(null);
+  const [active, setActive] = useState<string | null>(null);
+  const [markError, setMarkError] = useState('');
+  function choose(start: string | null) {
+    setMarkError('');
+    setActive(start);
+  }
   const [busy, setBusy] = useState(false);
+  const target = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (initial) {
+      target.current?.focus({ preventScroll: true });
+      target.current?.scrollIntoView({ block: 'center', behavior: 'instant' });
       choose(initial);
       consumed?.();
     }
@@ -295,7 +384,7 @@ export function Attendance({
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
-    choose(null);
+    setMarkError('');
     run(async () => {
       try {
         const changes: Change[] = d.lessons
@@ -314,7 +403,14 @@ export function Attendance({
             },
           }));
         if (changes.length) {
-          await api('changes', { username: d.username, changes });
+          try {
+            await api('changes', { username: d.username, changes });
+          } catch (e) {
+            if (!active) throw e;
+            setMarkError((e as Error).message);
+            return;
+          }
+          choose(null);
           setUndo(
             changes.map((c) => ({
               ...c,
@@ -331,25 +427,49 @@ export function Attendance({
       }
     });
   }
-  if (d.semester && ['break', 'pending', 'practice'].includes(d.semester.status)) {
-    return <TermPanel d={d} term={d.semester} reload={reload} summary={summary} select={select} />;
+  if (
+    d.semester &&
+    ['break', 'pending', 'practice'].includes(d.semester.status)
+  ) {
+    return (
+      <TermPanel
+        d={d}
+        term={d.semester}
+        reload={reload}
+        summary={summary}
+        select={select}
+      />
+    );
   }
   if (d.events?.length) {
     return <EventList date={d.date} events={d.events} summary={summary} />;
   }
   return (
     <section class={'rq-journal ' + (summary ? 'ny-summary' : 'rq-card')}>
-      {!summary && <div class="ny-title">
-        <h2>
-          {new Date(d.date + 'T12:00Z').toLocaleDateString('ru-RU', {
-            day: 'numeric', month: 'long', timeZone: 'UTC',
-          })}
-        </h2>
-        {!!d.lessons.length && <small>
-          Отмечено {d.lessons.filter(l => marks.has(l.start) &&
-            !marks.get(l.start)?.schedule_conflict).length} из {d.lessons.length}
-        </small>}
-      </div>}
+      {!summary && (
+        <div class="ny-title">
+          <h2>
+            {new Date(d.date + 'T12:00Z').toLocaleDateString('ru-RU', {
+              day: 'numeric',
+              month: 'long',
+              timeZone: 'UTC',
+            })}
+          </h2>
+          {!!d.lessons.length && (
+            <small>
+              Отмечено{' '}
+              {
+                d.lessons.filter(
+                  (l) =>
+                    marks.has(l.start) &&
+                    !marks.get(l.start)?.schedule_conflict,
+                ).length
+              }{' '}
+              из {d.lessons.length}
+            </small>
+          )}
+        </div>
+      )}
       <Substitutions d={d} open={showChanges} toggle={toggleChanges} />
       {d.records
         .filter((r) => r.schedule_conflict && r.data.date === d.date)
@@ -466,10 +586,14 @@ export function Attendance({
                         : []
                     }
                   >
-                    <div class={'journal-row' + (current ? ' is-now' : '')}
-                      aria-current={current ? 'time' : undefined} data-tone={status}>
+                    <div
+                      class={'journal-row' + (current ? ' is-now' : '')}
+                      aria-current={current ? 'time' : undefined}
+                      data-tone={status}
+                    >
                       <button
                         class="ny-lesson"
+                        ref={initial === l.start ? target : undefined}
                         disabled={busy}
                         onClick={() => choose(l.start)}
                         aria-haspopup="dialog"
@@ -507,24 +631,30 @@ export function Attendance({
                           data-auto={!!marks.get(l.start)?.automatic}
                           disabled={busy || !allowed(l.start)}
                           aria-label={
-                            'Отметка в ' +
+                            (journalLesson
+                              ? 'Отметить в журнале в '
+                              : 'Отметка в ') +
                             l.start +
                             (status ? ' · ' + words[status] : '')
                           }
-                          onClick={() => choose(l.start)}
+                          onClick={() =>
+                            journalLesson
+                              ? journalLesson(l.start)
+                              : choose(l.start)
+                          }
                         >
                           {status ? (
-                            <>
+                            <span key={status} class="ny-mark">
                               {status === 'excused' ? 'Уважит.' : words[status]}
                               {marks.get(l.start)?.automatic && (
                                 <small>Авто</small>
                               )}
-                            </>
+                            </span>
                           ) : conflict ? (
                             'Изменён'
                           ) : (
                             <Icon
-                              name={allowed(l.start) ? 'circle' : 'caret-right'}
+                              name={allowed(l.start) ? 'plus' : 'caret-right'}
                               size={allowed(l.start) ? 18 : 14}
                             />
                           )}
@@ -556,7 +686,7 @@ export function Attendance({
         <p>В расписании на этот день нет уроков.</p>
       )}
       {lesson && (
-        <Sheet title={lesson.title} close={() => choose(null)}>
+        <Sheet title={lesson.title} back close={() => choose(null)}>
           <div class="ny-detail">
             {replacement && <ChangeNote d={d} change={replacement} />}
             <p>{d.subjects[lesson.subject]?.full}</p>
@@ -589,7 +719,12 @@ export function Attendance({
           {allowed(lesson.start) ? (
             <>
               <h3>Посещение</h3>
-              <div class="mark-options">
+              {markError && (
+                <p class="ny-save-error" role="alert">
+                  {markError}
+                </p>
+              )}
+              <div class="mark-options" aria-busy={busy}>
                 {['present', 'absent', 'late', 'excused'].map((s) => (
                   <button
                     key={s}
@@ -621,6 +756,7 @@ export function Attendance({
                 pair.every((l) => allowed(l.start) && !marks.has(l.start)) && (
                   <button
                     class="ny-pair"
+                    disabled={busy}
                     onClick={() =>
                       mark(
                         pair.map((l) => l.start),

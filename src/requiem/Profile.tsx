@@ -291,6 +291,13 @@ export function Profile({
   return (
     <section class="pf-page">
       <div class="pf-title">
+        <button
+          class="ny-up"
+          aria-label="К инструментам"
+          onClick={() => navigate('tools')}
+        >
+          <Icon name="caret-left" size={19} />
+        </button>
         <h1>Профиль</h1>
         <button
           aria-label="Настройки приложения"
@@ -299,53 +306,58 @@ export function Profile({
           <Icon name="gear" />
         </button>
       </div>
-      {profile ? (
-        <ProfileCard person={profile}>
-          <button class="pf-edit" onClick={() => open('edit')}>
-            <Icon name="pencil-simple" size={18} />
-            Редактировать
-          </button>
-        </ProfileCard>
-      ) : error ? (
-        <p role="alert">
-          {error} <button onClick={() => retry(attempt + 1)}>Повторить</button>
-        </p>
-      ) : (
-        <p>Загружаем профиль…</p>
-      )}
-      {practice}
-      <h3>
-        Аккаунт ·{' '}
-        {
-          { Owner: 'Владелец', Admin: 'Администратор', Member: 'Участник' }[
-            u.role
-          ]
-        }
-      </h3>
-      <div class="pf-list">
-        <button onClick={() => navigate('achievements')}>
-          <Icon name="confetti" />
-          Достижения
-          <Icon name="caret-right" />
-        </button>
-        <button onClick={() => open('password')}>
-          <Icon name="shield" />
-          Сменить пароль
-          <Icon name="caret-right" />
-        </button>
-        <details>
-          <summary>
-            <Icon name="tray" />
-            Мои данные
-            <Icon name="caret-down" />
-          </summary>
-          {children}
-        </details>
+      <div class="ny-personal">
+        {profile ? (
+          <ProfileCard person={profile}>
+            <button class="pf-edit" onClick={() => open('edit')}>
+              <Icon name="pencil-simple" size={18} />
+              Редактировать
+            </button>
+          </ProfileCard>
+        ) : error ? (
+          <p role="alert">
+            {error}{' '}
+            <button onClick={() => retry(attempt + 1)}>Повторить</button>
+          </p>
+        ) : (
+          <p>Загружаем профиль…</p>
+        )}
+        {practice}
       </div>
-      <button class="pf-out" onClick={() => open('logout')}>
-        <Icon name="door-open" size={19} />
-        Выйти из аккаунта
-      </button>
+      <div class="ny-account">
+        <h3>
+          Аккаунт ·{' '}
+          {
+            { Owner: 'Владелец', Admin: 'Администратор', Member: 'Участник' }[
+              u.role
+            ]
+          }
+        </h3>
+        <div class="pf-list">
+          <button onClick={() => navigate('achievements')}>
+            <Icon name="confetti" />
+            Достижения
+            <Icon name="caret-right" />
+          </button>
+          <button onClick={() => open('password')}>
+            <Icon name="shield" />
+            Сменить пароль
+            <Icon name="caret-right" />
+          </button>
+          <details>
+            <summary>
+              <Icon name="tray" />
+              Мои данные
+              <Icon name="caret-down" />
+            </summary>
+            {children}
+          </details>
+        </div>
+        <button class="pf-out" onClick={() => open('logout')}>
+          <Icon name="door-open" size={19} />
+          Выйти из аккаунта
+        </button>
+      </div>
       {panel === 'edit' && profile && (
         <EditProfile
           profile={profile}

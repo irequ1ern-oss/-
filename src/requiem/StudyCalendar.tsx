@@ -29,7 +29,13 @@ function dayLabel(d: Day) {
     }),
     d.events?.length
       ? d.events.map((e) => [e.when || e.start, e.title].join(' ')).join('. ')
-      : d.state==='break'?'Каникулы':d.state==='pending'?'Расписание уточняется': d.lessons ? 'Уроков ' + d.lessons : 'Нет занятий',
+      : d.state === 'break'
+        ? 'Каникулы'
+        : d.state === 'pending'
+          ? 'Расписание уточняется'
+          : d.lessons
+            ? 'Уроков ' + d.lessons
+            : 'Нет занятий',
     ...metrics.map(([key, label]) => (d[key] ? label + ' ' + d[key] : '')),
     d.automatic ? 'Автоматически ' + d.automatic : '',
     d.changed ? 'Расписание изменено' : '',
@@ -73,7 +79,9 @@ export function StudyCalendar({
   desk,
   select,
   analytics,
+  back,
 }: {
+  back?: () => void;
   date: string;
   today: string;
   desk: Desk | null;
@@ -160,6 +168,11 @@ export function StudyCalendar({
   };
   return (
     <section class="study-calendar" aria-label="Журнал посещаемости">
+      {back && (
+        <button class="ny-back-link" onClick={back}>
+          <Icon name="caret-left" size={16} />К аналитике
+        </button>
+      )}
       <div class="cal-intro">
         <h1>Журнал</h1>
         <button aria-label="Как работает журнал" onClick={() => explain(true)}>
@@ -348,7 +361,9 @@ export function StudyCalendar({
               </span>
             </div>
             <button class="ny-view-stats" onClick={analytics}>
-              {date > today ? 'Аналитика на сегодня' : 'Аналитика по выбранной дате'}
+              {start > today
+                ? 'Аналитика за текущий месяц'
+                : 'Аналитика за ' + title}
               <Icon name="caret-right" size={16} />
             </button>
             <h3>По неделям</h3>

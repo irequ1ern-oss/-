@@ -3,7 +3,7 @@ import {
   counted,
   percentage,
   studyInsights,
-  attendanceWindow,
+  studyPeriod,
   attendanceTrend,
   attendanceTone,
   defaultTarget,
@@ -109,22 +109,29 @@ function Trend({
   records,
   end,
   length,
+  picked,
+  pick,
+  missed,
+  setMissed,
   open,
 }: {
   records: Entry[];
   end: string;
   length: number;
+  picked: number | null;
+  pick: (index: number) => void;
+  missed: boolean;
+  setMissed: (v: boolean) => void;
   open: (b: Interval, missed: boolean) => void;
 }) {
   const series = useMemo(
     () => attendanceTrend(records, end, length),
     [records, end, length],
   );
-  const [picked, pick] = useState<number | null>(null);
-  const [missed, setMissed] = useState(false);
   const active =
-    picked ??
-    series.reduce((last, b, i) => (b.total ? i : last), series.length - 1);
+    picked !== null && series[picked]
+      ? picked
+      : series.reduce((last, b, i) => (b.total ? i : last), series.length - 1);
   const selected = series[active];
   const canOpen =
     selected.total > 0 && (!missed || selected.attended < selected.total);
@@ -209,6 +216,7 @@ function Trend({
         </div>
         <div
           class="na-chart"
+          key={end + length}
           role="group"
           aria-label={
             missed ? 'Пропущенные уроки' : 'Процент посещённых уроков'
@@ -281,7 +289,7 @@ function Trend({
               />
             ))}
             {paths.map(({ line, start }, i) => (
-              <g key={i}>
+              <g key={i} class="na-curve">
                 <path
                   d={line + ' V112 H' + start + ' Z'}
                   fill="url(#na-fill)"
@@ -289,6 +297,7 @@ function Trend({
                 <path
                   d={line}
                   fill="none"
+                  pathLength="1"
                   stroke="url(#na-trace)"
                   stroke-width="2.3"
                   stroke-linecap="round"
@@ -296,7 +305,9 @@ function Trend({
               </g>
             ))}
             <path
-              d={'M' + x(active) + ' 2V122'}
+              class="na-cursor"
+              d="M0 2V122"
+              style={{ transform: 'translateX(' + x(active) + 'px)' }}
               stroke="var(--curve)"
               opacity=".6"
               stroke-dasharray="3 3"
@@ -360,24 +371,31 @@ type Summary = {
 type Detail = { title: string; rows: Entry[]; summary?: Summary };
 function DetailSheet({
   detail,
+  initial,
   close,
   journal,
   subjects,
   editSubject,
 }: {
   detail: Detail;
+  initial?: Review;
   close: () => void;
-  journal: (when: string, start: string) => void;
+  journal: (
+    when: string,
+    start: string,
+    selected: string | null,
+    top: number,
+  ) => void;
   subjects: Desk['subjects'];
   editSubject: (id: string) => void;
 }) {
-  const [selected, pick] = useState<string | null>(null);
+  const [selected, pick] = useState(initial?.selected ?? null);
   const { summary } = detail;
   const week = summary?.week;
   const total = summary ? counted(summary.counts) : 0;
   const rate = summary ? percentage(summary.counts) : null;
   return (
-    <Sheet title={detail.title} close={close}>
+    <Sheet title={detail.title} close={close} scroll={initial?.top}>
       {summary && (
         <div
           class="na-detail"
@@ -437,12 +455,20 @@ function DetailSheet({
         </div>
       )}
       <div class="na-list">
+        {!detail.rows.length && <p>Больше нет уроков с этой отметкой.</p>}
         {detail.rows
           .filter((r) => !selected || r.data.date === selected)
           .map((r) => (
             <button
               key={r.id}
-              onClick={() => journal(String(r.data.date), String(r.data.start))}
+              onClick={(e) =>
+                journal(
+                  String(r.data.date),
+                  String(r.data.start),
+                  selected,
+                  e.currentTarget.closest('dialog')?.scrollTop ?? 0,
+                )
+              }
             >
               <span>
                 {subjects[String(r.data.subject)]?.short ?? r.data.subject}
@@ -479,110 +505,97 @@ export function MiniAttendance({
   d,
   length,
   stats,
-  journal,
-  editSubject,
 }: {
   d: Desk;
-  length: number;
+  length: number | 'month';
   stats: () => void;
-  journal: (when: string, start: string) => void;
-  editSubject: (id: string) => void;
 }) {
-  const [detail, show] = useState<Detail | null>(null);
-  const end = d.date < d.today ? d.date : d.today;
-  const windowed = useMemo(()=>attendanceWindow(d,end,length),[d,end,length]);
-  const { start, current } = useMemo(
-    () => studyInsights(windowed.records, end, windowed.days),
-    [windowed, end],
-  );
+  const { start, current, end } = useMemo(() => {
+    const data = studyPeriod(d, length);
+    return studyInsights(data.records, data.end, data.days);
+  }, [d, length]);
   const rate = percentage(current.total);
-  const subjects = [...current.subjects]
-    .filter(([, counts]) => counted(counts) > 0)
-    .sort((a, b) => percentage(a[1])! - percentage(b[1])!)
-    .slice(0, 3);
   return (
-    <>
-      <button
-        class="mini-total"
-        onClick={stats}
-        aria-label={'Открыть аналитику за ' + length + ' дней'}
-      >
-        <span>
-          <strong>{pct(rate)}</strong>
-          <small>
-            {windowed.days} дн. · {dateLabel(start)} – {dateLabel(end)}
-          </small>
+    <button
+      class="ny-pulse"
+      onClick={stats}
+      data-attendance={attendanceTone(rate)}
+    >
+      <span>
+        Посещаемость
+        <small>
+          {dateLabel(start)} — {dateLabel(end)}
+        </small>
+      </span>
+      <strong>{rate === null ? 'Нет данных' : pct(rate)}</strong>
+      <Icon name="caret-right" size={17} />
+      {rate !== null && (
+        <span class="ny-meter" aria-hidden="true">
+          <i style={{ transform: 'scaleX(' + rate / 100 + ')' }} />
+          <b style={{ left: defaultTarget + '%' }} />
         </span>
-        <Icon name="arrow-right" size={22} />
-      </button>
-      {subjects.length > 0 ? (
-        <small class="mini-caption">Самая низкая посещаемость</small>
-      ) : (
-        <small>Нет учтённых уроков за этот период</small>
       )}
-      {subjects.map(([id, c]) => {
-        const n = percentage(c)!;
-        const title = d.subjects[id]?.short ?? id;
-        const target =
-          d.stats.find((stat) => stat.subject === id)?.target ?? defaultTarget;
-        return (
-          <button
-            key={id}
-            class="risk-row"
-            data-attendance={attendanceTone(n, target)}
-            aria-haspopup="dialog"
-            onClick={() =>
-              show({
-                title,
-                summary: { counts: c, subject: id, target },
-                rows: attendanceRows(d.records, start, end).filter(
-                  (r) => r.data.subject === id,
-                ),
-              })
-            }
-          >
-            <span>{title}</span>
-            <progress
-              value={n}
-              max={100}
-              aria-label={'Посещаемость · ' + title}
-            />
-            <b>{pct(n)}</b>
-            <Icon name="caret-right" size={14} />
-          </button>
-        );
-      })}
-      {detail && (
-        <DetailSheet
-          detail={detail}
-          close={() => show(null)}
-          subjects={d.subjects}
-          journal={journal}
-          editSubject={editSubject}
-        />
-      )}
-    </>
+    </button>
   );
 }
+
+type Filter =
+  | { kind: 'status'; key: keyof Counts }
+  | { kind: 'subject'; id: string }
+  | { kind: 'day'; index: number }
+  | { kind: 'range'; from: string; to: string; title: string };
+
+export type Review = {
+  length: number | 'month';
+  group: 'subject' | 'day';
+  grades: boolean;
+  picked: number | null;
+  missed: boolean;
+  filter: Filter | null;
+  selected?: string | null;
+  top?: number;
+};
+
 export function Statistics({
   d,
   length,
   choose,
   editSubject,
-  journal,
+  initial,
+  journal: visit,
 }: {
   d: Desk;
-  length: number;
-  choose: (n: number) => void;
+  length: number | 'month';
+  choose: (n: number | 'month') => void;
   editSubject: (id: string) => void;
-  journal: (when?: string, start?: string) => void;
+  initial?: Review;
+  journal: (when?: string, start?: string, view?: Review) => void;
 }) {
-  const [group, by] = useState<'subject' | 'day'>('subject');
-  const [grades, showGrades] = useState(false);
-  const [detail, show] = useState<Detail | null>(null);
+  const [group, by] = useState<'subject' | 'day'>(initial?.group ?? 'subject');
+  const [grades, showGrades] = useState(initial?.grades ?? false);
+  const [picked, pick] = useState<number | null>(initial?.picked ?? null);
+  const [missed, setMissed] = useState(initial?.missed ?? false);
+  const [filter, show] = useState<Filter | null>(initial?.filter ?? null);
+  const journal = (
+    when?: string,
+    start?: string,
+    selected?: string | null,
+    top?: number,
+  ) =>
+    visit(when, start, {
+      length,
+      group,
+      grades,
+      picked,
+      missed,
+      filter,
+      selected,
+      top,
+    });
   const [info, explain] = useState(false);
-  const end = d.date < d.today ? d.date : d.today;
-  const windowed = useMemo(()=>attendanceWindow(d,end,length),[d,end,length]);
+  const windowed = useMemo(() => studyPeriod(d, length), [d, length]);
+  const { end } = windowed;
+  const periods: (number | 'month')[] = ['month', 7, 28, 90];
   const { start, current, previous } = useMemo(
     () => studyInsights(windowed.records, end, windowed.days),
     [windowed, end],
@@ -592,9 +605,11 @@ export function Statistics({
     prev = percentage(previous.total);
   const delta =
     rate === null || prev === null ? null : Math.round((rate - prev) * 10) / 10;
-  const rows = attendanceRows(d.records, start, end);
-  const inspect = (title: string, filter: (r: Entry) => boolean) =>
-    show({ title, rows: rows.filter(filter) });
+  const rows = useMemo(
+    () => attendanceRows(d.records, start, end),
+    [d.records, start, end],
+  );
+  const teachers = useMemo(() => groupTeachers(rows, d), [rows, d]);
   const entries = d.records.filter(
     (r) =>
       r.kind === 'grade' &&
@@ -602,19 +617,59 @@ export function Statistics({
       String(r.data.date) <= end,
   );
   const targets = new Map(d.stats.map((stat) => [stat.subject, stat.target]));
+  // Resolve a restored filter against the latest marks, including edits in the journal.
+  function resolve(f: Filter): Detail | null {
+    if (f.kind === 'status')
+      return {
+        title: statuses[f.key],
+        rows: rows.filter((r) => r.data.status === f.key),
+      };
+    if (f.kind === 'range')
+      return {
+        title: f.title,
+        rows: rows.filter(
+          (r) =>
+            String(r.data.date) >= f.from &&
+            String(r.data.date) <= f.to &&
+            (missed ? r.data.status === 'absent' : r.data.status !== 'excused'),
+        ),
+      };
+    if (f.kind === 'day')
+      return {
+        title: days[f.index],
+        rows: rows.filter((r) => weekdayIndex(String(r.data.date)) === f.index),
+        summary: {
+          counts: current.weekdays[f.index],
+          target: defaultTarget,
+          week: current.weeklyDates[f.index],
+        },
+      };
+    const teacher = teachers.find((t) => t.subjects.has(f.id));
+    const part = teacher?.subjects.get(f.id);
+    return part
+      ? {
+          title: d.subjects[f.id]?.short ?? f.id,
+          rows: part.rows,
+          summary: {
+            counts: part.counts,
+            subject: f.id,
+            teacher: teacher?.name,
+            target: targets.get(f.id) ?? defaultTarget,
+          },
+        }
+      : null;
+  }
+  const detail = filter && resolve(filter);
   function breakdown(
     key: string,
     title: string,
     summary: Summary,
-    getRows: () => Entry[],
+    query: Filter,
   ) {
     const n = percentage(summary.counts);
     return (
       <li key={key} data-attendance={attendanceTone(n, summary.target)}>
-        <button
-          aria-haspopup="dialog"
-          onClick={() => show({ title, rows: getRows(), summary })}
-        >
+        <button aria-haspopup="dialog" onClick={() => show(query)}>
           <span>{title}</span>
           <b>{pct(n)}</b>
           <Icon name="caret-right" size={14} />
@@ -631,24 +686,25 @@ export function Statistics({
       </li>
     );
   }
-  function subjectRow(id: string, c: Counts, subset: Entry[], teacher: string) {
+  function subjectRow(id: string, c: Counts) {
     return breakdown(
       id,
       d.subjects[id]?.short ?? id,
       {
         counts: c,
-        subject: id,
         target: targets.get(id) ?? defaultTarget,
-        teacher,
       },
-      () => subset,
+      { kind: 'subject', id },
     );
   }
   return (
     <section class="rq-card study-stats">
       <header class="ny-section-head">
         <h1>Аналитика</h1>
-        <button onClick={() => journal()} aria-label="Открыть журнал на выбранную дату">
+        <button
+          onClick={() => journal()}
+          aria-label="Открыть журнал на выбранную дату"
+        >
           <Icon name="calendar-dots" size={17} /> Журнал
         </button>
       </header>
@@ -661,10 +717,17 @@ export function Statistics({
             Оценки
           </button>
         </div>
-        <div class="na-period">
-          {[7, 28, 90].map((n) => (
-            <button aria-pressed={n === length} onClick={() => choose(n)}>
-              {n} дней
+        <div class="na-period" style={{ '--index': periods.indexOf(length) }}>
+          {periods.map((n) => (
+            <button
+              key={n}
+              aria-pressed={n === length}
+              onClick={() => {
+                if (n !== length) pick(null);
+                choose(n);
+              }}
+            >
+              {n === 'month' ? 'Месяц' : n + ' дней'}
             </button>
           ))}
         </div>
@@ -675,12 +738,25 @@ export function Statistics({
           ? ' ' + start.slice(0, 4)
           : ''} — {dateLabel(end)} {end.slice(0, 4)}
       </div>
-      {d.semester && !grades && <div class="ny-semester">
-        {end >= d.semester.first
-          ? <button onClick={() => journal(d.semester?.last)}>Журнал за декабрь</button>
-          : end > d.semester.last && <span>Занятия до {new Date(d.semester.last + 'T12:00Z')
-              .toLocaleDateString('ru-RU', {day: 'numeric', month: 'long', timeZone: 'UTC'})}</span>}
-      </div>}
+      {d.semester && !grades && (
+        <div class="ny-semester">
+          {end >= d.semester.first ? (
+            <button onClick={() => journal(d.semester?.last)}>
+              Журнал за декабрь
+            </button>
+          ) : (
+            end > d.semester.last && (
+              <span>
+                Занятия до{' '}
+                {new Date(d.semester.last + 'T12:00Z').toLocaleDateString(
+                  'ru-RU',
+                  { day: 'numeric', month: 'long', timeZone: 'UTC' },
+                )}
+              </span>
+            )
+          )}
+        </div>
+      )}
       {grades ? (
         <Grades entries={entries} subjects={d.subjects} />
       ) : !current.days ? (
@@ -689,7 +765,7 @@ export function Statistics({
           <button onClick={() => journal()}>Открыть журнал</button>
         </div>
       ) : (
-        <div class="na-board" key={start}>
+        <div class="na-board">
           <div>
             <button
               class="na-summary"
@@ -748,9 +824,7 @@ export function Statistics({
                 <button
                   data-tone={key}
                   disabled={!total[key]}
-                  onClick={() =>
-                    inspect(statuses[key], (r) => r.data.status === key)
-                  }
+                  onClick={() => show({ kind: 'status', key })}
                 >
                   <b>{total[key]}</b>
                   <span>
@@ -767,21 +841,19 @@ export function Statistics({
                 records={windowed.records}
                 end={end}
                 length={windowed.days}
-                open={(b, missed) => {
-                  const subset = rows.filter(
-                    (r) =>
-                      String(r.data.date) >= b.from &&
-                      String(r.data.date) <= b.to &&
-                      r.data.status !== 'excused',
-                  );
+                picked={picked}
+                pick={pick}
+                missed={missed}
+                setMissed={setMissed}
+                open={(b, missed) =>
                   show({
+                    kind: 'range',
+                    from: b.from,
+                    to: b.to,
                     title:
                       (missed ? 'Пропуски · ' : 'Уроки · ') + intervalLabel(b),
-                    rows: missed
-                      ? subset.filter((r) => r.data.status === 'absent')
-                      : subset,
-                  });
-                }}
+                  })
+                }
               />
             )}
             <div
@@ -805,7 +877,7 @@ export function Statistics({
               ))}
             </div>
             {group === 'subject' ? (
-              groupTeachers(rows, d).map((t) => (
+              teachers.map((t) => (
                 <section key={t.name} class="na-teacher">
                   <h3>
                     <Icon name="chalkboard-teacher" size={19} />
@@ -818,9 +890,7 @@ export function Statistics({
                           (percentage(a.counts) ?? 101) -
                           (percentage(b.counts) ?? 101),
                       )
-                      .map(([id, part]) =>
-                        subjectRow(id, part.counts, part.rows, t.name),
-                      )}
+                      .map(([id, part]) => subjectRow(id, part.counts))}
                   </ul>
                 </section>
               ))
@@ -837,10 +907,7 @@ export function Statistics({
                         target: defaultTarget,
                         week: current.weeklyDates[i],
                       },
-                      () =>
-                        rows.filter(
-                          (r) => weekdayIndex(String(r.data.date)) === i,
-                        ),
+                      { kind: 'day', index: i },
                     ),
                 )}
               </ul>
@@ -865,8 +932,8 @@ export function Statistics({
             {prev === null
               ? 'За предыдущий период нет данных.'
               : 'Предыдущие ' +
-                length +
-                ' дней · ' +
+                windowed.days +
+                ' дн. · ' +
                 pct(prev) +
                 ' (' +
                 counted(previous.total) +
@@ -914,6 +981,7 @@ export function Statistics({
       {detail && (
         <DetailSheet
           detail={detail}
+          initial={filter === initial?.filter ? initial : undefined}
           close={() => show(null)}
           subjects={d.subjects}
           journal={journal}

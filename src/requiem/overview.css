@@ -1,19 +1,20 @@
 /* Shared surfaces for the signed-in workspace. Keep the gateway and chat independent. */
 .rq-shell:has(> .rq-body:not([data-page="shay"])) {
-  --rose: #ffa8bc;
-  --muted: #c1b2bc;
-  --ink: #fff3ef;
-  --line: #ffe2eb1c;
-  --mint: #89dec0;
-  --ruby: #a0113a;
-  --ny-panel: linear-gradient(130deg, #25192077, #15121977), #100e12;
+  --rose: #f2a7c2;
+  --muted: #bcaab5;
+  --ink: #f4edf1;
+  --line: #96738438;
+  --mint: #82d7af;
+  --ruby: #8b3158;
+  --amber: #f2ca85;
+  --ny-panel: linear-gradient(145deg, #211820, #19131a);
   --ny-surface: #fff1f408;
-  --ny-active: linear-gradient(140deg, #a3294e, #64142c);
+  --ny-active: linear-gradient(140deg, #a4385e, #76213f);
   background:
     radial-gradient(ellipse 52rem 25rem at 65% 0, #4a0b204f, transparent 90%),
-    linear-gradient(#140e14, #0b0a0e 33rem, #0a090c);
+    linear-gradient(#160e16, #110d12 31rem, #0e0b0f);
 }
-.rq-shell .rq-body:is([data-page="desk"],[data-page="stats"],[data-page="calendar"],[data-page="tools"]) {
+.rq-shell .rq-body:not([data-page="shay"]) {
   --edge: clamp(1rem, 5vw, 2.25rem);
   max-width: 71rem;
   padding-inline: var(--edge);
@@ -47,20 +48,33 @@
 }
 .ny-pending { margin: 5rem auto; text-align: center; color: var(--muted); }
 
-/* Night sky. The mark stays still, the existing silk follows motion settings. */
+/* Night panorama. The moon and the ink stay independent of the silk. */
 .rq-shell .rq-body .rq-cover {
   padding: 0 0 .7rem;
   margin: -.75rem 0 0;
-  min-height: clamp(11.6rem, 24svh, 15.2rem);
+  min-height: clamp(13.75rem, 30svh, 19.5rem);
 }
 .rq-body .rq-cover::before { display: none; }
 .ny-sky {
   position: absolute;
-  inset: -14% calc(-1 * var(--edge)) -4%;
+  inset: -12% calc(-1 * var(--edge)) -2%;
   z-index: -2;
   overflow: hidden;
   pointer-events: none;
-  background: radial-gradient(ellipse 60% 59% at 50% 49%, #7d133b63, transparent 84%);
+  background: radial-gradient(ellipse 57% 59% at 50% 51%, #95295272, transparent 91%);
+}
+.ny-horizon {
+  position: absolute; inset: 12% 0 0; width: 100%; height: 88%;
+  mask-image: linear-gradient(transparent,black 28%,black 79%,transparent 100%);
+}
+.ny-comet {
+  position: absolute; top: 20%; right: 12%; width: 3.8rem; height: 1px; opacity: 0;
+  background: linear-gradient(90deg, #fff5d7, #ffccaf66 28%, transparent);
+  transform: rotate(-24deg); border-radius: 100%;
+}
+.ny-comet::before {
+  content: ""; position: absolute; top: -1px; left: 0; width: 3px; height: 3px;
+  background: #ffe3c3; box-shadow: 0 0 7px #ffb899; border-radius: 50%;
 }
 .ny-sky .ny-dust {
   width: 100%; height: 100%; fill: #ffdebb; opacity: .8;
@@ -68,9 +82,9 @@
 }
 .ny-moon {
   position: absolute;
-  width: clamp(7rem, 16svh, 9.5rem);
-  top: 32%; left: 50%; transform: translate(-50%,-50%);
-  filter: drop-shadow(0 0 10px #ff8c777a);
+  width: clamp(8.15rem, 18svh, 11rem);
+  top: 31%; left: 50%; transform: translate(-50%,-50%);
+  filter: drop-shadow(0 0 12px #ff8c777a);
 }
 .rq-body .rq-cover .ny-silk {
   inset: -10% auto auto calc(-1 * var(--edge));
@@ -80,17 +94,18 @@
   opacity: .85;
 }
 .rq-body .rq-cover[data-live="false"] .ny-silk {
+  top: -26%; opacity: .46;
   mask-image: linear-gradient(transparent,black 26%,black 80%,transparent),
     linear-gradient(90deg, black 2%, #0009 26%, #0002 50%, #0009 74%, black 98%);
   mask-composite: intersect;
 }
 .rq-cover .ny-end {
-  padding-top: clamp(4.5rem, 10.4svh, 6.2rem);
+  padding-top: clamp(5rem, 11.6svh, 7.5rem);
   gap: .38rem;
-  text-shadow: 0 1px 14px #150912;
+  text-shadow: 0 2px 6px #160b16, 0 1px 20px #150912;
 }
 .rq-cover .ny-end strong {
-  font-size: clamp(2.55rem, 11vw, 3.65rem);
+  font-size: clamp(2.6rem, 11.7vw, 4.1rem);
   line-height: 1.02;
   letter-spacing: -.025em;
   overflow-wrap: anywhere;
@@ -106,7 +121,15 @@
   mask-composite: intersect;
 }
 .ny-live .lesson-hero { gap: .28rem; }
-.ny-live .lesson-hero .clock-face { line-height: 1.05; }
+/* Keep the colon and seconds aligned as the tens digit disappears. */
+.rq-shell .rq-body .clock-face:not(.distant) {
+  font-feature-settings: 'tnum' 1; white-space: nowrap; font-kerning: none;
+}
+.rq-shell .clock-face[data-short=true]::before { content: '0'; visibility: hidden; }
+.ny-live .lesson-hero .clock-face { line-height: 1.05; overflow: clip; }
+.lesson-hero .clock-face .ny-digit {
+  display: inline-block; font: inherit; font-feature-settings: inherit; margin: 0; color: inherit;
+}
 .ny-live .lesson-hero .ny-clock-track {
   flex: none; display: block; position: relative; margin-top: .6rem;
   height: 3px; width: min(100%, 15rem);
@@ -119,7 +142,7 @@
   transform-origin: left center;
 }
 .rq-body .ny-week {
-  margin: .25rem auto 1.2rem; padding: 5px 0;
+  margin: .25rem auto 1rem; padding: 5px 0; position: relative; isolation: isolate;
   border-block: 1px solid var(--line);
   touch-action: pan-y pinch-zoom;
 }
@@ -133,11 +156,18 @@
   font-weight: 520; font-variant-numeric: tabular-nums;
 }
 .ny-week button[aria-pressed=true] { color: #fff3ee; }
-.ny-week button[aria-pressed=true]::before {
+.ny-week-focus::before, .na-period::before, .home-when::before {
   content: ""; position: absolute; z-index: -1;
-  width: min(94%, 3rem); inset: 0 auto; justify-self: center;
-  background: var(--ny-active); border-radius: 1.15rem;
+  background: var(--ny-active); border-radius: 1.08rem;
   box-shadow: inset 0 1px #ffccda44,0 3px 14px #740e292f;
+  transform: translateX(calc(var(--index) * 100%));
+}
+.ny-week-focus {
+  pointer-events: none; position: absolute; width: calc(100% / 7); inset: 5px auto 5px 0;
+  transform: translateX(calc(var(--index) * 100%)); z-index: -1;
+}
+.ny-week-focus::before {
+  inset: 0; margin-inline: auto; width: min(94%, 3.1rem); transform: none;
 }
 .ny-week [aria-current=date][aria-pressed=false] b { text-decoration: underline; text-underline-offset: .26rem; }
 .ny-day { display: grid; align-items: start; grid-template-columns: minmax(0,1fr); }
@@ -252,8 +282,14 @@
   height: 2px; background: var(--rose); border-radius: 1rem;
 }
 .rq-shell .study-stats .na-period { width: 100%; max-width: none; margin: 0; background: #0c0a0e99; border-radius: 1.1rem; }
-.rq-shell .study-stats .na-period button { border-radius: .87rem; min-height: 42px; }
-.rq-shell .study-stats .na-period [aria-pressed="true"] { background: var(--ny-active); }
+.rq-shell .study-stats .na-period button { border-radius: .87rem; min-height: 44px; }
+.na-period, .home-when { position: relative; isolation: isolate; }
+.na-period::before, .home-when::before {
+  left: 3px; top: 3px; bottom: 3px; width: calc((100% - 6px) / 4); border-radius: .87rem;
+}
+.rq-shell :is(.study-stats .na-period, .ny-return .home-when) [aria-pressed="true"] {
+  background: none; box-shadow: none; color: #fff;
+}
 .rq-shell .study-stats .na-range,.rq-shell .study-stats .ny-semester {
   margin: .74rem auto 0; font-size: .82rem; letter-spacing: 0; justify-content: center;
 }
@@ -274,8 +310,8 @@
 .rq-shell .ny-tools .ny-tools-copy .ny-tool-hint { display: none; }
 
 @media (min-width: 960px) {
-  .rq-body .rq-cover .ny-silk {
-    mask-image: linear-gradient(90deg,transparent 26%,#0003 46%,black 75%, transparent),
+  .rq-body .rq-cover[data-live="true"] .ny-silk {
+    mask-image: linear-gradient(90deg,transparent 18%,#0005 46%,black 69%, transparent 100%),
       linear-gradient(transparent,black 25%,black 72%,transparent);
     mask-composite: intersect;
   }
@@ -285,16 +321,23 @@
   }
   .ny-sky { mask-image: linear-gradient(90deg,transparent,black 16%,black 84%,transparent); }
   .rq-body .ny-week { margin-bottom: 1.8rem; max-width: none; }
-  .ny-day:not([data-running=true]) > :is(.ny-schedule, .ny-brief) {
-    width: min(100%, 48rem); justify-self: center;
+  .ny-day[data-running=false] {
+    grid-template-columns: minmax(0,1.3fr) minmax(0,1fr);
+    column-gap: 3.5rem;
   }
-  .ny-day:not([data-running=true]):has(.ny-term) > :is(.ny-schedule,.ny-brief) { max-width: 34rem; }
+  .ny-day[data-running=false] > :is(.rq-cover,.ny-week) { grid-column: 1/-1; }
+  .ny-day[data-running=false] .ny-context { margin-top: 3.05rem; }
+  .ny-day[data-running=false] .ny-week { margin-bottom: 1rem; }
+  .ny-day[data-running=false] .ny-horizon { inset-inline: 5%; width: 90%; mask-image:
+    linear-gradient(transparent,black 22%,black 74%,transparent),
+    linear-gradient(90deg, transparent,black 15%,black 85%,transparent); mask-composite: intersect; }
   .ny-day[data-running=true] {
     grid-template-columns: minmax(0,1fr) minmax(0,1.25fr); gap: 0 3rem;
     grid-template-rows: auto auto 1fr; margin-top: 1.5rem;
   }
   .ny-day[data-running=true] .ny-schedule { grid-area: 1/2/4/3; }
-  .ny-day[data-running=true] .ny-brief { margin: 0; padding: .5rem 0; border: 0; }
+  .ny-day[data-running=true] .ny-context { margin: 0; }
+  .ny-day[data-running=true] .rq-cover { min-height: 14.5rem; }
   .ny-day[data-running=true] .ny-week { margin-bottom: 1rem; }
   .ny-day[data-running=true] .ny-live { min-height: 13rem; }
   .ny-day[data-running=true] .ny-live:has(.wx-button) .lesson-hero .clock-face { font-size: clamp(4rem,6.6vw,5.5rem); }
@@ -306,7 +349,7 @@
   .rq-shell .study-stats .na-board { margin-top: 1rem; grid-template-columns: minmax(0, 1fr) minmax(0,1.27fr); gap: 2.5rem; }
   .rq-shell .study-stats .na-board > div:first-child { position: sticky; top: 1rem; align-self: start; }
   .rq-shell .ny-tools .ny-tools-copy .ny-tool-hint { display: block; font-size: .84rem; line-height: 1.4; }
-  .rq-shell .ny-tools .ny-tools-group .ny-launcher-grid button { min-height: 82px; padding: .7rem .5rem; }
+  .rq-shell .ny-tools .ny-tools-group .ny-launcher-grid button { min-height: 82px; padding: .7rem .5rem; background: transparent; }
   .rq-shell .ny-tools .ny-tools-group { background: var(--ny-panel); border: 1px solid var(--line); padding: 1rem; border-radius: 1.3rem; }
 }
 @media (max-width: 959px) {
@@ -314,7 +357,7 @@
     max-width: 36rem; margin-inline: auto;
   }
   .rq-shell .study-stats .na-board { display: block; }
-  .rq-body .ny-day .rq-cover[data-live=true] { min-height: clamp(10rem,21svh,13rem); }
+  .rq-body .ny-day .rq-cover { min-height: clamp(12.5rem,26svh,17.5rem); }
   .rq-body .ny-stats-controls .na-tabs { width: 100%; justify-content: flex-start; }
 }
 @media (max-width: 359px) {
@@ -330,7 +373,7 @@
   .rq-shell .ny-term:has(.ny-practice) .ny-change-shift { margin-left: 4.45rem; }
 }
 @media (max-height: 690px) {
-  .rq-shell .rq-body .rq-cover { min-height: 10.2rem; }
+  .rq-shell .rq-body .rq-cover { min-height: 12.5rem; }
   .rq-body .ny-week { margin-bottom: .7rem; }
 }
 @media (hover: hover) {
@@ -338,7 +381,321 @@
   .rq-shell .ny-week button:hover, .rq-shell .ny-practice:hover,
   .rq-shell .ny-rows .ny-lesson:hover { background-color: #ffe1ea08; }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .rq-shell:not(.still) :is(.ny-schedule, .ny-stats-controls, .ny-term, .ny-tools-head) { animation: ny-rise .24s var(--ease-ios); }
-  .rq-shell:not(.still) .ny-clock-track i { transition: transform .6s linear; }
+
+/* The selected date stays interactive even over a slow connection. */
+.ny-day { position: relative; }
+.ny-day[data-changing=true] > [inert] { opacity: .32; }
+.ny-day[data-failed=true] > [inert] { visibility: hidden; }
+.ny-fetching {
+  z-index: 1; position: absolute; inset: 4.5rem 50% auto auto; transform: translateX(50%);
+  color: var(--ink); background: #211820ee; padding: .5rem .85rem;
+  border: 1px solid var(--line); font-size: .86rem; border-radius: 1rem; width: max-content;
+}
+.ny-loading-rows, .rq-shell .cal-loading {
+  text-align: center; color: var(--muted); padding: 3rem 0; min-height: 18rem;
+}
+.rq-shell .study-calendar .ny-back-link {
+  display: flex; color: var(--rose); font-size: .92rem; gap: .3rem;
+}
+.rq-body[data-page=calendar] {
+  --present: var(--mint); --absent: #ffa4aa; --excused: #a9bcf1; --pending: #c1aab8;
+}
+.rq-body [data-tone=absent] { --tone: #ffa4aa; }
+.rq-body [data-tone=excused] { --tone: #a9bcf1; }
+.ny-context { min-width: 0; margin-top: 1.3rem; }
+.rq-shell .ny-pulse {
+  display: grid; width: 100%; grid-template-columns: 1fr auto auto;
+  align-items: center; gap: .78rem .62rem; padding: 1rem 1.1rem;
+  border-radius: 1.25rem; text-align: left; border: 1px solid var(--line);
+  background: radial-gradient(ellipse at 98% 0, #76233f42, transparent 78%), var(--ny-panel);
+  font-weight: 500; font-size: 1rem; line-height: 1.35;
+}
+.ny-pulse small { display: block; color: var(--muted); margin-top: .22rem; font-size: .81rem; font-weight: 400; }
+.ny-pulse svg { color: var(--rose); }
+.ny-pulse strong {
+  font: 470 clamp(1.55rem,6.8vw,2rem)/1.15 Onest, sans-serif;
+  letter-spacing: -.05em; font-variant-numeric: tabular-nums;
+}
+.ny-pulse[data-attendance=unrated] strong { font-size: .9rem; letter-spacing: 0; color: var(--muted); }
+.ny-meter {
+  display: block; grid-column: 1/-1; position: relative; background: #ffe1ea20; border-radius: 1rem;
+  height: 5px; width: 100%; margin: .05rem 0 .22rem;
+}
+.ny-meter i { display: block; height: 100%; transform-origin: left center; background: var(--meter-fill); border-radius: inherit; }
+.ny-meter b { position: absolute; top: -3px; bottom: -3px; background: #ffe0db; width: 2px; border-radius: 2px; }
+.ny-return { margin-top: 1.45rem; }
+.rq-shell .ny-return h2 { font: 600 1.65rem/1.1 var(--display); margin: 0 0 .72rem; }
+.ny-return .home-when { --index: 0; }
+.ny-return .home-when:has(:last-child[aria-pressed=true]) { --index: 1; }
+.ny-return .home-when::before { width: calc((100% - 6px) / 2); }
+.rq-shell .ny-return .home-when button { flex: 1; min-height: 44px; }
+.ny-return .home-route .home-line { padding-inline: .5rem; }
+.rq-shell .ny-return .home-route { padding-bottom: .28rem; }
+.rq-shell .ny-return .home-more { min-height: 44px; }
+.rq-shell .ny-rows .mark-actions button:enabled[data-status=""] .icon {
+  width: 28px; height: 28px; padding: 4px; background: #ff91ac10;
+  border: 1px solid #f597b54d; border-radius: 50%;
+}
+.ny-rows .ny-mark {
+  padding: .29rem .46rem; border-radius: .64rem;
+  background: color-mix(in srgb, var(--tone) 9%, transparent);
+}
+.ny-rows .ny-mark small { display: block; }
+.rq-shell .ny-rows .mark-actions button:not([data-status=""]) { max-width: 6rem; }
+.rq-shell .ny-summary .journal-bulk {
+  display: flex; width: 100%; justify-content: center; gap: .44rem;
+  margin-top: .7rem; min-height: 44px; font-size: .9rem;
+  background: #f997b30b; border: 1px solid #f79bbb28; border-radius: 1rem;
+}
+.rq-shell .ny-day .ny-term:has(.ny-practice) {
+  border-radius: 1.25rem; border: 1px solid var(--line);
+  background: var(--ny-panel); padding: .65rem 1rem .75rem;
+}
+.rq-shell .ny-term .ny-change-shift { min-height: 44px; }
+.rq-shell .ny-day .ny-term .ny-change-shift { margin-top: .06rem; }
+
+/* A sheet hugs the thumb on mobile and the edge of the workspace on desktop. */
+.rq-shell .rq-sheet.rq-modal {
+  position: fixed; inset: auto 0 0; width: min(100%, 34rem); max-width: 100%;
+  margin: 0 auto; max-height: min(92dvh, 58rem);
+  border-radius: 1.65rem 1.65rem 0 0;
+  background: radial-gradient(ellipse at 9% 0, #9d37502d, transparent 58%), #19131afc;
+  transform: translateY(var(--pull,0)); scrollbar-width: thin;
+}
+.rq-sheet.rq-modal > header { margin: 0 0 .45rem; }
+.rq-shell .rq-sheet.rq-modal > header > button {
+  display: grid; place-items: center; padding: 0; border-radius: 50%;
+  min-width: 44px; height: 44px; color: var(--muted);
+}
+.ny-detail > span { min-height: 1.7rem; }
+.rq-shell .rq-sheet:has(.ny-detail) h3 {
+  margin: 1.15rem 0 .75rem; font: 600 1.48rem/1.1 var(--display);
+}
+.rq-shell .rq-sheet .mark-options {
+  display: grid; gap: .52rem; grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: none; padding: 0 0 .6rem;
+}
+.rq-shell .rq-sheet .mark-options button {
+  position: relative; gap: .49rem; line-height: 1.28; font-size: .92rem;
+  padding: .8rem; min-height: 56px; border-radius: 1rem;
+  background: color-mix(in srgb, var(--tone) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tone) 17%, transparent);
+}
+.rq-shell .rq-sheet .mark-options [aria-pressed=true] {
+  border-color: var(--tone); color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+}
+.rq-shell .rq-sheet .mark-options button svg + svg {
+  position: absolute; top: .22rem; right: .28rem; width: .84rem; height: .84rem;
+}
+.ny-save-error { color: #ffa4aa; line-height: 1.45; }
+.rq-shell .rq-sheet[data-closing] { pointer-events: none; }
+.rq-shell .rq-sheet[data-closing]::backdrop { opacity: 0; }
+@media (min-width: 960px) {
+  .rq-shell .rq-sheet.rq-modal {
+    inset: 0 0 0 auto; height: 100dvh; max-height: 100dvh;
+    width: clamp(29rem, 33vw, 35rem); margin: 0; border-radius: 1.65rem 0 0 1.65rem;
+    padding-top: 1.2rem;
+  }
+  .rq-shell .rq-sheet .ny-handle { display: none; }
+}
+@media (max-width: 370px) {
+  .rq-shell .rq-sheet .mark-options button { padding: .55rem; font-size: .84rem; gap: .33rem; }
+  .rq-shell .rq-sheet .mark-options button svg { width: 16px; }
+  .rq-shell .ny-pulse { padding: .9rem; font-size: .92rem; }
+  .ny-rows .ny-mark { padding: .28rem .34rem; }
+  .rq-shell .ny-rows .mark-actions [data-status]:not([data-status=""]) { font-size: .75rem; }
+}
+@media (min-width: 576px) and (max-width: 959px) {
+  .rq-shell .rq-body:is([data-page="calendar"],[data-page="desk"],[data-page="stats"],[data-page="tools"]) .rq-top {
+    max-width: 36rem; margin-inline: auto;
+  }
+}
+@media (hover: hover) {
+  .rq-shell :is(.ny-rows .mark-actions button:enabled, .ny-pulse, .ny-practice, .ny-tools .ny-launcher-grid button, .pf-list > button, .rq-sheet header button):hover {
+    box-shadow: inset 0 0 0 100vmax #ffdecf07;
+  }
+  .rq-shell .rq-sheet .mark-options button:hover { border-color: var(--tone); }
+  .ny-pulse:hover svg, .ny-practice:hover svg { transform: translateX(3px); }
+}
+
+@keyframes ny-reveal { from { opacity: .14; transform: translateY(5px); } }
+@keyframes ny-open-side { from { opacity: .5; transform: translateX(48px); } }
+@keyframes ny-fade { from { opacity: 0; } }
+@keyframes ny-tick { from { opacity: .4; transform: translateY(-.1em); } }
+@keyframes ny-pick { from { transform: scale(.88); opacity: .5; } }
+@keyframes ny-water { to { opacity: .78; transform: translateX(3px); } }
+@keyframes ny-orbit { to { transform: translate(-50%,calc(-50% - 3px)) rotate(3deg); } }
+@keyframes ny-gleam { 50% { opacity: .45; } }
+@keyframes ny-comet {
+  0%, 78% { opacity: 0; transform: translate(60%, -20px) rotate(-24deg); }
+  81% { opacity: .78; }
+  89%, 100% { opacity: 0; transform: translate(-120%, 27px) rotate(-24deg); }
+}
+@keyframes ny-flow { to { stroke-dashoffset: -24; } }
+@media (prefers-reduced-motion: no-preference) and (update: fast) {
+  .rq-shell:not(.still) :is(.ny-day, .study-calendar, .ny-subhead, .ny-tools, .pf-page, .na-board, .rq-journal:not(.ny-summary), .ny-end, .ny-live, .ny-schedule) {
+    animation: ny-reveal .18s var(--ease-ios);
+  }
+  .rq-shell:not(.still) .ny-day { animation-name: ny-fade; }
+  .rq-shell:not(.still) .ny-day > [inert] { transition: opacity .16s ease .1s; }
+  .ny-fetching { animation: ny-fade .15s ease .24s backwards; }
+  .ny-week-focus { transition: transform .24s var(--ease-ios); }
+  .na-period::before, .home-when::before { transition: transform .23s var(--ease-ios); }
+  .rq-shell .rq-dock::before { transition: transform .26s var(--ease-ios), opacity .17s ease; }
+  .rq-dock [aria-current] svg, .ny-mark { animation: ny-pick .22s var(--ease-ios); }
+  .rq-body :is(.ny-week button, .ny-pulse, .ny-practice, .ny-practice svg, .ny-pulse svg, .mark-options button, .ny-tools button, .ny-lesson, .mark-actions button, .home-route, .pf-list > button, .journal-bulk, .na-period button) {
+    transition: transform .14s var(--ease-ios), color .16s ease, box-shadow .16s ease, border-color .16s ease, background-color .16s ease;
+  }
+  .rq-body :is(.ny-week button, .ny-pulse, .ny-practice, .mark-options button, .ny-tools button, .ny-lesson, .mark-actions button, .home-route, .journal-bulk):enabled:active {
+    transform: scale(.975); transition-duration: .09s;
+  }
+  .ny-meter i { transition: transform .48s var(--ease-ios); }
+  .ny-clock-track i { transition: transform 1s linear; }
+  .ny-digit { animation: ny-tick .17s var(--ease-ios); }
+  .ny-lunar-star, .pf-card::after, .ny-dust path { animation: ny-gleam 4s ease-in-out infinite; }
+  .ny-moon { animation: ny-orbit 6s ease-in-out infinite alternate; }
+  .pf-orbit::after { animation: ny-gleam 8s ease-in-out infinite; }
+  .ny-reflection { animation: ny-water 3.8s ease-in-out infinite alternate; }
+  .ny-comet { animation: ny-comet 15s ease-in-out -8s infinite; }
+  .ny-return .home-line path { animation: ny-flow 2.4s linear infinite; }
+  .rq-shell .rq-sheet[open] { animation: ny-sheet .21s var(--ease-ios); transition: transform .18s var(--ease-ios); }
+  .rq-shell .rq-sheet[data-drag] { transition: none; animation: none; }
+  .rq-shell .rq-sheet::backdrop { animation: ny-fade .16s ease; transition: opacity .14s ease; }
+  @media (min-width: 960px) {
+    .rq-shell .rq-sheet[open] { animation-name: ny-open-side; }
+  }
+}
+.rq-shell.still *::before, .rq-shell.still *::after, .rq-shell.still .rq-sheet::backdrop,
+.quiet-motion .rq-shell *, .quiet-motion .rq-shell *::before, .quiet-motion .rq-shell *::after {
+  transition: none !important; animation: none !important;
+}
+
+/* The chart cursor follows the pointer without replaying the graph on each tick. */
+.rq-shell .na-metric button { min-height: 44px; min-width: 44px; }
+.rq-shell .na-switch { position: relative; gap: 0; border-bottom: 1px solid var(--line); }
+.rq-shell .na-switch button { box-shadow: none; flex: 1; }
+.na-switch::before {
+  content: ""; height: 2px; position: absolute; bottom: 0; left: 0; width: 50%;
+  border-radius: 2px; background: var(--rose);
+}
+.na-switch:has(:last-child[aria-pressed=true])::before { transform: translateX(100%); }
+@keyframes ny-trace { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: no-preference) and (update: fast) {
+  .na-switch::before { transition: transform .21s var(--ease-ios); }
+  .na-chart svg { animation: none; }
+  .na-chart .na-curve path:first-child { animation: ny-fade .32s ease .08s backwards; }
+  .na-chart .na-curve path:last-child { stroke-dasharray: 1; animation: ny-trace .46s var(--ease-ios); }
+  .na-chart .na-cursor { transition: transform .14s var(--ease-ios); }
+  .na-chart .na-curve path { transition: d .25s var(--ease-ios); }
+  .na-chart button i { transition: top .25s var(--ease-ios), box-shadow .15s, background-color .15s; }
+  .na-summary .na-gauge i { transition: width .36s var(--ease-ios); }
+  .na-chart button[aria-pressed=true] small { transition: color .12s; }
+  .calendar-body.month button::before {
+    background: var(--ny-active); transform: scale(.75); opacity: 0;
+    transition: transform .2s var(--ease-ios),opacity .17s ease-out;
+  }
+  .calendar-body.month button[aria-pressed="true"]::before { transform: scale(1); opacity: 1; }
+  .calendar-body.month, .ny-undo { animation: ny-reveal .18s var(--ease-ios); }
+  .calendar-body circle { transition: stroke-dasharray .24s var(--ease-ios), stroke-dashoffset .24s var(--ease-ios); }
+  .ny-tools-group .ny-tools-icon, .ny-tools-copy { transition: transform .18s var(--ease-ios); }
+  .ny-tools-group button:focus-visible .ny-tools-icon { transform: scale(1.05); }
+}
+
+/* Secondary screens share a title, back action and the same working width. */
+.rq-shell .rq-top .ny-brand { background: none; border: 0; min-height: 44px; padding: 0; justify-content: flex-start; min-width: max-content; }
+.rq-shell .ny-subhead, .rq-shell .pf-title {
+  display: flex; align-items: center; gap: .32rem; margin: .72rem 0 1.15rem; flex-wrap: wrap;
+}
+.rq-shell :is(.ny-subhead .page-title,.pf-title h1) {
+  flex: 1 1 auto; font: 600 clamp(2.15rem, 8vw, 2.85rem)/1.1 var(--display);
+  margin: 0; letter-spacing: -.03em; overflow-wrap: anywhere;
+}
+.rq-shell .ny-up, .rq-shell .pf-title button.ny-up,
+.rq-shell .ny-tools .ny-tools-search .ny-clear {
+  display: inline-grid; place-items: center; background: transparent;
+  color: var(--rose); border: 0; min-height: 44px; width: 44px; padding: 0;
+}
+.rq-shell .ny-up, .rq-shell .pf-title button.ny-up { margin-left: -.75rem; }
+.rq-shell .ny-subhead .live-capsule { margin: 0; min-height: 44px; font-variant-numeric: tabular-nums; }
+.rq-shell .ny-subhead .live-capsule b { font: 500 .94rem Onest,sans-serif; }
+.rq-shell .ny-tools .ny-tools-search .ny-clear { margin-right: -.72rem; flex: none; }
+.ny-tools-search input::-webkit-search-cancel-button { display: none; }
+.rq-shell .ny-tools input::placeholder { color: var(--muted); opacity: .9; }
+.rq-shell .ny-tools-group .ny-launcher-grid button { border-radius: .82rem; padding-inline: .55rem; }
+.rq-shell .ny-tools-group .ny-launcher-grid button > svg { color: var(--muted); }
+.rq-shell .ny-tools-group .ny-launcher-grid button:focus-visible { background: #ffbdd10c; }
+.rq-shell .pf-title > button { min-width: 44px; }
+.rq-shell .pf-list select, .rq-shell .pf-page button.primary { min-height: 44px; }
+.rq-shell .pf-page :is(.pf-list, .ny-placement), .rq-shell .ny-device .pf-list { background: var(--ny-panel); }
+.rq-shell .pf-list input[role=switch] { transition: background-color .18s ease; }
+.rq-shell .pf-page button.primary { background: var(--ny-active); color: #fff; }
+.rq-shell .date-panel {
+  background: #1b141c; --accent-fill: var(--ny-active); --cal-accent: var(--rose);
+  --surface-2: #2a1e29; --separator: var(--line); --label-2: var(--muted); --label-3: #a18d99;
+}
+.rq-shell .date-panel button { min-height: 44px; }
+.rq-shell .date-days button[aria-pressed=true] { background: var(--ny-active); }
+.rq-shell .ny-end[data-hours=true] strong {
+  font: 350 clamp(2.1rem, 9.8vw, 3.55rem)/1.12 Onest,sans-serif;
+  letter-spacing: -.046em; font-variant-numeric: tabular-nums;
+}
+.rq-shell .ny-end.ny-event-cover time { font-size: clamp(2.8rem, 13vw, 4.2rem); }
+.rq-shell .ny-end.ny-event-cover { padding-top: clamp(4.4rem, 10.2svh, 6.7rem); }
+.rq-shell .home-line { position: relative; }
+.ny-return .home-line::before, .ny-return .home-line::after {
+  content: ""; position: absolute; width: 8px; height: 8px; border-radius: 100%; background: var(--rose);
+  box-sizing: border-box;
+}
+.ny-return .home-line::before { left: 6%; bottom: 2px; }
+.ny-return .home-line::after { right: 6%; bottom: 15px; border: 1.5px solid var(--rose); background: #1b121c; }
+.rq-shell .home-route .home-line svg { overflow: visible; }
+.rq-shell .home-line path { vector-effect: non-scaling-stroke; }
+.rq-shell .rq-dock:after {
+  content: ""; position: absolute; z-index: -2; inset: -14px -24px -35px;
+  pointer-events: none; border-radius: 50% 50% 0 0;
+  background: linear-gradient(transparent, #100c117a 50%, #100c11cc);
+}
+.rq-shell .rq-dock button:has(.ny-star)::before { inset-inline: 0; }
+@media (max-width: 959px) {
+  .rq-shell .ny-subhead { max-width: 36rem; margin-inline: auto; }
+  .rq-shell .ny-tools .ny-launcher-grid button { border-bottom-color: var(--line); border-radius: 0; }
+  .rq-shell .ny-tools .ny-launcher-grid button:last-child { border-bottom-color: transparent; }
+}
+@media (max-width: 540px) {
+  .rq-shell .ny-subhead .live-capsule { margin-left: auto; flex: none; }
+  .rq-shell .ny-subhead .live-capsule span { display: none; }
+  .rq-shell .ny-subhead .live-capsule::before {
+    content: ""; display: inline-block; vertical-align: middle; width: 5px; height: 5px;
+    background: var(--rose); box-shadow: 0 0 7px var(--ruby); border-radius: 50%; margin-right: .38rem;
+  }
+}
+@media (max-width: 355px) {
+  .rq-shell .ny-subhead .page-title { font-size: 1.85rem; }
+  .rq-shell .study-stats .na-period button { font-size: .79rem; }
+  .rq-shell .ny-subhead .live-capsule b { font-size: .85rem; }
+  .rq-shell .ny-day .ny-week { margin-inline: -10px; width: calc(100% + 20px); }
+  .rq-shell .ny-term:has(.ny-practice) .ny-change-shift { margin-left: 4.45rem; }
+}
+@media (min-width: 960px) {
+  .rq-shell .rq-body:is([data-page="profile"],[data-page="workshop"]) .pf-page {
+    max-width: none; display: grid; grid-template-columns: minmax(0, .9fr) minmax(0,1.1fr);
+    column-gap: 2.4rem; align-items: start;
+  }
+  .pf-page .pf-title { grid-column: 1/-1; }
+  .rq-shell .ny-account h3 { margin-top: 0; }
+  .rq-shell .ny-account .pf-list { margin-top: .6rem; }
+  .rq-shell .ny-account .pf-out { margin-block: 1rem; }
+  .rq-shell .pf-page .ny-device { grid-area: 3/1; }
+  .rq-shell .rq-body[data-page="workshop"] .pf-page > form { grid-area: 2/2/5/3; }
+  .rq-shell .pf-page > form h3:first-child { margin-top: 0; }
+  .rq-shell .ny-personal .pf-card { padding: 3rem 1.1rem 2.1rem; }
+  .rq-shell .ny-tools .ny-tools-head { margin: 0 0 1.45rem; }
+  .rq-shell .ny-tools .ny-tools-search { width: 100%; }
+  .rq-shell .ny-tools .ny-tools-group h2 { margin: .2rem .55rem .85rem; }
+  .rq-shell .ny-tools .ny-launcher-grid button + button { border-top: 1px solid var(--line); }
+}
+@media (hover: hover) {
+  .rq-shell .ny-tools .ny-launcher-grid button:hover .ny-tools-icon { transform: translateY(-2px); }
+  .rq-shell .ny-tools .ny-launcher-grid button:hover .ny-tools-copy { transform: translateX(3px); }
 }

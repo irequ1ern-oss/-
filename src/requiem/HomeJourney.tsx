@@ -138,15 +138,6 @@ export function HomeJourney({
                   stroke-width="1.5"
                   stroke-dasharray="3 3"
                 />
-                <circle cx="5" cy="18" r="3.5" fill="currentColor" />
-                <circle
-                  cx="95"
-                  cy="5"
-                  r="3.5"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                  fill="var(--base)"
-                />
               </svg>
             </span>
             <span>

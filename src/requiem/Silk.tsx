@@ -24,6 +24,7 @@ export function Silk({
       h = 0,
       frame = 0,
       last = -100,
+      interval = mode === 'reveal' ? 16 : 32,
       visible = true,
       x = 0,
       target = 0,
@@ -47,9 +48,16 @@ export function Silk({
       );
     }
     function tick(now: number) {
-      if (now - last >= (mode === 'reveal' ? 16 : 40)) {
+      if (now - last >= interval) {
+        const before = performance.now();
         paint(now);
         last = now;
+        // On slower devices leave time for scrolling and input instead of chasing frames.
+        if (mode !== 'reveal')
+          interval = Math.min(
+            96,
+            Math.max(32, interval * 0.8 + (performance.now() - before) * 1.4),
+          );
       }
       frame = requestAnimationFrame(tick);
     }
@@ -121,7 +129,10 @@ function draw(
   if (reveal) c.globalCompositeOperation = 'lighter';
   for (let k = 0; k < (reveal ? 1 : day ? 2 : 3); k++) {
     const a = 1.1 * Math.sin(t * 0.43) + k * 1.5 + offset * 0.7;
-    const count = day ? 88 : 126;
+    const count = day ? 78 : 126;
+    const steps = day ? 38 : 58;
+    const sinA = Math.sin(a),
+      cosA = Math.cos(a);
     for (let j = 1; j < count; j++) {
       const q = j / count,
         b =
@@ -129,26 +140,26 @@ function draw(
         m = b ** 5,
         l = b ** 17;
       c.beginPath();
-      for (let n = 0; n <= 58; n++) {
-        const u = n / 58;
-        let y =
-          (k === 1 ? 0.245 : 0.2) +
-          0.105 * Math.sin(u * 4.85 + 1.12 * q + a * 0.75) +
-          0.047 * Math.sin(u * 6.4 - 2 * q - a * 0.42) +
-          0.21 * (q - 0.5) +
-          0.035 * Math.cos(a + u * 5.2);
-        if (k === 2) y = 0.955 - 0.4 * (y - 0.2);
-        if (day)
+      for (let n = 0; n <= steps; n++) {
+        const u = n / steps;
+        let y: number;
+        if (!day && !reveal) {
+          y =
+            (k === 1 ? 0.245 : 0.2) +
+            0.105 * Math.sin(u * 4.85 + 1.12 * q + a * 0.75) +
+            0.047 * Math.sin(u * 6.4 - 2 * q - a * 0.42) +
+            0.21 * (q - 0.5) +
+            0.035 * Math.cos(a + u * 5.2);
+          if (k === 2) y = 0.955 - 0.4 * (y - 0.2);
+        } else if (day) {
           y =
             0.57 +
             0.16 * Math.cos(4.5 * u + 0.5 * q + a) +
-            0.105 * Math.sin(6 * u - q * 2.7 + 0.58 * Math.cos(a)) +
-            0.32 *
-              (q - 0.5) *
-              Math.sin(5.5 * u + k * 1.1 + 0.44 * Math.sin(a)) +
+            0.105 * Math.sin(6 * u - q * 2.7 + 0.58 * cosA) +
+            0.32 * (q - 0.5) * Math.sin(5.5 * u + k * 1.1 + 0.44 * sinA) +
             0.07 * k +
-            0.055 * Math.sin(7 * u + 1.4 * q + Math.sin(a));
-        if (reveal)
+            0.055 * Math.sin(7 * u + 1.4 * q + sinA);
+        } else {
           y =
             0.175 +
             1.14 * p +
@@ -160,6 +171,7 @@ function draw(
               (0.78 + 0.29 * Math.cos(5.1 * u + 1.8 * p + q * 1.4)) -
             0.12 +
             0.038 * Math.sin(u * 5.3 - 3 * q + 4 * p);
+        }
         c.lineTo((k === 2 ? 1 - u : u) * w, y * h);
       }
       const alpha =

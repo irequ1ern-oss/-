@@ -18,8 +18,10 @@ export function Settings({
   navigate: (k: string) => void;
   canAdmin: boolean;
 }) {
-  const [smart,enable]=useState(Boolean(entry?.data.model_hints??d.model_hints_default));
-  const [hints,toggle]=useState(entry?.data.daily_hints!==false);
+  const [smart, enable] = useState(
+    Boolean(entry?.data.model_hints ?? d.model_hints_default),
+  );
+  const [hints, toggle] = useState(entry?.data.daily_hints !== false);
   const [days, period] = useState(Number(entry?.data.stats_days ?? 28));
   const [tasks, compare] = useState(!!entry?.data.workload_lab);
   const [motion, reduce] = useState(!!entry?.data.reduced_motion);
@@ -38,8 +40,8 @@ export function Settings({
             version: entry?.version ?? 0,
             data: {
               ...entry?.data,
-              daily_hints:hints,
-              model_hints:smart,
+              daily_hints: hints,
+              model_hints: smart,
               stats_days: days,
               workload_lab: tasks,
               reduced_motion: motion,
@@ -58,6 +60,13 @@ export function Settings({
   return (
     <section class="pf-page">
       <div class="pf-title">
+        <button
+          class="ny-up"
+          aria-label="К инструментам"
+          onClick={() => navigate('tools')}
+        >
+          <Icon name="caret-left" size={19} />
+        </button>
         <h1>Настройки</h1>
       </div>
       <div class="pf-list">
@@ -90,8 +99,28 @@ export function Settings({
               ))}
             </select>
           </label>
-          {u.permissions.ai && <label>Подсказки на главной<input type="checkbox" role="switch" checked={hints} onChange={e=>toggle(e.currentTarget.checked)}/></label>}
-          {u.permissions.ai && hints && <label>Выбор подсказки моделью чата · до одного запроса в день<input type="checkbox" role="switch" checked={smart} onChange={e=>enable(e.currentTarget.checked)}/></label>}
+          {u.permissions.ai && (
+            <label>
+              Подсказки на главной
+              <input
+                type="checkbox"
+                role="switch"
+                checked={hints}
+                onChange={(e) => toggle(e.currentTarget.checked)}
+              />
+            </label>
+          )}
+          {u.permissions.ai && hints && (
+            <label>
+              Выбор подсказки моделью чата · до одного запроса в день
+              <input
+                type="checkbox"
+                role="switch"
+                checked={smart}
+                onChange={(e) => enable(e.currentTarget.checked)}
+              />
+            </label>
+          )}
           <label>
             Сравнивать задачи со свободными окнами
             <input
@@ -119,34 +148,36 @@ export function Settings({
         </button>
         {message && <p role="status">{message}</p>}
       </form>
-      <h3>На устройстве</h3>
-      <div class="pf-list">
-        <button onClick={() => navigate('oracle')}>
-          <Icon name="bell" />
-          Уведомления
-          <Icon name="caret-right" />
-        </button>
-        <details>
-          <summary>
-            <Icon name="wifi-slash" />
-            Офлайн-доступ
-            <Icon name="caret-down" />
-          </summary>
-          <Offline u={u} d={d} reload={reload} />
-        </details>
+      <div class="ny-device">
+        <h3>На устройстве</h3>
+        <div class="pf-list">
+          <button onClick={() => navigate('oracle')}>
+            <Icon name="bell" />
+            Уведомления
+            <Icon name="caret-right" />
+          </button>
+          <details>
+            <summary>
+              <Icon name="wifi-slash" />
+              Офлайн-доступ
+              <Icon name="caret-down" />
+            </summary>
+            <Offline u={u} d={d} reload={reload} />
+          </details>
+        </div>
+        {canAdmin && (
+          <>
+            <h3>Управление</h3>
+            <div class="pf-list">
+              <button onClick={() => navigate('admin')}>
+                <Icon name="shield" />
+                Управление доступом и расписанием
+                <Icon name="caret-right" />
+              </button>
+            </div>
+          </>
+        )}
       </div>
-      {canAdmin && (
-        <>
-          <h3>Управление</h3>
-          <div class="pf-list">
-            <button onClick={() => navigate('admin')}>
-              <Icon name="shield" />
-              Управление доступом и расписанием
-              <Icon name="caret-right" />
-            </button>
-          </div>
-        </>
-      )}
     </section>
   );
 }

@@ -166,6 +166,23 @@ export function attendanceWindow(d:Pick<Desk,'records'|'semester'>,end:string,da
   };
 }
 
+// A calendar report covers that month, while a rolling window ends on the selected day.
+// In either case future lessons must not affect attendance.
+export function studyPeriod(
+  d: Pick<Desk, 'records' | 'semester' | 'date' | 'today'>,
+  period: number | 'month',
+) {
+  let end = d.date < d.today ? d.date : d.today;
+  if (period === 'month' && end.slice(0, 7) < d.today.slice(0, 7)) {
+    const next = addDays(end.slice(0, 7) + '-01', 32);
+    end = addDays(next.slice(0, 7) + '-01', -1);
+  } else if (period === 'month') {
+    end = d.today;
+  }
+  const days = period === 'month' ? Number(end.slice(-2)) : period;
+  return { end, ...attendanceWindow(d, end, days) };
+}
+
 export function studyInsights(records: Entry[], end: string, length: number) {
   const start = addDays(end, 1 - length);
   const current = aggregate(records, start, end);
