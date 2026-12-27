@@ -531,3 +531,80 @@
   color: #fff3f7;
   font-weight: 600;
 }
+/* Group messages by speaker. Only a genuinely new message gets an entrance. */
+.rq-shell .room .room-row {animation:none;grid-template-columns:42px minmax(0,1fr);gap:5px;margin-top:4px;}
+.rq-shell .room .room-row.first {margin-top:13px}
+.rq-shell .room .room-person {width:44px;height:44px;margin:-2px 0 0 -2px}
+.room-person .pf-avatar {height:36px;width:36px;font:600 1.18rem NYX,serif;outline:1px solid #ffc5dc44;outline-offset:1px}
+.room .room-head {position:relative;flex:none;border-bottom:1px solid #ea9eb526;background:radial-gradient(ellipse at 50% 140%,#9c2c5640,transparent 71%);padding-block:.71rem}
+.room-head .room-night {position:absolute;width:100%;height:100%;inset:0;pointer-events:none;z-index:-1;opacity:.63}
+.room-head h1 {font-size:1.88rem;letter-spacing:-.03em}
+.room-head small {margin-top:.18rem}
+.rq-shell .room .room-head button {border-radius:50%;background:#160f1799;box-shadow:inset 0 0 0 1px #ffdee714}
+.room-log {padding-top:2px;overflow-anchor:auto;scroll-padding-bottom:12px}
+.room-date,.room-unread {display:flex;align-items:center;gap:.8rem;margin:1.07rem 0 .76rem;justify-content:center;line-height:1.25}
+.room-date:before,.room-date:after,.room-unread:before,.room-unread:after {content:"";flex:1;background:var(--line);height:1px}
+.room-date {font-size:.77rem}
+.room-unread {color:var(--rose);font-size:.78rem}
+.room-unread:before,.room-unread:after {background:#f292ad50}
+.room-date+.room-unread {margin-top:-.15rem}
+.rq-shell .room .room-msg {max-width:min(95%,32rem);padding:3px 13px 4px;line-height:1.4;font-size:1rem;border-radius:.56rem 1.26rem 1.26rem .56rem;background:linear-gradient(142deg,#30242d,#221b23);box-shadow:inset 0 1px 0 #ffffff0e,inset 0 0 0 1px #ffffff08}
+.rq-shell .room .first .room-msg {border-top-left:1.26rem}
+.rq-shell .room .mine .room-msg {background:linear-gradient(138deg,#8c2748,#581932);border-radius:1.26rem .56rem .56rem 1.26rem;max-width:min(84%,32rem)}
+.rq-shell .room .mine.first .room-msg {border-top-right:1.26rem}
+.rq-shell .room .room-msg .room-content {min-height:40px;padding-block:.32rem;line-height:1.43;}
+.rq-shell .room .room-msg .room-author {margin:0 0 -.31rem;min-height:34px;color:#ffc4d4;line-height:1.22}
+.rq-shell .room .room-msg time {display:inline-flex;align-items:center;gap:.23rem;margin:.47rem 0 0 .65rem;font-size:.715rem;opacity:1;color:#cbbcc6}
+.rq-shell .room .mine time {color:#ffd4e0}
+.rq-shell .room .room-msg .room-quote,.rq-shell .room .room-context .room-quote {
+  display:block;min-width:0;min-height:44px;text-align:left;background:#11041245;border-radius:4px 11px 11px 4px;
+  padding:.42rem .68rem;border-left:2px solid #ffa5be;white-space:normal;overflow-wrap:anywhere;line-height:1.34;
+  color:#efdbe4;margin:.4rem 0 .07rem;font-size:.82rem;
+}
+.rq-shell .room .room-context .room-quote {flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0}
+.room-context {padding:2px 0 9px 5px;gap:.6rem;color:var(--rose);min-width:0}
+.room-context>svg {flex:none}
+.room .room-context>button:last-child {flex:none}
+.room .room-msg[aria-busy=true] .room-votes {opacity:.68}
+.rq-shell .room .room-votes {margin:.04rem 0 .18rem;gap:.25rem}
+.rq-shell .room .room-votes button {padding:0 .6rem;min-height:36px;min-width:44px;font-size:.9rem;line-height:1;border-radius:2rem}
+.rq-shell .room .room-votes [aria-pressed=true] {background:#ff91b32e;box-shadow:inset 0 0 0 1px #ff98b8}
+.rq-shell .room-emojis {display:grid;grid-template-columns:repeat(auto-fit,minmax(41px,1fr));gap:.3rem}
+.rq-shell .room-emojis button {background:#ffd8e30b;min-height:46px;font-size:1.28rem}
+.room .room-foot {flex:none;background:linear-gradient(0deg,#100d1255,transparent);padding-top:.6rem}
+.room .room-form {background:#241820e6;border-color:#ffe8ec30;box-shadow:0 6px 21px #0e020821}
+.room .room-form:focus-within {border-color:#f698b1aa;box-shadow:0 0 0 3px #efa1c009,0 6px 20px #38061834}
+.room .room-form textarea {font-size:1rem;scrollbar-width:thin}
+.rq-shell .room .room-send {background:linear-gradient(146deg,#ffdfdf,#ff91b1);box-shadow:0 2px 17px #e1537936}
+.rq-shell .room .room-send:disabled {background:#f8ccdd33;color:#ffe1ed;box-shadow:none;opacity:.75}
+.rq-shell .room .room-send[aria-busy=true] svg {transform:none}
+.room-privacy {font-size:.735rem;line-height:1.3}
+.rq-shell .room .room-privacy {color:#c6aebc}
+@media(min-width:840px){
+  .rq-shell .room {max-width:51rem;border-inline:1px solid #ffdce810;background:linear-gradient(180deg,#200d1752,transparent 48%),#100d128a}
+  .room .room-foot {padding-bottom:1.15rem}
+}
+@media(max-width:355px){
+  .room {--edge:10px}
+  .rq-shell .room .room-row {gap:4px}
+  .rq-shell .room .room-msg {max-width:100%;font-size:.95rem;padding-inline:.65rem}
+  .rq-shell .room .mine .room-msg {max-width:88%}
+  .room-privacy {font-size:.695rem}
+}
+@media(max-height:500px){
+  .room .room-head {padding-block:3px}
+  .room .room-head h1 {font-size:1.45rem}
+  .room .room-head small {display:none}
+  .room .room-privacy {margin:3px 0 0}
+  .room .room-foot {padding-top:3px}
+}
+@keyframes room-in {from{opacity:0;scale:.93;translate:0 9px}to{opacity:1;scale:1;translate:0 0}}
+@keyframes room-bloom {0%{scale:.75;opacity:.15}72%{scale:1.1}100%{scale:1;opacity:1}}
+@media(prefers-reduced-motion:no-preference) and (update:fast){
+  .room .room-msg[data-arrival=true] {transform-origin:left bottom;animation:room-in .245s var(--ease-ios)}
+  .room .mine .room-msg[data-arrival=true] {transform-origin:right bottom}
+  .room-context,.room-down {animation:room-in .2s var(--ease-ios)}
+  .room-votes button span,.room-emojis button {animation:room-bloom .23s var(--ease-ios)}
+  .room .room-form,.rq-shell .room .room-send {transition:background .19s,border-color .17s,opacity .16s,box-shadow .2s,transform .15s}
+  .room-form .room-send:enabled svg {animation:room-bloom .22s var(--ease-ios)}
+}

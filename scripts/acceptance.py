@@ -238,6 +238,7 @@ def check(page, context, origin, database):
     page.mouse.move(x - 76, y, steps=8)
     page.mouse.up()
     expect(page.locator(".room-context")).to_contain_text("В какой аудитории")
+    expect(page.locator(".room-form textarea")).to_be_focused()
     expect(page.get_by_role("dialog")).to_have_count(0)
     page.locator(".room-form textarea").fill("В 27-й")
     page.locator(".room-send").click()
@@ -380,6 +381,22 @@ def check(page, context, origin, database):
     expect(page.locator(".rq-cover")).to_contain_text("27.11.2026")
     week = page.locator(".ny-week button")
     expect(week).to_have_count(7)
+    # Day and week navigation must not accidentally activate the button below the finger.
+    for selector, dx, expected in [
+        (".rq-cover", -22, "27.11.2026"),
+        (".rq-cover", -79, "28.11.2026"),
+        (".rq-cover", 79, "27.11.2026"),
+        (".ny-week", -83, "04.12.2026"),
+        (".ny-week", 83, "27.11.2026"),
+    ]:
+        rect = page.locator(selector).bounding_box()
+        x, y = rect["x"] + rect["width"] * .52, rect["y"] + rect["height"] * .5
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + dx, y + 3, steps=7)
+        page.mouse.up()
+        expect(page.locator(".ny-day-label")).to_contain_text(expected)
+        expect(page.locator("dialog[open]")).to_have_count(0)
     week.nth(2).click()
     expect(page.locator(".rq-cover")).to_contain_text("25.11.2026")
     # Keep week navigation available, but never let a failed day write to yesterday.
@@ -516,6 +533,13 @@ def check(page, context, origin, database):
     journal.get_by_role("button", name="Отменить отметку").click()
     expect(first.locator("button[data-status]")).to_have_text("Пропуск")
     tool("Дисциплины")
+    search = page.get_by_role("searchbox", name="Поиск по предмету или преподавателю")
+    search.fill("несуществующий предмет")
+    expect(page.locator(".dir-nothing")).to_be_visible()
+    page.get_by_role("button", name="Сбросить фильтры").click()
+    search.fill("метрология")
+    expect(page.locator(".dir-grid .dir-card")).to_have_count(1)
+    search.fill("")
     page.locator("button.rq-stat").first.click()
     forecast = page.get_by_role("dialog")
     assert forecast.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
@@ -753,6 +777,8 @@ def check(page, context, origin, database):
         ).fetchall()
         assert sorted(rows) == [("Сохранить после обрыва связи",), ("Уникальная задача для проверки",)], rows
     tool("Профиль")
+    expect(page.locator(".ns-profile-overview")).to_contain_text("Посещаемость")
+    expect(page.locator(".ns-rank")).to_contain_text("Достижения")
     page.get_by_role("button",name="Выйти из аккаунта").click()
     page.get_by_role("button", name="Выйти", exact=True).click()
     expect(page.get_by_role("heading", name="NYX")).to_be_visible()

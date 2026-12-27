@@ -44,7 +44,7 @@ const icons: Record<string, IconName> = {
 const hints: Record<string, string> = {
   room: 'Беседа группы и @nyx',
   achievements: 'Коллекция наград и рейтинг «Олимп»',
-  subjects: 'Цели, оценки и запас пропусков',
+  subjects: 'Предметы, преподаватели и оценки',
   chronos: 'Сравнить варианты учебного дня',
   transit: 'Рейсы и время выхода',
   ledger: 'Нагрузка и свободное время',

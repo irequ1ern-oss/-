@@ -89,6 +89,34 @@ class SemesterTests(unittest.TestCase):
         with transaction() as db:
             self.assertFalse([r for r in records(db,2) if r["kind"]=="attendance" and r["data"]["date"]>=str(d)])
 
+    def test_personal_route_and_calendar_exceptions(self):
+        from .semester import describe
+        today = date(2026, 12, 27)
+        with transaction(True) as db:
+            plan = dict(shift="2", start="14:05", end="22:30", days=["Ср","Чт"],
+                        to_site=90, from_site=115, route_note="Только моя пересадка",
+                        until="2027-01-21")
+            save_change(db, 2, Change(kind="placement", id="default", version=0, data=plan))
+            db.execute("INSERT INTO public_calendar VALUES('2027-01-13',1,'[]','now')")
+            info = describe(db, 2, today, [], schedule_from=today)
+            self.assertEqual(info["upcoming"], ["2027-01-12","2027-01-14","2027-01-20","2027-01-21"])
+            self.assertEqual(info["plan"]["to_site"], 90)
+            self.assertNotIn("route_note", describe(db, 2, today, [])["plan"])
+            self.assertNotIn("to_site", describe(db, 1, today, [], schedule_from=today)["plan"])
+            self.assertNotIn(plan["route_note"], str(tool(db, 2, "get_schedule", {"day":"2027-01-14"})))
+            self.assertFalse(describe(db, 2, today, [], schedule_from=date(2027,1,22))["upcoming"])
+
+    def test_shift_excludes_published_weekdays_and_rejects_bad_durations(self):
+        from .semester import upcoming
+        from .calendar import TERM_WEEKS
+        with transaction(True) as db:
+            for value in (-1,721):
+                with self.assertRaises(HTTPException):
+                    save_change(db, 2, Change(kind="placement",id="default",version=0,data=dict(from_site=value)))
+            with patch.dict(TERM_WEEKS, {"2027-01-12":{"wed":[]}}):
+                self.assertEqual(upcoming(db, {"days":["Ср","Пт"],"since":"2027-01-20","until":"2027-01-25"},
+                                          date(2027,1,14)), ["2027-01-22"])
+
     def test_followups(self):
         with transaction(True) as db:
             for q in ["Начало","Ехать на завод?","Когда?","Уверена?","Точно?"]:

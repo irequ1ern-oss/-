@@ -1,0 +1,21 @@
+.rq-shell .rq-cover,.rq-shell .rq-sheet>header{touch-action:pan-y pinch-zoom}
+@media(max-width:959px){.rq-shell .rq-sheet>header{touch-action:none;user-select:none;cursor:grab}}
+.rq-shell .rq-sheet[open][data-expand]{animation:none}
+.rq-shell .rq-sheet[open][data-drag]::backdrop {opacity:var(--dimmer,1);transition:none}
+.rq-shell .ny-light {
+  position:absolute;display:block;pointer-events:none;left:-9rem;top:-9rem;width:18rem;height:18rem;
+  background:radial-gradient(circle,#ffbbcb4d, #f3417924 32%, transparent 68%);opacity:0;z-index:2;
+}
+.rq-cover,.pf-card,.dir-hero,.room-head,.ns-collection {isolation:isolate;overflow:clip}
+@media (prefers-reduced-motion:no-preference) and (update:fast) {
+  .rq-shell:not(.still) :is(.rq-cover,.ny-week) {translate:var(--offset,0px) 0;transition:translate .24s var(--ease-ios)}
+  .rq-shell:not(.still) :is(.rq-cover,.ny-week)[data-moving] {transition:none}
+  .ns-clock b {animation:ny-reveal .24s var(--ease-ios)}
+}
+/* A short drag must not select the clock text and turn the next swipe into a text drag. */
+.rq-shell .ny-day :is(.rq-cover,.ny-week) {-webkit-user-select:none;user-select:none}
+.rq-shell .ny-day .rq-cover dialog {-webkit-user-select:text;user-select:text}
+@keyframes ny-drift { from {translate:0 0} to {translate:0 -4%;scale:1.04 1.07} }
+@media (prefers-reduced-motion:no-preference) and (update:fast) {
+  .rq-shell:not(.still) .ny-silk[data-drift] {animation:ny-drift 6s ease-in-out infinite alternate}
+}

@@ -2,12 +2,8 @@ import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
 
-function staticMotion(el: HTMLElement) {
-  return (
-    !!el.closest('.still, .quiet-motion') ||
-    matchMedia('(prefers-reduced-motion: reduce), (update: slow)').matches
-  );
-}
+import { revealSheet, staticMotion } from './motion';
+import { haptic } from '../ui/haptics';
 
 export function Sheet({
   title,
@@ -22,7 +18,7 @@ export function Sheet({
   back?: boolean;
   scroll?: number;
 }) {
-  const start = useRef<number | null>(null);
+  const start = useRef<{ y: number; time: number } | null>(null);
   const ref = useRef<HTMLDialogElement>(null);
   const latest = useRef(close);
   latest.current = close;
@@ -32,6 +28,10 @@ export function Sheet({
     if (!el?.open || el.dataset.closing) return;
     if (staticMotion(el) || !el.animate) return latest.current();
     el.dataset.closing = 'true';
+    const pull = Math.max(
+      0,
+      parseFloat(el.style.getPropertyValue('--pull')) || 0,
+    );
     const side = matchMedia('(min-width: 960px)').matches;
     const exit = el.animate(
       [
@@ -40,7 +40,9 @@ export function Sheet({
           opacity: getComputedStyle(el).opacity,
         },
         {
-          transform: side ? 'translateX(42px)' : 'translateY(52px)',
+          transform: side
+            ? 'translateX(42px)'
+            : 'translateY(' + (pull + 66) + 'px)',
           opacity: 0,
         },
       ],
@@ -56,6 +58,7 @@ export function Sheet({
     const trigger = document.activeElement;
     el.showModal();
     el.scrollTop = scroll;
+    revealSheet(el, trigger);
     // A lesson is a level below its day. Back dismisses it before leaving the day.
     const action = () => dismiss();
     if (back) {
@@ -76,6 +79,50 @@ export function Sheet({
     start.current = null;
     ref.current?.removeAttribute('data-drag');
     ref.current?.style.removeProperty('--pull');
+    ref.current?.style.removeProperty('--dimmer');
+  };
+  const drag = {
+    onPointerDown(e: PointerEvent) {
+      if (
+        !e.isPrimary ||
+        e.button !== 0 ||
+        matchMedia('(min-width: 960px)').matches ||
+        (e.target instanceof Element && e.target.closest('button'))
+      )
+        return;
+      start.current = { y: e.clientY, time: e.timeStamp };
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    },
+    onPointerMove(e: PointerEvent) {
+      const el = ref.current;
+      if (!el || !start.current || !e.isPrimary || staticMotion(el)) return;
+      const dy = Math.max(0, e.clientY - start.current.y);
+      if (!el.dataset.drag && dy < 3) return;
+      if (!el.dataset.drag)
+        el.getAnimations?.()
+          .filter(
+            (a) =>
+              !a.effect || (a.effect as KeyframeEffect).pseudoElement == null,
+          )
+          .forEach((a) => a.cancel());
+      el.dataset.drag = 'true';
+      el.style.setProperty('--pull', dy + 'px');
+      el.style.setProperty('--dimmer', String(Math.max(0.12, 1 - dy / 380)));
+    },
+    onPointerCancel: reset,
+    onLostPointerCapture: reset,
+    onPointerUp(e: PointerEvent) {
+      if (!start.current || !e.isPrimary) return;
+      const dy = e.clientY - start.current.y;
+      if (
+        dy > 50 ||
+        (dy > 26 && dy / Math.max(1, e.timeStamp - start.current.time) > 0.5)
+      ) {
+        haptic();
+        dismiss();
+      }
+      reset();
+    },
   };
   return (
     <dialog
@@ -99,32 +146,8 @@ export function Sheet({
           dismiss();
       }}
     >
-      <div
-        class="ny-handle"
-        aria-hidden="true"
-        onPointerDown={(e) => {
-          if (!e.isPrimary || e.button !== 0) return;
-          start.current = e.clientY;
-          e.currentTarget.setPointerCapture(e.pointerId);
-        }}
-        onPointerMove={(e) => {
-          if (start.current === null || !e.isPrimary) return;
-          const el = ref.current!;
-          if (staticMotion(el)) return;
-          el.dataset.drag = 'true';
-          el.style.setProperty(
-            '--pull',
-            Math.max(0, e.clientY - start.current) + 'px',
-          );
-        }}
-        onPointerCancel={reset}
-        onPointerUp={(e) => {
-          if (start.current !== null && e.clientY - start.current > 48)
-            dismiss();
-          reset();
-        }}
-      />
-      <header>
+      <div class="ny-handle" aria-hidden="true" {...drag} />
+      <header {...drag}>
         <h2>{title}</h2>
         <button type="button" aria-label="Закрыть" onClick={dismiss}>
           <Icon name="x" size={19} />

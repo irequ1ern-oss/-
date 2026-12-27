@@ -35,6 +35,7 @@ type TeacherSubject = { counts: Counts; rows: Entry[] };
 export function groupTeachers(
   rows: Entry[],
   desk: Pick<Desk, 'records' | 'subjects'>,
+  catalog: string[] = [],
 ) {
   const personal = new Map(
     desk.records
@@ -43,6 +44,7 @@ export function groupTeachers(
   );
   // Lesson staff can change. One subject always has a single attendance history.
   const subjects = new Map<string, TeacherSubject>();
+  for (const id of catalog) subjects.set(id, {counts: counts(),rows: []});
   for (const row of rows) {
     if (row.kind !== 'attendance' || row.schedule_conflict) continue;
     const id = String(row.data.subject);
@@ -64,7 +66,7 @@ export function groupTeachers(
     String(value ?? '').trim().replace(/\s+/gu, ' ');
   for (const [id, subject] of subjects) {
     let name = clean(desk.subjects[id]?.teacher) || clean(personal.get(id));
-    if (!name) {
+    if (!name && subject.rows.length) {
       // Only infer a missing default if all the lesson records agree.
       const first = clean(subject.rows[0].data.teacher);
       const normalized = first.toLocaleLowerCase('ru');

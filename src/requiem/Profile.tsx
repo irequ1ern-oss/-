@@ -1,3 +1,4 @@
+import { ProfileSky } from './ProfileSky';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
@@ -39,6 +40,8 @@ export function ProfileCard({
 }) {
   return (
     <div class="pf-card">
+      <ProfileSky />
+      <span class="ny-light" aria-hidden="true" />
       <div class="pf-orbit">
         <Avatar person={p} />
       </div>
@@ -256,12 +259,14 @@ export function Profile({
   u,
   children,
   practice,
+  summary,
   logout,
   busy,
   navigate,
 }: {
   u: Identity;
   practice?: ComponentChildren;
+  summary?: ComponentChildren;
   children: ComponentChildren;
   logout: () => void;
   busy: boolean;
@@ -322,6 +327,7 @@ export function Profile({
         ) : (
           <p>Загружаем профиль…</p>
         )}
+        {summary}
         {practice}
       </div>
       <div class="ny-account">
@@ -334,11 +340,11 @@ export function Profile({
           }
         </h3>
         <div class="pf-list">
-          <button onClick={() => navigate('achievements')}>
-            <Icon name="confetti" />
-            Достижения
-            <Icon name="caret-right" />
-          </button>
+          {!summary && (
+            <button onClick={() => navigate('achievements')}>
+              <Icon name="confetti" /> Достижения <Icon name="caret-right" />
+            </button>
+          )}
           <button onClick={() => open('password')}>
             <Icon name="shield" />
             Сменить пароль

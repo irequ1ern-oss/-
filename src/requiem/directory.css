@@ -1,0 +1,69 @@
+.ny-directory,.dir-details{font-variant-numeric:tabular-nums;overflow-wrap:anywhere;min-width:0}
+.dir-tools,.dir-switch,.dir-search,.dir-heading,.dir-heading button,.dir-link,.dir-grades,.dir-history button {display:flex;align-items:center}
+.dir-tools {gap:.85rem;justify-content:space-between;flex-wrap:wrap}
+.dir-switch {position:relative;padding:4px;isolation:isolate;border-radius:1.13rem;background:#ffffff09;flex:1 1 19rem;max-width:28rem}
+.dir-switch:before {content:"";position:absolute;inset:4px auto 4px 4px;width:calc(50% - 4px);border-radius:.91rem;z-index:-1;background:var(--ny-active);box-shadow:inset 0 1px #ffc0ca3a;transform:translateX(calc(100% * var(--pane)))}
+.rq-shell .dir-switch button {flex:1;font-size:clamp(.8rem,3.8vw,.94rem);padding:0 .2rem;min-height:44px;background:none;border:0;color:var(--muted)}
+.dir-switch button[aria-pressed=true]{color:white}
+.dir-search {flex:1 1 15rem;gap:.55rem;color:var(--muted);padding-left:.95rem;background:#ffffff06;border:1px solid var(--line);border-radius:1rem}
+.dir-search:focus-within {border-color:var(--rose)}
+.rq-shell .dir-search input {width:100%;min-width:0;height:46px;margin:0;padding:0 .7rem 0 0;background:none;border:0;outline:none;box-shadow:none;font-size:1rem;color:var(--ink)}
+.dir-search input::placeholder {color:#bba8b5}
+.dir-heading {justify-content:space-between;flex-wrap:wrap;column-gap:.6rem;margin:1.1rem 0 .45rem}
+.rq-shell .ny-directory .dir-heading h2 {margin:0;font:600 clamp(1.47rem,5vw,2rem)/1.15 NYX,serif}
+.rq-shell .dir-heading button,.rq-shell .dir-link,.rq-shell .dir-nothing button {gap:.26rem;font-size:.88rem;color:var(--rose);padding:0;background:none;border:0;min-height:44px;text-align:left}
+.rq-shell .dir-heading [aria-pressed=true] {background:#ff748c21;box-shadow:inset 0 0 0 1px #ff95ae88;border-radius:1rem;padding:0 .65rem}
+.dir-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));column-gap:2.1rem;align-items:start}
+.rq-shell .dir-card,.rq-shell .dir-person {display:grid;grid-template-columns:2.8rem minmax(0,1fr) auto;column-gap:.85rem;row-gap:.72rem;align-items:center;text-align:left;background:none;border-radius:0;border:0;border-bottom:1px solid var(--line);width:100%;padding:1rem .25rem;overflow-wrap:anywhere;color:var(--ink)}
+.rq-shell .dir-card .dir-icon,.dir-initial {width:2.75rem;height:2.75rem;display:grid;place-items:center;box-shadow:inset 0 0 0 1px #f1a5b513;color:var(--rose);background:linear-gradient(142deg,#ffc6d521,#db4f7a08);border-radius:.92rem}
+.dir-initial {border-radius:100%;font:600 1.65rem NYX,serif}
+.rq-shell .dir-card .dir-name {height:auto;background:none}
+.dir-card b,.dir-person b {font-weight:550;font-size:1.04rem;line-height:1.25}
+.rq-shell :is(.dir-card,.dir-person,.dir-history) small {display:block;margin:.19rem 0 0;color:var(--muted);font-size:.84rem;line-height:1.34;font-weight:410}
+.dir-card .dir-gauge {text-align:right;color:var(--meter-text)}
+.dir-gauge b {font-size:1.19rem;letter-spacing:-.03em}
+.rq-shell .dir-gauge small {font-size:.76rem}
+.dir-track {display:block;position:relative;grid-column:2/-1;height:4px;background:var(--meter-track);border-radius:4px;margin-right:2px}
+.dir-track span {display:block;height:100%;border-radius:inherit;background:var(--meter-fill);transform-origin:left}
+.dir-track em {position:absolute;width:2px;height:10px;border-radius:3px;top:-3px;background:#ffe8eb;opacity:.76}
+.dir-person svg {color:var(--muted)}
+.dir-nothing {padding:2.1rem 0;color:var(--muted);display:grid;justify-items:center;gap:.45rem}
+.dir-archive {margin-top:1.55rem}
+.dir-archive summary,.dir-details summary {cursor:pointer;color:var(--rose);padding:.8rem 0;min-height:44px}
+.dir-details {padding:.1rem 0 1rem}
+.dir-details .dir-link svg {flex:none}
+.dir-hero {display:grid;position:relative;grid-template-columns:1.25fr 1fr;gap:1rem;align-items:center;background:radial-gradient(ellipse at 15% 130%,color-mix(in srgb,var(--meter-end) 16%,transparent),transparent 82%),#ffffff05;border-radius:1.4rem;padding:1.05rem 1.15rem;margin:.75rem 0;border:1px solid var(--line)}
+.dir-hero strong,.dir-hero b {display:block;line-height:1.23;font-size:clamp(1.75rem,8vw,2.38rem);font-weight:500;letter-spacing:-.05em;color:var(--meter-text);margin:.12rem 0}
+.dir-hero b {font-size:1.25rem;color:var(--ink)}
+.dir-hero small {color:var(--muted);font-size:.82rem}
+.rq-shell .dir-details h3 {font-size:1.13rem;font-weight:550;margin:1.35rem 0 .5rem;}
+.rq-shell .dir-details .dir-heading h3 {margin:0}
+.rq-shell .dir-details p {margin:.3rem 0 .7rem;line-height:1.52;color:var(--muted);font-size:.9rem}
+.dir-teacher-notes {white-space:pre-wrap}
+.dir-grades {gap:.45rem;flex-wrap:wrap}
+.rq-shell .dir-grades button {min-width:44px;min-height:44px;font-weight:550;background:#fff1;border-radius:14px;}
+.rq-shell .dir-history button {width:100%;text-align:left;gap:.4rem;background:none;border:0;border-radius:0;border-bottom:1px solid var(--line);padding:.72rem .05rem;font-size:.88rem}
+.dir-history span {flex:1}
+.dir-history b {color:var(--tone);font-weight:520;max-width:40%;text-align:right}
+.dir-details .attendance-budget {margin-top:1.5rem;padding-top:1rem;border-top:1px solid var(--line)}
+.rq-shell .dir-details .attendance-budget input {min-width:0;width:100%}
+@media(min-width:650px){.dir-search {max-width:24rem}}
+@media(max-width:370px){
+  .rq-shell .dir-card,.rq-shell .dir-person {padding-inline:0;column-gap:.55rem}
+  .dir-hero {padding:.9rem .75rem;gap:.55rem}
+  .dir-hero small {font-size:.75rem}
+  .rq-shell .dir-heading {margin:.7rem 0 .2rem}
+  .rq-shell .ny-directory .dir-heading h2 {font-size:1.27rem}
+  .rq-shell .dir-heading button {font-size:.79rem}
+}
+@media(hover:hover){
+  .rq-shell :is(.dir-card,.dir-person,.dir-history button):hover {background:#ffb5ce08}
+  .dir-card:hover .dir-icon,.dir-person:hover .dir-initial {transform:translateY(-2px);background:#ffb4c723}
+}
+@keyframes dir-scale {from{transform:scaleX(0)}}
+@media(prefers-reduced-motion:no-preference) and (update:fast){
+  .dir-switch::before,.dir-card,.dir-person,.dir-icon,.dir-initial {transition:transform .23s var(--ease-ios),background-color .2s}
+  .dir-grid,.dir-details {animation:ny-reveal .2s var(--ease-ios)}
+  .dir-track span {animation:dir-scale .38s var(--ease-ios)}
+  .dir-card:active,.dir-person:active {transform:scale(.981)}
+}

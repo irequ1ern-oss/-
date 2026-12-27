@@ -342,3 +342,39 @@
 .rq-shell .pf-photo button {
   color: var(--muted);
 }
+.pf-sky {position:absolute;width:100%;height:11rem;inset:0 auto auto 0;z-index:-1;pointer-events:none;mask-image:linear-gradient(black 68%,transparent)}
+.rq-shell .pf-card {background:radial-gradient(ellipse at 50% 20%,#902e5070,transparent 71%),linear-gradient(160deg,#371520,#130f16 80%);box-shadow:inset 0 1px 0 #fbd7e226,inset 0 0 0 1px #fff1}
+.pf-orbit .pf-avatar {outline:1px solid #ffd1dca6;outline-offset:4px;box-shadow:0 10px 24px #15061166,inset 0 1px #ffd5d467}
+.rq-shell .pf-card h2 {margin-top:20px;letter-spacing:-.02em}
+.rq-shell .ny-personal .pf-card button.pf-edit {margin-top:1rem}
+.rq-shell .ny-personal {min-width:0}
+.ns-collection {position:relative;margin:.8rem 0;border-radius:1.4rem;background:linear-gradient(140deg,#34192177,#22151f30 65%),#fce6e803;border:1px solid var(--line);font-variant-numeric:tabular-nums;}
+.rq-shell .ns-collection button {width:100%;text-align:left;background:none;border:none;padding:.95rem 1.08rem;min-width:0;display:grid;align-items:center;color:var(--ink);border-radius:1.2rem;}
+.rq-shell .ns-collection .ns-rank {grid-template-columns:minmax(0,1fr) auto auto;gap:.55rem;}
+.ns-medals {display:flex;align-items:center;justify-content:flex-end;color:var(--rose)}
+.ns-medals .ach-medal {width:clamp(2rem,10vw,3rem);margin-left:-.39rem;filter:drop-shadow(0 3px 4px #16081088)}
+.ns-medals .ach-medal svg.icon {width:47%;height:47%}
+.ns-rank .ns-rank-info {display:grid;gap:.3rem;overflow-wrap:anywhere}
+.ns-rank .ns-rank-info small {color:var(--rose);font-size:.84rem}
+.ns-collection .ns-rank-info strong {font:600 clamp(1.38rem,5.9vw,1.8rem)/1.08 NYX,serif}
+.ns-rank>svg {color:var(--muted)}
+.ns-rank-foot {display:flex;flex-wrap:wrap;justify-content:space-between;gap:.3rem;grid-column:1/-1;color:var(--muted);font-size:.79rem}
+.ns-xp {display:block;grid-column:1/-1;height:5px;border-radius:6px;overflow:hidden;background:#d9a8b621;margin-top:.41rem;}
+.ns-xp span {display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#c83264,#ffc0c9);transform-origin:left}
+.ns-profile-overview {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid var(--line);}
+.rq-shell .ns-profile-overview button {gap:.22rem;border-radius:0;padding:1rem clamp(.62rem,4vw,1.1rem);overflow-wrap:anywhere}
+.rq-shell .ns-profile-overview button+button {border-left:1px solid var(--line)}
+.ns-profile-overview button b {color:var(--meter-text,var(--ink));font-size:1.52rem;font-weight:510;letter-spacing:-.03em}
+.ns-profile-overview button small {font-size:clamp(.75rem,3.55vw,.87rem);color:var(--muted)}
+@media(hover:hover){.rq-shell .ns-collection button:hover {background:#fff1}}
+@media(min-width:960px){.rq-shell .pf-page:has(.ny-personal){grid-template-rows:auto auto auto auto}.ny-personal{display:contents}.ny-personal .pf-card{grid-column:1;grid-row:2/4}.ny-personal .ny-placement{grid-column:1;grid-row:4}.ny-personal .ns-collection{grid-column:2;grid-row:2;align-self:start;margin:0}.rq-shell .ny-account{grid-column:2;grid-row:3/5;margin-top:1rem}}
+@media(max-width:370px){.rq-shell .ns-collection .ns-rank{padding:.86rem .75rem}.ns-medals .ach-medal:nth-child(3){display:none}}
+@media (prefers-reduced-motion:no-preference) and (update:fast) {
+  .pf-nodes {animation:ny-gleam 4s ease-in-out infinite}
+  .ns-collection .ach-medal {animation:ny-reveal .29s var(--ease-ios) backwards}
+  .ns-medals .ach-medal:nth-child(2){animation-delay:.06s}
+  .ns-medals .ach-medal:nth-child(3){animation-delay:.12s}
+  .ns-xp span {animation:ns-fill .55s var(--ease-ios) backwards}
+  .rq-shell .ns-collection button {transition:background .22s}
+}
+@keyframes ns-fill {from{transform:scaleX(0)}}

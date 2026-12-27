@@ -246,7 +246,7 @@ def workspace(day: date | None = None, user=Depends(current), schema_revision: s
         rows = records(db, user["id"])
         g = group(rows)
         ls = lessons(db, day)
-        term = semester.describe(db, user["id"], day, ls)
+        term = semester.describe(db, user["id"], day, ls, schedule_from=today)
         selected = (g["layout"] or [{}])[0].get("strategy", "Balance")
         strategy = strategy_for(g, selected)
         catalog = subjects(db)

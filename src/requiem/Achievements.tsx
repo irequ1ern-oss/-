@@ -6,7 +6,7 @@ import { awardsFor, categories, levelFor, type Badge } from './awards';
 import { Olympus } from './Olympus';
 import './achievements.css';
 
-function Medal({ badge: b }: { badge: Badge }) {
+export function Medal({ badge: b }: { badge: Badge }) {
   return (
     <span
       aria-hidden="true"

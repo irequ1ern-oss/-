@@ -1,6 +1,7 @@
 """Group 218. Unknown dates remain unscheduled until published."""
 import os
 import json
+from datetime import date, timedelta
 
 LAST = "2026-12-24"
 FIRST = "2027-01-12"
@@ -29,24 +30,59 @@ def is_personal_owner(user):
     return bool(owner and user and role(user) == "Owner" and user["username"].casefold() == owner.casefold())
 
 
-def placement(db, uid):
+def placement(db, uid, *, with_route=False):
     row = db.execute("SELECT body FROM entries WHERE user_id=? AND kind='placement' AND id='default'",
                      (uid,)).fetchone()
     if row:
-        return json.loads(row[0])
+        plan = json.loads(row[0])
+        if not with_route:
+            for key in ("to_site", "from_site", "route_note"):
+                plan.pop(key, None)
+        return plan
     # A preference belongs only to the configured owner, never to the group.
     user = db.execute("SELECT username,owner,admin FROM users WHERE id=?", (uid,)).fetchone()
     selected = is_personal_owner(user)
     return {"shift": "2" if selected else "", "days": []}
 
 
-def describe(db, uid, day, slots):
+def upcoming(db, plan, today):
+    """Five personal dates, subject to the same calendar overrides as the journal."""
+    first = date.fromisoformat(FIRST)
+    since = date.fromisoformat(plan.get("since") or FIRST)
+    until = date.fromisoformat(plan["until"]) if plan.get("until") else date.max
+    start = max(today, first, since)
+    candidates = [first] if today <= first else []
+    if plan.get("days") and start <= until:
+        for offset in range(min(56, (until - start).days + 1)):
+            day = start + timedelta(days=offset)
+            if day != first and DAYS[day.weekday()] in plan["days"]:
+                candidates.append(day)
+    if not candidates:
+        return []
+    from .calendar import base_day
+    published = {row[0] for row in db.execute(
+        "SELECT date FROM public_calendar WHERE date BETWEEN ? AND ?",
+        (str(candidates[0]), str(candidates[-1])),
+    )}
+    result = []
+    for day in candidates:
+        if str(day) not in published and status(day, base_day(day), None, plan) == "practice":
+            result.append(str(day))
+            if len(result) == 5:
+                break
+    return result
+
+
+def describe(db, uid, day, slots, *, schedule_from=None):
     if not enabled():
         return None
-    plan = placement(db, uid)
+    plan = placement(db, uid, with_route=schedule_from is not None)
     row = db.execute("SELECT body FROM public_calendar WHERE date=?", (str(day),)).fetchone()
     state = status(day, slots, json.loads(row[0]) if row else None, plan)
-    return dict(last=LAST, first=FIRST, status=state, plan=plan)
+    result = dict(last=LAST, first=FIRST, status=state, plan=plan)
+    if schedule_from is not None:
+        result["upcoming"] = upcoming(db, plan, schedule_from)
+    return result
 
 
 def status(day, slots, raw, plan):

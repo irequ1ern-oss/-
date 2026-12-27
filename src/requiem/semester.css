@@ -25,3 +25,32 @@
 .ny-semester {display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;margin:.6rem 0;font-size:.86rem;color:var(--rose)}
 @media(prefers-reduced-motion:no-preference){.rq-shell:not(.still) .ny-brief{animation:ny-advice-in .32s ease-out}}
 @keyframes ny-advice-in{from{opacity:0;transform:translateY(-8px)}}
+.ny-plan .ns-form {display:grid;min-width:0;margin:0;gap:.8rem;border:1px solid var(--line);border-radius:1.15rem;padding:.9rem;}
+.ns-form legend {padding:0 .4rem;color:var(--rose);}
+.ns-form .ny-times {display:flex;flex-wrap:wrap;gap:.55rem;}
+.ns-form label {min-width:0;flex:1}
+.ns-form small {line-height:1.5;color:var(--muted)}
+.rq-shell .ny-shift {margin:1rem 0 .45rem;border-block:1px solid var(--line);padding:.9rem 0;font-variant-numeric:tabular-nums}
+.ns-clock,.ns-clock span,.rq-shell .ny-term .ns-route {display:flex;align-items:center;gap:.4rem}
+.ns-clock {justify-content:space-between;flex-wrap:wrap;font-size:.92rem;color:var(--rose)}
+.ns-clock b {font-weight:550;color:var(--ink);font-size:1.06rem}
+.ns-rail {list-style:none;padding:0;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;margin:1.1rem 0 .05rem;}
+.ns-rail li {position:relative;text-align:center;padding-top:.87rem;font-size:.78rem;color:var(--muted);}
+.ns-rail li::after,.ns-rail li:not(:last-child)::before {content:"";position:absolute;top:0;left:50%}
+.ns-rail li:not(:last-child)::before {width:100%;height:1px;background:#ffced537}
+.ns-rail li::after {width:.42rem;height:.42rem;border-radius:50%;background:#86707d;transform:translate(-50%,-45%);box-shadow:0 0 0 3px #20141d}
+.ns-rail [aria-current]::after {background:#ffe5ef;box-shadow:0 0 0 4px #b33a5c60,0 0 13px #fa5c97;}
+.ns-rail li[data-past=true]::before,.ns-rail [data-past=true]::after {background:#ce7188}
+.ns-rail b {display:block;color:var(--ink);font-weight:520;font-size:clamp(.9rem,4.1vw,1.08rem);margin-top:.22rem}
+.ns-rail [aria-current] b {color:var(--rose)}
+.rq-shell .ny-term .ns-route {color:var(--muted);font-size:.875rem;overflow-wrap:anywhere;margin:.85rem 0 .5rem}
+.ns-route svg {flex:none}
+.ns-next {display:flex;gap:.3rem;flex-wrap:wrap;margin:.8rem 0 .3rem}
+.rq-shell .ny-term .ns-next button {flex:1;display:grid;justify-items:center;gap:.15rem;min-width:44px;padding:.35rem 0;min-height:48px;border-radius:.72rem;font-size:.81rem;background:#efb9cb0a;color:var(--ink);border:1px solid var(--line);font-variant-numeric:tabular-nums}
+.ns-next span {text-transform:capitalize;color:var(--muted);font-size:.75rem}
+.rq-shell .ny-term .ns-next [aria-pressed=true] {border-color:#e884a5;background:#9c284545}
+.rq-shell .ny-term:has(:is(.ny-shift,.ns-next,.ns-route)) .ny-change-shift {margin-left:0;}
+
+.rq-shell .ns-form textarea {width:100%;min-width:0;font:inherit;color:var(--ink);resize:vertical;line-height:1.45;overflow-wrap:anywhere}
+.rq-shell .ny-plan .ny-weekdays button {min-width:34px;min-height:44px}
+@media (max-width:356px){.rq-shell .ny-plan .ny-weekdays {gap:.22rem}}

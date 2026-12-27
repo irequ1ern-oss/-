@@ -1,3 +1,6 @@
+import { ProfileSummary } from './ProfileSky';
+import { Directory, type DirectoryView } from './Directory';
+import { useFeedback } from './motion';
 import { Practice, Advice } from './Semester';
 import { AiUsage } from './AiUsage';
 import { Sheet } from './Sheet';
@@ -24,7 +27,6 @@ import {
   Reports,
   Simulator,
   Transit,
-  Twin,
   type Runner,
 } from './Tools';
 import { MemoryReview } from './Resources';
@@ -43,6 +45,7 @@ import { LessonTimer } from './LessonTimer';
 import { Statistics, type Review } from './Statistics';
 import { Profile } from './Profile';
 import './overview.css';
+import './motion.css';
 export default function Account({
   u,
   logout,
@@ -51,6 +54,7 @@ export default function Account({
   logout: () => void;
 }) {
   const [question, prefill] = useState('');
+  useFeedback();
   const initial = 'desk',
     [page, go] = useState(location.hash.slice(1) || initial),
     [day, date] = useState(() => moscowClock().date),
@@ -111,6 +115,7 @@ export default function Account({
   const statsDays =
     period?.preference === defaultDays ? period.days : defaultDays;
 
+  const directory = useRef<DirectoryView | null>(null);
   const [review, resume] = useState<Review>();
   const [fromStats, cameFromStats] = useState(false);
   const position = useRef<number | null>(null);
@@ -122,6 +127,7 @@ export default function Account({
   const previous = useRef('desk');
   const navigate = (k: string, view?: Review) => {
     if (k === 'room' && selected !== 'room') previous.current = selected;
+    if (k === 'subjects') directory.current = null;
     showArchive(false);
     if (k !== 'calendar') selectLesson(null);
     if (k === 'desk' && selected === 'desk') date(moscowClock().date);
@@ -462,6 +468,11 @@ export default function Account({
             navigate={navigate}
             logout={realLogout}
             busy={busy}
+            summary={
+              d && (
+                <ProfileSummary d={d} length={statsDays} navigate={navigate} />
+              )
+            }
             practice={d && <Practice d={d} reload={reload} />}
           >
             {d ? (
@@ -660,8 +671,19 @@ export default function Account({
             )}
             {selected === 'subjects' && (
               <>
-                <Twin d={d} edit={edit} />
-                {records(['grade', 'teacher', 'observation', 'critical'])}
+                <Directory
+                  d={d}
+                  edit={edit}
+                  initial={directory.current}
+                  journal={(when, start, view) => {
+                    directory.current = view;
+                    openLesson(when, start);
+                  }}
+                />
+                <details class="dir-archive">
+                  <summary>Оценки, заметки и правила</summary>
+                  {records(['grade', 'teacher', 'observation', 'critical'])}
+                </details>
               </>
             )}
             {selected === 'chronos' && (

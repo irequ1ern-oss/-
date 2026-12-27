@@ -1,3 +1,4 @@
+import { ShiftBoard } from './ShiftBoard';
 import { Nightscape } from './Nightscape';
 import { useState } from 'preact/hooks';
 import { addDays } from '../core/time';
@@ -115,12 +116,8 @@ export function TermPanel({
   const holiday = term.status === 'break';
   const practice = term.status === 'practice';
   const { plan, first } = term;
-  const [date, month] = dayName(first).split(' ');
-  const shift = plan.shift ? 'Смена ' + plan.shift : 'Смена не выбрана';
-  const time = plan.start
-    ? plan.start + (plan.end ? '–' + plan.end : '')
-    : 'Время уточняется';
-  const title = plan.title?.trim() || 'Практика на заводе';
+  const upcoming =
+    holiday || practice || (!!term.upcoming?.length && d.date === d.today);
   return (
     <section
       class={
@@ -131,37 +128,8 @@ export function TermPanel({
     >
       {!summary && <h2>{holiday ? 'Каникулы' : dayName(d.date)}</h2>}
       {!summary && holiday && <p>{untilBreakEnds(first)}</p>}
-      {holiday ? (
-        <button class="ny-practice" onClick={() => select(first)}>
-          <span class="ny-practice-date">
-            <b>{date}</b>
-            {month}
-          </span>
-          <span class="ny-practice-text">
-            <strong>{title}</strong>
-            <small>
-              {shift}
-              {plan.shift && ' · ' + time}
-            </small>
-          </span>
-          <Icon name="caret-right" size={17} />
-        </button>
-      ) : practice ? (
-        <article class="ny-event">
-          <div class="ny-event-symbol">
-            <Icon name="factory" size={23} />
-          </div>
-          <div>
-            {!summary && (
-              <small>
-                {shift}
-                {plan.shift && ' · ' + time}
-              </small>
-            )}
-            <h3>{title}</h3>
-            <p>Пока расписание не опубликовано, пропуски не начисляются.</p>
-          </div>
-        </article>
+      {upcoming ? (
+        <ShiftBoard d={d} term={term} select={select} summary={summary} />
       ) : (
         <p>Пока расписание не опубликовано, пропуски не начисляются.</p>
       )}

@@ -1,3 +1,5 @@
+import { haptic } from '../ui/haptics';
+import { staticMotion } from './motion';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
 import { api, type Identity } from './client';
@@ -110,6 +112,12 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
   const [person, view] = useState<Person | null>(null);
   const [notice, notify] = useState('');
   const target = useRef<number | null>(null);
+  const loadedTop = useRef<number | null>(null);
+  const arrival = useRef<number | null>(null);
+  const firstUnread = useRef<number | null>(null);
+  const [unread, setUnread] = useState(0);
+  const [reaction, pendingReaction] = useState<number | null>(null);
+  const posting = useRef(false);
   const swipe = useRef<{ id: number; x: number; y: number; dx: number } | null>(
     null,
   );
@@ -161,6 +169,16 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
         seen.current = Math.max(seen.current, p.last);
         if (p.messages) {
           known = p.version;
+          if (!cursor && loadedTop.current === null && p.unread)
+            firstUnread.current =
+              p.messages.find((m) => !m.mine && m.id > p.last)?.id ?? null;
+          const top = p.messages.at(-1)?.id ?? 0;
+          if (!cursor && !pin.current) setUnread(p.unread);
+          arrival.current =
+            !cursor && loadedTop.current !== null && top > loadedTop.current
+              ? top
+              : null;
+          loadedTop.current = top;
           more(!!p.older);
           display(p.messages);
         }
@@ -170,6 +188,7 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
     });
   }, [username, cursor, revision]);
   function jump() {
+    setUnread(0);
     pin.current = true;
     showDown(false);
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
@@ -179,6 +198,7 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
     if (!el) return;
     pin.current = el.scrollHeight - el.scrollTop - el.clientHeight < 35;
     showDown(!pin.current);
+    if (pin.current) setUnread(0);
   }
   useLayoutEffect(() => {
     if (pin.current) jump();
@@ -240,6 +260,10 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
     };
   }, []);
   function changePage(next: number[]) {
+    loadedTop.current = null;
+    arrival.current = null;
+    firstUnread.current = null;
+    setUnread(0);
     pin.current = true;
     showDown(false);
     load(true);
@@ -256,7 +280,8 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
     box.current?.focus({ preventScroll: true });
   }
   async function send() {
-    if (!input.trim() || busy) return;
+    if (!input.trim() || busy || posting.current) return;
+    posting.current = true;
     work(true);
     fail('');
     try {
@@ -275,6 +300,7 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
     } catch (e) {
       fail((e as Error).message);
     } finally {
+      posting.current = false;
       work(false);
     }
   }
@@ -303,6 +329,9 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
       fail((e as Error).message);
     }
   }
+  useLayoutEffect(() => {
+    if (reply) focus();
+  }, [reply]);
   function respond(m: Message) {
     if (busy) return;
     quote(m);
@@ -312,6 +341,8 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
     focus();
   }
   async function react(m: Message, emoji: string) {
+    if (reaction !== null) return;
+    pendingReaction(m.id);
     pick(null);
     const pressed = m.reactions?.some((r) => r.mine && r.emoji === emoji);
     try {
@@ -323,6 +354,8 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
       update();
     } catch (e) {
       notify((e as Error).message);
+    } finally {
+      pendingReaction(null);
     }
   }
   function locate(id: number) {
@@ -332,6 +365,12 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
     if (!row) return false;
     row.scrollIntoView({ block: 'center' });
     position();
+    if (staticMotion(row) || !row.animate) {
+      row
+        .querySelector<HTMLButtonElement>('.room-content')
+        ?.focus({ preventScroll: true });
+      return true;
+    }
     row.animate(
       [
         { boxShadow: '0 0 0 2px var(--rose)' },
@@ -359,6 +398,34 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
   return (
     <section ref={screen} class="room" aria-label="Общий чат">
       <header class="room-head">
+        <span class="ny-light" aria-hidden="true" />
+        <svg
+          class="room-night"
+          aria-hidden="true"
+          viewBox="0 0 400 72"
+          preserveAspectRatio="xMidYMid slice"
+        >
+          <g stroke="#ffb5ce" fill="none" stroke-width=".58" opacity=".34">
+            <path d="M-20 62 47 49 90 14 112 27 139 5M240 -7 303 21 326 10 362 50 402 54" />
+            <path
+              d="M-6 69Q33 78 102 37T202 -12M198 94Q345 60 401 4"
+              opacity=".6"
+            />
+          </g>
+          <g fill="#ffd7d9">
+            {[
+              [47, 49],
+              [90, 14],
+              [112, 27],
+              [139, 5],
+              [303, 21],
+              [326, 10],
+              [362, 50],
+            ].map(([x, y]) => (
+              <circle cx={x} cy={y} r="1.18" />
+            ))}
+          </g>
+        </svg>
         <button aria-label="Назад" onClick={back}>
           <Icon name="caret-left" size={23} />
         </button>
@@ -425,7 +492,14 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
               stamp.getTime() - Date.parse(prev.posted) > 300000;
             return (
               <div key={m.id}>
-                {newDay && <div class="room-date">{day}</div>}
+                {newDay && (
+                  <div class="room-date">
+                    <span>{day}</span>
+                  </div>
+                )}
+                {m.id === firstUnread.current && (
+                  <div class="room-unread">Новые сообщения</div>
+                )}
                 <div
                   class={
                     'room-row' +
@@ -454,6 +528,8 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
                   <div
                     class="room-msg"
                     data-msg={m.id}
+                    data-arrival={m.id === arrival.current}
+                    aria-busy={reaction === m.id}
                     onPointerDown={(e) => {
                       if (!e.isPrimary || e.button !== 0) return;
                       swipe.current = {
@@ -479,7 +555,9 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
                         el.classList.add('swiping');
                       }
                       start.dx = Math.max(0, dx);
+                      if (dx >= 54 && !el.classList.contains('ready')) haptic();
                       el.classList.toggle('ready', dx >= 54);
+                      if (staticMotion(el)) return;
                       el.style.transform =
                         'translateX(-' + Math.min(78, start.dx) + 'px)';
                     }}
@@ -550,6 +628,9 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
                       <time dateTime={m.posted}>
                         {m.waiting ? 'NYX думает · ' : ''}
                         {clock.format(stamp)}
+                        {m.mine && (
+                          <Icon name="check" size={14} label="Отправлено" />
+                        )}
                       </time>
                     </button>
                     {m.mine && m.failed && (
@@ -567,10 +648,13 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
                         {m.reactions.map((r) => (
                           <button
                             key={r.emoji}
+                            disabled={reaction !== null}
                             aria-pressed={r.mine}
                             onClick={() => react(m, r.emoji)}
                           >
-                            {r.emoji} {r.count}
+                            <span key={r.count}>
+                              {r.emoji} {r.count}
+                            </span>
                           </button>
                         ))}
                       </div>
@@ -596,17 +680,24 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
             class="room-down"
             onClick={() => (cursor ? changePage([]) : jump())}
           >
-            {cursor ? 'К последним' : 'Вниз'}{' '}
+            {cursor ? 'К последним' : unread ? 'Новые · ' + unread : 'Вниз'}{' '}
             <Icon name="caret-down" size={15} />
           </button>
         )}
         {reply && (
-          <div class="room-context">
-            <span class="room-quote">
+          <div class="room-context" key={reply.id}>
+            <Icon name="arrow-u-up-left" size={20} />
+            <button
+              type="button"
+              class="room-quote"
+              onClick={() => visit(reply.id)}
+              aria-label={'К сообщению · ' + name(reply)}
+            >
               <b>{name(reply)}</b>
               {reply.text}
-            </span>
+            </button>
             <button
+              disabled={busy}
               aria-label="Убрать цитату"
               onClick={() => {
                 nonce.current = '';
@@ -643,11 +734,15 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
             readOnly={busy}
             maxLength={2000}
             aria-label="Сообщение в общий чат"
-            placeholder="Сообщение"
+            placeholder={reply ? 'Твой ответ' : 'Сообщение'}
             value={input}
             onInput={(e) => edit(e.currentTarget.value)}
             onKeyDown={(e) => {
-              if (
+              if (e.key === 'Escape' && reply && !busy && !e.isComposing) {
+                e.preventDefault();
+                nonce.current = '';
+                quote(null);
+              } else if (
                 e.key === 'Enter' &&
                 !e.shiftKey &&
                 !e.isComposing &&
@@ -660,11 +755,16 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
           />
           <button
             class="room-send"
+            aria-busy={busy}
             type="submit"
             aria-label="Отправить в общий чат"
             disabled={busy || !input.trim()}
           >
-            <Icon name="arrow-right" size={22} />
+            {busy ? (
+              <Icon name="hourglass" size={20} />
+            ) : (
+              <Icon name="arrow-right" size={22} />
+            )}
           </button>
         </form>
         <small class="room-privacy">
@@ -695,6 +795,7 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
                 {emojis.map((emoji) => (
                   <button
                     key={emoji}
+                    disabled={reaction !== null}
                     aria-pressed={
                       !!current.reactions?.some(
                         (r) => r.emoji === emoji && r.mine,

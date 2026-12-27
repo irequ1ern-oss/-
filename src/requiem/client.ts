@@ -115,10 +115,11 @@ export interface StudyEvent {
 export type Placement = {
   shift:string; days:string[]; title?:string; start?:string|null; end?:string|null;
   since?:string; until?:string|null;
+  to_site?:number|null; from_site?:number|null; route_note?:string;
 };
 export interface Desk {
   model_hints_default?:boolean;
-  semester?: {first:string; last:string; status:'pending'|'break'|'practice'|'off'|'scheduled'; plan:Placement}|null;
+  semester?: {first:string; last:string; status:'pending'|'break'|'practice'|'off'|'scheduled'; plan:Placement; upcoming?:string[]}|null;
   events?: StudyEvent[];
   changed_days?: string[];
   substitutions?: { changes: Substitution[]; url: string | null; updated: string; reminder?: string } | null;

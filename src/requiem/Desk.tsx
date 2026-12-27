@@ -1,3 +1,4 @@
+import { useDateSwipe } from './motion';
 import { commute } from './Commute';
 import { HomeJourney } from './HomeJourney';
 import { MiniAttendance } from './Statistics';
@@ -139,6 +140,7 @@ export function Dashboard({
   openLesson: (start: string) => void;
 }) {
   const clock = useClock();
+  const gesture = useDateSwipe(requested, select, 1, d.date);
   const changing = requested !== d.date;
   const { hidden } = layout(d);
   const route = commute(d);
@@ -177,7 +179,8 @@ export function Dashboard({
           Загружаю расписание…
         </div>
       )}
-      <div class="rq-cover" data-live={live} inert={changing}>
+      <div class="rq-cover" {...gesture} data-live={live} inert={changing}>
+        <span class="ny-light" aria-hidden="true" />
         <DaySky moon={!live} />
         <Silk />
         <h1 class="ny-day-label">

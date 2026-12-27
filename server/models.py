@@ -335,6 +335,9 @@ class Placement(Model):
     since: date = date(2027, 1, 12)
     until: date | None = None
     title: str = Field(default="", max_length=100)
+    to_site: Annotated[int, Field(ge=0, le=720)] | None = None
+    from_site: Annotated[int, Field(ge=0, le=720)] | None = None
+    route_note: str = Field(default="", max_length=160)
 
     @model_validator(mode="after")
     def check_plan(self):

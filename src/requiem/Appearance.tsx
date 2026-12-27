@@ -1,3 +1,4 @@
+import { haptic, setTouch, touchEnabled } from '../ui/haptics';
 import { useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
 import { api, type Entry, type Desk, type Identity } from './client';
@@ -24,6 +25,7 @@ export function Settings({
   const [hints, toggle] = useState(entry?.data.daily_hints !== false);
   const [days, period] = useState(Number(entry?.data.stats_days ?? 28));
   const [tasks, compare] = useState(!!entry?.data.workload_lab);
+  const [touch, toggleTouch] = useState(touchEnabled);
   const [motion, reduce] = useState(!!entry?.data.reduced_motion);
   const [busy, work] = useState(false),
     [message, say] = useState('');
@@ -151,6 +153,22 @@ export function Settings({
       <div class="ny-device">
         <h3>На устройстве</h3>
         <div class="pf-list">
+          {typeof navigator.vibrate === 'function' && (
+            <label>
+              Тактильный отклик
+              <input
+                type="checkbox"
+                role="switch"
+                checked={touch}
+                onChange={(e) => {
+                  const on = e.currentTarget.checked;
+                  setTouch(on);
+                  toggleTouch(on);
+                  if (on) haptic();
+                }}
+              />
+            </label>
+          )}
           <button onClick={() => navigate('oracle')}>
             <Icon name="bell" />
             Уведомления
