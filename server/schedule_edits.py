@@ -80,6 +80,9 @@ def save(db, uid, day, version, raw, new, reason, **event):
         audit(db, uid, "calendar", detail)
     db.execute("INSERT INTO schedule_history(day,author_id,at,move_id,detail) VALUES(?,?,?,?,?)",
                (str(day), uid, now(), event.get("move_id"), json.dumps(detail, ensure_ascii=False)))
+    # Invalidate queued reminders even if the recipient opted out of change alerts.
+    db.execute("""DELETE FROM push_queue WHERE notice IN
+                  (SELECT id FROM notices WHERE target_day=? AND event LIKE 'nyx:%')""", (str(day),))
     db.execute(
         "INSERT OR REPLACE INTO public_calendar VALUES(?,?,?,?)",
         (str(day), version + 1, json.dumps(new, ensure_ascii=False), now()),

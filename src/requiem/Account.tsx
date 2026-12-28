@@ -45,6 +45,9 @@ import { Statistics, type Review } from './Statistics';
 import { Profile } from './Profile';
 import './overview.css';
 import './motion.css';
+import './polish.css';
+import { useRouteMotion } from './routeMotion';
+import { refreshClock } from './useClock';
 export default function Account({
   u,
   logout,
@@ -86,7 +89,7 @@ export default function Account({
     u.permissions.accounts || u.permissions.schedule || u.permissions.catalog;
   const valid = Object.keys(sections).filter((k) => k !== 'admin' || canAdmin);
   const selected =
-    page === 'oracle/received'
+    page === 'oracle/received' || page === 'oracle/rules'
       ? 'oracle'
       : ['academy', 'journal'].includes(page)
         ? 'calendar'
@@ -132,6 +135,7 @@ export default function Account({
     selectLesson({ day: when, start });
     navigate('calendar', view);
   };
+  const remember = useRouteMotion(selected);
   const previous = useRef('desk');
   const navigate = (k: string, view?: Review) => {
     if (
@@ -156,8 +160,12 @@ export default function Account({
     if (k === 'subjects') directory.current = null;
     showArchive(false);
     if (k !== 'calendar') selectLesson(null);
-    if (k === 'desk' && selected === 'desk') date(moscowClock().date);
+    if (k === 'desk' && selected === 'desk') {
+      date(moscowClock().date);
+      refreshClock();
+    }
     if (selected !== k) {
+      remember(k);
       // Only view preferences and coordinates, never the underlying records.
       history.replaceState(
         {
@@ -265,6 +273,7 @@ export default function Account({
   useEffect(() => {
     const nav = () => {
         const next = location.hash.slice(1) || initial;
+        remember(next);
         const saved = history.state?.nyx;
         if (saved?.day) date(saved.day);
         if (saved?.view)
@@ -298,7 +307,7 @@ export default function Account({
       removeEventListener('keydown', key);
       removeEventListener('online', online);
     };
-  }, [reload, initial, defaultDays, menu]);
+  }, [reload, initial, defaultDays, menu, selected]);
   useEffect(() => {
     if (!d?.calendar_revision) return;
     const controller = new AbortController();
@@ -748,7 +757,7 @@ export default function Account({
             )}
             {selected === 'oracle' && (
               <Inbox
-                key={d.date}
+                key={d.date + page}
                 {...props}
                 travel={() => navigate('transit')}
                 journal={(when) => {
@@ -756,8 +765,14 @@ export default function Account({
                   navigate('calendar');
                 }}
               >
-                <PushControl />
-                {records(['rule'])}
+                <PushControl d={d} />
+                <details
+                  class="nt-disclosure nx-rules"
+                  open={d.records.some((e) => e.kind === 'rule')}
+                >
+                  <summary>Свои напоминания</summary>
+                  {records(['rule'])}
+                </details>
               </Inbox>
             )}
             {selected === 'shay' &&

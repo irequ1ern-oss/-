@@ -1,3 +1,6 @@
+import { primary, dockIndex, dockPosition, releaseTab } from './routeMotion';
+import { haptic } from '../ui/haptics';
+import { staticMotion } from './motion';
 import { clean, directoryData } from './directoryData';
 import type { DirectoryView } from './Directory';
 import { useMemo, useRef, useState } from 'preact/hooks';
@@ -50,7 +53,6 @@ const aliases: Record<string, string> = {
   tasks: 'задания дедлайны домашние работы сроки',
   workshop: 'вибрация движение офлайн',
 };
-const primary = ['desk', 'calendar', 'shay', 'stats', 'tools'];
 type Navigate = (id: string) => void;
 function AssistantMark() {
   return (
@@ -123,11 +125,128 @@ export function Dock({
   selected: string;
   navigate: Navigate;
 }) {
-  const parent = primary.includes(selected) ? selected : 'tools';
+  const index = dockIndex(selected);
+  const parent = primary[index];
+  const gesture = useRef<{
+    id: number;
+    start: number;
+    y: number;
+    left: number;
+    step: number;
+    last: number;
+    time: number;
+    velocity: number;
+    moving: boolean;
+    tick: number;
+    snap: boolean;
+  } | null>(null);
+  const suppress = useRef(false);
+  function reset(node: HTMLElement) {
+    gesture.current = null;
+    node.removeAttribute('data-slide');
+    node.style.removeProperty('--slide');
+    node.querySelector('[data-point]')?.removeAttribute('data-point');
+  }
+  function finish(e: PointerEvent) {
+    const g = gesture.current;
+    if (!g || g.id !== e.pointerId) return;
+    const node = e.currentTarget as HTMLElement;
+    reset(node);
+    if (!g.moving) return;
+    suppress.current = true;
+    if (e.type !== 'pointerup' || Math.abs(e.clientY - g.y) > 78) return;
+    const next = releaseTab(
+      dockPosition(e.clientX, g.left, g.step),
+      g.snap || e.timeStamp - g.time > 85 ? 0 : g.velocity,
+    );
+    if (primary[next] !== selected) {
+      if (next !== g.tick) haptic();
+      navigate(primary[next]);
+    }
+  }
   return (
     <nav
       class="rq-dock"
-      style={{ '--tab': primary.indexOf(parent) }}
+      style={{ '--tab': index }}
+      onPointerDown={(e) => {
+        if (!e.isPrimary || e.button !== 0) return;
+        suppress.current = false;
+        const el = e.currentTarget,
+          r = el.querySelector('button')!.getBoundingClientRect();
+        const pos = dockPosition(e.clientX, r.left, r.width);
+        gesture.current = {
+          id: e.pointerId,
+          start: e.clientX,
+          y: e.clientY,
+          left: r.left,
+          step: r.width,
+          last: pos,
+          time: e.timeStamp,
+          velocity: 0,
+          moving: false,
+          tick: index,
+          snap: staticMotion(el),
+        };
+      }}
+      onPointerMove={(e) => {
+        const g = gesture.current;
+        if (!g || g.id !== e.pointerId || !e.buttons) return;
+        const node = e.currentTarget;
+        if (!g.moving) {
+          if (Math.abs(e.clientX - g.start) < 8) return;
+          if (Math.abs(e.clientY - g.y) > Math.abs(e.clientX - g.start))
+            return reset(node);
+          g.moving = true;
+          node.setPointerCapture(e.pointerId);
+          node.dataset.slide = '';
+        }
+        const value = dockPosition(e.clientX, g.left, g.step);
+        const tick = Math.round(value);
+        g.velocity = (value - g.last) / Math.max(1, e.timeStamp - g.time);
+        g.time = e.timeStamp;
+        g.last = value;
+        node.style.setProperty('--slide', String(g.snap ? tick : value));
+        if (tick !== g.tick) {
+          node.querySelector('[data-point]')?.removeAttribute('data-point');
+          node.children[tick]?.setAttribute('data-point', '');
+          g.tick = tick;
+          haptic();
+        }
+      }}
+      onLostPointerCapture={(e) => {
+        if (e.target === e.currentTarget && gesture.current?.moving) finish(e);
+      }}
+      onPointerCancel={finish}
+      onPointerUp={finish}
+      onClickCapture={(e) => {
+        if (e.detail && suppress.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          suppress.current = false;
+        }
+      }}
+      onKeyDown={(e) => {
+        if (e.altKey || e.ctrlKey || e.metaKey) return;
+        const i = Array.from(e.currentTarget.children).indexOf(
+          e.target as Element,
+        );
+        const next =
+          e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? 4
+              : e.key === 'ArrowRight'
+                ? (i + 1) % 5
+                : e.key === 'ArrowLeft'
+                  ? (i + 4) % 5
+                  : null;
+        if (next === null) return;
+        e.preventDefault();
+        (e.currentTarget.children[next] as HTMLElement).focus({
+          preventScroll: true,
+        });
+        if (primary[next] !== selected) navigate(primary[next]);
+      }}
       aria-label="Основная навигация"
     >
       {primary.map((id) => (
@@ -240,39 +359,65 @@ export function Search({
           matches(Object.values(r.data).join(' ')),
       )
       .slice(0, 12) ?? [];
+  const quick = actions.filter(([label]) => matches(label));
+  const empty =
+    !links.length &&
+    !matchesInDirectory.length &&
+    !results.length &&
+    !quick.length;
   return (
     <Sheet title="Поиск и команды" close={close}>
-      <input
-        autoFocus
-        ref={input}
-        onKeyDown={step}
-        type="search"
-        aria-label="Поиск"
-        placeholder="Раздел, действие или запись"
-        value={q}
-        onInput={(e) => query(e.currentTarget.value)}
-      />
-      <div class="menu-links" ref={list} onKeyDown={step}>
-        {actions
-          .filter(([label]) => matches(label))
-          .map(([label, fn]) => (
-            <button
-              key={label}
-              onClick={() => {
-                close();
-                fn();
-              }}
-            >
-              <Icon name="plus" size={18} />
-              {label}
-            </button>
-          ))}
-        {links.map((k) => (
-          <button key={k} onClick={() => navigate(k)}>
-            <Icon name={icons[k]} size={18} />
-            {sections[k]}
-          </button>
-        ))}
+      <div class="nx-find">
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          aria-hidden="true"
+        >
+          <circle cx="10" cy="10" r="7" />
+          <path d="M15 15l6 6" />
+        </svg>
+        <input
+          autoFocus
+          ref={input}
+          onKeyDown={step}
+          type="search"
+          aria-label="Поиск"
+          placeholder="Предмет, человек, задача…"
+          value={q}
+          onInput={(e) => query(e.currentTarget.value)}
+        />
+      </div>
+      <div class="nx-matches" ref={list} onKeyDown={step}>
+        {!!quick.length && (
+          <div class="nx-shortcuts">
+            {quick.map(([label, fn]) => (
+              <button
+                key={label}
+                onClick={() => {
+                  close();
+                  fn();
+                }}
+              >
+                <Icon
+                  name={
+                    label === 'Новая задача'
+                      ? 'plus'
+                      : label === 'Отметить урок'
+                        ? 'check-square'
+                        : 'pencil-simple'
+                  }
+                  size={22}
+                />
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {!!matchesInDirectory.length && <h3>Дисциплины и преподаватели</h3>}
         {matchesInDirectory.slice(0, 8).map(({ target, title }) => (
           <button
             key={target.kind + target.key}
@@ -284,11 +429,12 @@ export function Search({
                   ? 'chalkboard-teacher'
                   : 'book-bookmark'
               }
-              size={18}
+              size={20}
             />
             {title}
           </button>
         ))}
+        {!!results.length && <h3>Записи</h3>}
         {results.map((r) => (
           <button
             key={r.kind + r.id}
@@ -297,21 +443,48 @@ export function Search({
               edit(r.kind, r.id);
             }}
           >
-            {String(
-              r.data.title ||
-                (r.data.number && 'Рейс № ' + r.data.number) ||
-                r.data.text ||
-                r.data.content ||
-                titles[r.kind] ||
-                r.kind,
-            ).slice(0, 80)}
+            <Icon
+              name={r.kind === 'task' ? 'check-square' : 'note'}
+              size={19}
+            />
+            <span>
+              {String(
+                r.data.title ||
+                  (r.data.number && 'Рейс № ' + r.data.number) ||
+                  r.data.text ||
+                  r.data.content ||
+                  titles[r.kind] ||
+                  r.kind,
+              ).slice(0, 80)}
+              <small>
+                {titles[r.kind]}
+                {r.data.due &&
+                  ' · ' + String(r.data.due).split('-').reverse().join('.')}
+              </small>
+            </span>
           </button>
         ))}
+        {!!links.length && (
+          <>
+            <h3>Разделы</h3>
+            <div class="nx-links">
+              {links.map((k) => (
+                <button key={k} onClick={() => navigate(k)}>
+                  <Icon name={icons[k]} size={19} />
+                  {sections[k]}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        {empty && (
+          <div class="nx-nothing" role="status">
+            <Icon name="moon-stars" size={36} />
+            <strong>Совпадений нет</strong>
+            <span>Попробуй часть названия или фамилии.</span>
+          </div>
+        )}
       </div>
-      {!links.length &&
-        !matchesInDirectory.length &&
-        !results.length &&
-        !actions.some(([label]) => matches(label)) && <p>Совпадений нет.</p>}
     </Sheet>
   );
 }

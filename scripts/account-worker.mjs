@@ -40,8 +40,11 @@ self.addEventListener('fetch',e=>{
  e.respondWith(caches.open(NAME).then(async c=>(await c.match(u.pathname))||fetch(e.request)));
 });
 self.addEventListener('push',e=>{
- let title='Уведомление NYX';let id='oracle';try{const data=e.data.json();title=data.title;id=String(data.id);}catch{}
- e.waitUntil(self.registration.showNotification(title,{tag:id,body:'Открыть уведомления'}));
+ let payload={};
+ try{payload=e.data.json()||{}}catch{}
+ const expired=payload.expires && Date.now() >= payload.expires*1000;
+ const body=expired?'Проверь события в NYX':payload.body||'Открыть уведомления';
+ e.waitUntil(self.registration.showNotification('NYX',{tag:'nyx-'+(payload.id||'oracle'),body,icon:'/account/symbol.svg',lang:'ru'}));
 });
 self.addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(self.clients.openWindow('/account/#oracle/received'));});
 `;

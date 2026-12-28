@@ -264,7 +264,12 @@ class StreamTest(TestCase):
                 asyncio.run(check_primary_route())
             self.assertTrue(any("primary model paid" in line for line in logs.output))
             self.assertEqual(sum("answer verified" in line for line in logs.output), 2)
-            self.assertEqual(len(requests[0]), 1)
+            self.assertEqual(requests, [[
+                dict(role="system", content="Тестовый профиль. Моя цель на сегодня — семь задач."),
+                dict(role="user", content="Сегодня я уже выполнил две задачи."),
+                dict(role="assistant", content="Учла."),
+                dict(role="user", content="Сколько ещё до моей цели? Ответь только цифрой. Не используй инструменты."),
+            ]])
             self.assertEqual(self.c.get("/api/ai/history").json(), [])
 
     def test_free_reasoning_only_then_text_charges_both_once(self):

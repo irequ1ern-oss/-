@@ -18,7 +18,9 @@ export function LessonTimer({
   records: Entry[];
   openLesson: (start: string) => void;
 }) {
-  const clock = useClock(true);
+  const minute = useClock();
+  const active = lessonClock(lessons, date, minute);
+  const clock = useClock(!!active && active.seconds <= 3600);
   const [open, show] = useState(false);
   const current = lessonClock(lessons, date, clock);
   if (!current) return null;
@@ -30,7 +32,9 @@ export function LessonTimer({
         onClick={() => show(true)}
         aria-label={
           current.label +
-          ' · ' + value + ' · ' +
+          ' · ' +
+          value +
+          ' · ' +
           current.lesson.title +
           ' · ' +
           roomLabel(current.lesson.room) +

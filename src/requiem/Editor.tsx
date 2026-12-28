@@ -1,3 +1,7 @@
+import { Sheet } from './Sheet';
+import { addDays } from '../core/time';
+import { Icon } from '../ui/Icon';
+import { haptic } from '../ui/haptics';
 import { DatePicker } from '../ui/DatePicker';
 import { Files } from './Resources';
 import { useState } from 'preact/hooks';
@@ -29,13 +33,18 @@ export function Editor({
 }) {
   // A background reload must not silently advance the version under a dirty form.
   const [original] = useState(entry);
-  const [versions] = useState(() => new Map(
-    desk.records.filter((r) => r.kind === kind).map((r) => [r.id, r.version]),
-  ));
+  const [versions] = useState(
+    () =>
+      new Map(
+        desk.records
+          .filter((r) => r.kind === kind)
+          .map((r) => [r.id, r.version]),
+      ),
+  );
   const [newId] = useState(() => crypto.randomUUID());
   const [committed, confirmSave] = useState(false);
   const schema = desk.schemas[kind];
-  const models = kind === 'chat_settings' ? desk.ai_models ?? [] : null;
+  const models = kind === 'chat_settings' ? (desk.ai_models ?? []) : null;
   const defaultModel = models?.[0];
   const [data, set] = useState<Fields>(() =>
     Object.fromEntries(
@@ -43,7 +52,11 @@ export function Editor({
         k,
         entry?.data[k] ??
           initial?.[k] ??
-          (k === 'provider' ? defaultModel?.provider : k === 'model' ? defaultModel?.model : undefined) ??
+          (k === 'provider'
+            ? defaultModel?.provider
+            : k === 'model'
+              ? defaultModel?.model
+              : undefined) ??
           (p.anyOf?.some((x) => x.type === 'null')
             ? null
             : (p.default ??
@@ -70,8 +83,8 @@ export function Editor({
         : kind === 'makeup'
           ? String(data.lesson_date) + '.' + String(data.start)
           : kind === 'subject'
-          ? String(data.subject)
-          : newId);
+            ? String(data.subject)
+            : newId);
     let accepted = committed;
     try {
       if (!accepted) {
@@ -79,178 +92,245 @@ export function Editor({
           username: desk.username,
           changes: [{ kind, id, version: versions.get(id) ?? 0, data }],
         });
+        haptic('medium');
         accepted = true;
         confirmSave(true);
       }
       await saved();
       closed();
     } catch (e) {
-      fail(accepted ? 'Изменения сохранены. Не удалось обновить данные.' : (e as Error).message);
+      fail(
+        accepted
+          ? 'Изменения сохранены. Не удалось обновить данные.'
+          : (e as Error).message,
+      );
     } finally {
       working(false);
     }
   }
+  const compact = kind === 'task' || kind === 'rule';
+  const mainFields =
+    kind === 'task'
+      ? ['title', 'due', 'subject', 'category']
+      : ['title', 'when', 'at', 'lead', 'enabled'];
+  const fields = (extra = false) =>
+    Object.entries(schema.properties)
+      .filter(
+        ([k]) =>
+          (!compact || mainFields.includes(k) !== extra) &&
+          !(models && (k === 'model' || k === 'provider')) &&
+          (kind !== 'decision' || ['actual', 'note'].includes(k)) &&
+          !(kind === 'subject' && k === 'teacher'),
+      )
+      .sort(([a], [b]) =>
+        compact && !extra ? mainFields.indexOf(a) - mainFields.indexOf(b) : 0,
+      )
+      .map(([k, p]) => {
+        const spec = p.anyOf?.find((x) => x.type !== 'null') ?? p;
+        const val = data[k],
+          required = schema.required?.includes(k),
+          label = labels[k] ?? k;
+        const opts =
+          k === 'subject'
+            ? Object.keys(desk.subjects)
+            : k === 'depends'
+              ? desk.records
+                  .filter((r) => r.kind === 'task' && r.id !== entry?.id)
+                  .map((r) => r.id)
+              : spec.enum;
+        if (opts)
+          return (
+            <label key={k}>
+              {label}
+              <select
+                value={String(val ?? '')}
+                required={required}
+                onChange={(e) => setField(k, e.currentTarget.value)}
+              >
+                {(!spec.enum ||
+                  required ||
+                  p.anyOf?.some((x) => x.type === 'null')) && (
+                  <option value="">Выбрать</option>
+                )}
+                {opts.map((v) => (
+                  <option key={v} value={v}>
+                    {k === 'subject'
+                      ? desk.subjects[v].full
+                      : k === 'depends'
+                        ? String(
+                            desk.records.find((r) => r.id === v)?.data.title,
+                          )
+                        : (words[v] ?? v)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          );
+        if (spec.type === 'boolean')
+          return (
+            <label class="check" key={k}>
+              <input
+                type="checkbox"
+                checked={!!val}
+                onChange={(e) => setField(k, e.currentTarget.checked)}
+              />
+              {label}
+            </label>
+          );
+        if (spec.format === 'date')
+          return (
+            <div class="rq-date-field" key={k}>
+              <span>{label}</span>
+              <DatePicker
+                label={label}
+                value={String(val ?? '')}
+                clearable={!required}
+                onChange={(v) => setField(k, v || null)}
+              />
+              {kind === 'task' && k === 'due' && (
+                <div class="nx-dates">
+                  {[
+                    ['Сегодня', desk.today],
+                    ['Завтра', addDays(desk.today, 1)],
+                  ].map(([label, day]) => (
+                    <button
+                      type="button"
+                      key={day}
+                      aria-pressed={val === day}
+                      onClick={() => setField(k, day)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        const numeric = ['integer', 'number'].includes(spec.type ?? '');
+        if (['text', 'prompt', 'note'].includes(k))
+          return (
+            <label key={k}>
+              {label}
+              <textarea
+                value={String(val ?? '')}
+                required={required}
+                maxLength={spec.maxLength}
+                onInput={(e) => setField(k, e.currentTarget.value)}
+              />
+            </label>
+          );
+        return (
+          <label key={k}>
+            {label}
+            <input
+              type={
+                numeric
+                  ? 'number'
+                  : spec.pattern?.includes('2[0-3]')
+                    ? 'time'
+                    : 'text'
+              }
+              placeholder={
+                kind === 'task' && k === 'title'
+                  ? 'Что нужно сделать?'
+                  : undefined
+              }
+              value={String(val ?? '')}
+              step={spec.type === 'number' ? 'any' : undefined}
+              min={spec.minimum}
+              max={spec.maximum}
+              required={required}
+              maxLength={spec.maxLength}
+              onInput={(e) =>
+                setField(
+                  k,
+                  numeric
+                    ? e.currentTarget.value === ''
+                      ? null
+                      : Number(e.currentTarget.value)
+                    : e.currentTarget.value,
+                )
+              }
+            />
+          </label>
+        );
+      });
   return (
-    <dialog
-      class="rq-modal"
-      ref={(el) => {
-        if (el && !el.open) el.showModal();
-      }}
-      onCancel={closed}
-    >
+    <Sheet title={titles[kind]} close={closed}>
       <form
+        class="nx-editor"
+        data-kind={kind}
         onSubmit={(e) => {
           e.preventDefault();
           void submit();
         }}
       >
-        <header>
-          <h2>{titles[kind]}</h2>
-          <button type="button" onClick={closed} aria-label="Закрыть">
-            ×
-          </button>
-        </header>
         <fieldset disabled={busy || committed} style={{ display: 'contents' }}>
-        {models && (
-          models.length ? (
-            <label>
-              Модель
-              <select
-                required
-                value={String(models.findIndex(m => m.provider === data.provider && m.model === data.model) + 1 || '')}
-                onChange={e => {
-                  const selected = models[Number(e.currentTarget.value) - 1];
-                  if (selected) set(d => ({ ...d, ...selected }));
-                }}
-              >
-                <option value="" disabled>Выбери доступную модель</option>
-                {models.map(({provider, model}, i) => (
-                  <option key={provider + '/' + model} value={String(i + 1)}>
-                    {provider === 'openrouter' && model === 'openrouter/free'
-                      ? 'OpenRouter · Free' : provider + ' · ' + model}
+          {models &&
+            (models.length ? (
+              <label>
+                Модель
+                <select
+                  required
+                  value={String(
+                    models.findIndex(
+                      (m) =>
+                        m.provider === data.provider && m.model === data.model,
+                    ) + 1 || '',
+                  )}
+                  onChange={(e) => {
+                    const selected = models[Number(e.currentTarget.value) - 1];
+                    if (selected) set((d) => ({ ...d, ...selected }));
+                  }}
+                >
+                  <option value="" disabled>
+                    Выбери доступную модель
                   </option>
-                ))}
-              </select>
-            </label>
-          ) : <p role="status">На сервере пока нет доступных моделей.</p>
-        )}
-        {Object.entries(schema.properties)
-          .filter(
-            ([k]) => !(models && (k === 'model' || k === 'provider')) && (kind !== 'decision' || ['actual', 'note'].includes(k)) &&
-              !(kind === 'subject' && k === 'teacher'),
-          )
-          .map(([k, p]) => {
-            const spec = p.anyOf?.find((x) => x.type !== 'null') ?? p;
-            const val = data[k],
-              required = schema.required?.includes(k),
-              label = labels[k] ?? k;
-            const opts =
-              k === 'subject'
-                ? Object.keys(desk.subjects)
-                : k === 'depends'
-                  ? desk.records
-                      .filter((r) => r.kind === 'task' && r.id !== entry?.id)
-                      .map((r) => r.id)
-                  : spec.enum;
-            if (opts)
-              return (
-                <label key={k}>
-                  {label}
-                  <select
-                    value={String(val ?? '')}
-                    required={required}
-                    onChange={(e) => setField(k, e.currentTarget.value)}
-                  >
-                    {(!spec.enum || required || p.anyOf?.some(x=>x.type === 'null')) && <option value="">Выбрать</option>}
-                    {opts.map((v) => (
-                      <option key={v} value={v}>
-                        {k === 'subject'
-                          ? desk.subjects[v].full
-                          : k === 'depends'
-                            ? String(
-                                desk.records.find((r) => r.id === v)?.data
-                                  .title,
-                              )
-                            : (words[v] ?? v)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              );
-            if (spec.type === 'boolean')
-              return (
-                <label class="check" key={k}>
-                  <input
-                    type="checkbox"
-                    checked={!!val}
-                    onChange={(e) => setField(k, e.currentTarget.checked)}
-                  />
-                  {label}
-                </label>
-              );
-            if (spec.format === 'date')
-              return (
-                <div class="rq-date-field" key={k}>
-                  <span>{label}</span>
-                  <DatePicker
-                    label={label}
-                    value={String(val ?? '')}
-                    clearable={!required}
-                    onChange={(v) => setField(k, v || null)}
-                  />
-                </div>
-              );
-            const numeric = ['integer', 'number'].includes(spec.type ?? '');
-            if (['text', 'prompt', 'note'].includes(k))
-              return (
-                <label key={k}>
-                  {label}
-                  <textarea
-                    value={String(val ?? '')}
-                    required={required}
-                    maxLength={spec.maxLength}
-                    onInput={(e) => setField(k, e.currentTarget.value)}
-                  />
-                </label>
-              );
-            return (
-              <label key={k}>
-                {label}
-                <input
-                  type={
-                    numeric
-                      ? 'number'
-                      : spec.pattern?.includes('2[0-3]')
-                        ? 'time'
-                        : 'text'
-                  }
-                  value={String(val ?? '')}
-                  step={spec.type === 'number' ? 'any' : undefined}
-                  min={spec.minimum}
-                  max={spec.maximum}
-                  required={required}
-                  maxLength={spec.maxLength}
-                  onInput={(e) =>
-                    setField(
-                      k,
-                      numeric
-                        ? e.currentTarget.value === ''
-                          ? null
-                          : Number(e.currentTarget.value)
-                        : e.currentTarget.value,
-                    )
-                  }
-                />
+                  {models.map(({ provider, model }, i) => (
+                    <option key={provider + '/' + model} value={String(i + 1)}>
+                      {provider === 'openrouter' && model === 'openrouter/free'
+                        ? 'OpenRouter · Free'
+                        : provider + ' · ' + model}
+                    </option>
+                  ))}
+                </select>
               </label>
-            );
-          })}
+            ) : (
+              <p role="status">На сервере пока нет доступных моделей.</p>
+            ))}
+          {fields()}
+          {compact && (
+            <details
+              class="nx-block"
+              onToggle={(e) => {
+                if (e.currentTarget.open)
+                  e.currentTarget
+                    .querySelector('summary')
+                    ?.scrollIntoView({ block: 'nearest' });
+              }}
+            >
+              <summary>
+                <Icon
+                  name={kind === 'task' ? 'clock' : 'moon-stars'}
+                  size={19}
+                />
+                {kind === 'task' ? 'Детали задачи' : 'Условия и тихие часы'}
+                <Icon name="caret-down" size={16} />
+              </summary>
+              <div class="nx-fields">{fields(true)}</div>
+            </details>
+          )}
         </fieldset>
         {error && <p role="alert">{error}</p>}
-        <button class="primary" disabled={busy || models?.length === 0}>
-          {committed ? 'Обновить данные' : 'Сохранить'}
+        <button
+          class="primary"
+          type="submit"
+          disabled={busy || models?.length === 0}
+        >
+          {busy ? 'Сохраняю…' : committed ? 'Обновить данные' : 'Сохранить'}
         </button>
       </form>
       {kind === 'task' && entry && <Files task={entry.id} />}
-    </dialog>
+    </Sheet>
   );
 }

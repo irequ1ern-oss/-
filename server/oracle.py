@@ -7,7 +7,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from .auth import current
 from .calendar import lessons, school_now, minute
 from .engine import group, train_after
-from .db import transaction, records, now, audit
+from .db import transaction, records, audit
+from .alerts import enqueue, process_alerts
 from .models import Model, Title
 
 router = APIRouter(prefix="/api/oracle")
@@ -76,27 +77,16 @@ def process(stamp):
                 message = evaluate(rule, g, ls, stamp)
                 if message:
                     key = str(stamp.date()) + ":" + rule["_id"]
-                    inserted = db.execute(
-                        "INSERT OR IGNORE INTO notices(user_id,event,at,title) VALUES(?,?,?,?)",
-                        (uid, key, now(), message),
-                    )
-                    if inserted.rowcount:
-                        audit(
-                            db, uid, "oracle.notice", dict(rule=rule["_id"], event=key)
-                        )
-                        db.execute(
-                            "INSERT INTO push_queue(notice,endpoint,available) SELECT ?,endpoint,0 FROM push_devices WHERE user_id=?",
-                            (inserted.lastrowid, uid),
-                        )
+                    if enqueue(db, uid, key, message, stamp, str(stamp.date())):
+                        audit(db, uid, "oracle.notice", dict(rule=rule["_id"], event=key))
+    with transaction(True) as db:
+        process_alerts(db, stamp)
 
 
 async def scheduler():
     while True:
         try:
-            from .push import deliver
-
             await asyncio.to_thread(process, school_now())
-            await asyncio.to_thread(deliver)
         except Exception:
             log.exception("Scheduled rule evaluation failed")
         await asyncio.sleep(30)
@@ -108,7 +98,7 @@ def notices(user=Depends(current)):
         return [
             dict(r)
             for r in db.execute(
-                "SELECT id,at,title,seen FROM notices WHERE user_id=? ORDER BY id DESC LIMIT 80",
+                "SELECT id,at,title,seen,target_day FROM notices WHERE user_id=? ORDER BY id DESC LIMIT 80",
                 (user["id"],),
             )
         ]

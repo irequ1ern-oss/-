@@ -32,7 +32,13 @@ async def check_primary_route():
         try:
             async with asyncio.timeout(65), httpx.AsyncClient(timeout=40) as client:
                 if stream:
-                    payload = dict(model=model, messages=[dict(role="user", content=prompt)],
+                    turns = [
+                        dict(role="system", content="Тестовый профиль. Моя цель на сегодня — семь задач."),
+                        dict(role="user", content="Сегодня я уже выполнил две задачи."),
+                        dict(role="assistant", content="Учла."),
+                        dict(role="user", content="Сколько ещё до моей цели? Ответь только цифрой. Не используй инструменты."),
+                    ]
+                    payload = dict(model=model, messages=turns,
                                    tools=tools_schema(), max_tokens=64)
                     async for event in provider_events(
                         client, "openrouter", os.environ["SHAY_OPENROUTER_KEY"].strip(), payload,

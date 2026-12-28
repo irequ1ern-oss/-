@@ -1,3 +1,4 @@
+import { haptic } from '../ui/haptics';
 import { useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
 import { toMinutes } from '../core/time';
@@ -79,6 +80,7 @@ export function Agenda({
           },
         ],
       });
+      haptic('medium');
       saved = true;
       ask(undefined);
       await refresh();
@@ -92,8 +94,9 @@ export function Agenda({
     }
   }
   return (
-    <div class="nt-panel">
+    <div class="nt-panel nx-agenda">
       <div class="nt-summary">
+        <ToolArt id="tasks" prefix="head" />
         <div>
           <small>В работе</small>
           <strong>{d.tasks.length}</strong>
@@ -113,7 +116,12 @@ export function Agenda({
           свободно {gaps} мин.
         </p>
       )}
-      <div class="nt-tabs" role="group" aria-label="Список задач">
+      <div
+        class="nt-tabs nx-segment"
+        style={{ '--pick': tab }}
+        role="group"
+        aria-label="Список задач"
+      >
         {['Все', 'В дороге', 'Готово'].map((l, i) => (
           <button key={i} aria-pressed={tab === i} onClick={() => change(i)}>
             {l}
@@ -140,7 +148,7 @@ export function Agenda({
         </p>
       )}
       {shown.length ? (
-        <div class="nt-list">
+        <div class="nt-list" key={tab}>
           {shown.map((r) => {
             const t = r.data,
               blocked = open.get(r.id)?.blocked;

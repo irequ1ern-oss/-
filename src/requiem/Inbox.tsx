@@ -1,3 +1,4 @@
+import { haptic } from '../ui/haptics';
 import type { ComponentChildren } from 'preact';
 import { useState, useEffect } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
@@ -9,7 +10,13 @@ import { RulePreview, type Runner } from './Tools';
 import { ToolArt } from './ToolArt';
 import { useClock } from './useClock';
 
-type Notice = { id: number; title: string; at: string };
+type Notice = {
+  id: number;
+  title: string;
+  at: string;
+  seen: number;
+  target_day?: string | null;
+};
 export function Inbox({
   d,
   edit,
@@ -31,11 +38,30 @@ export function Inbox({
   const [tab, choose] = useState(() =>
     location.hash === '#oracle/received'
       ? 1
-      : history.state?.nyxFrom === 'workshop'
+      : location.hash === '#oracle/rules' ||
+          history.state?.nyxFrom === 'workshop'
         ? 2
         : 0,
   );
   const clock = useClock();
+  const unread = list?.filter((n) => !n.seen).length ?? 0;
+  const [reading, lock] = useState(false);
+  async function markRead() {
+    if (!list?.length || reading) return;
+    lock(true);
+    const through = list[0].id;
+    try {
+      await api('oracle/seen', { username: d.username, through });
+      set((items) =>
+        items?.map((n) => (n.id <= through ? { ...n, seen: 1 } : n)),
+      );
+      haptic('medium');
+    } catch {
+      fail(true);
+    } finally {
+      lock(false);
+    }
+  }
   useEffect(() => {
     const c = new AbortController();
     let pending = false;
@@ -66,12 +92,13 @@ export function Inbox({
       clearInterval(timer);
       document.removeEventListener('visibilitychange', load);
     };
-  }, [tryAgain, d.username]);
+  }, [tryAgain, d.username, tab]);
   const cards: {
     icon: 'check-square' | 'clock' | 'calendar-dots' | 'swap';
     title: string;
     detail: string;
     open: () => void;
+    elapsed?: boolean;
   }[] = [];
   const selected = d.date.split('-').reverse().join('.');
   for (const c of d.substitutions?.changes ?? []) {
@@ -141,6 +168,7 @@ export function Inbox({
       title: title + ' · выход в ' + hm(at),
       detail: note,
       open: practice ? () => journal(d.date) : travel,
+      elapsed: d.date === clock.date && ahead < 0,
     });
   }
   for (const t of d.tasks)
@@ -154,24 +182,54 @@ export function Inbox({
         open: () => edit('task', t._id),
       });
     }
+  cards.sort((a, b) => Number(!!a.elapsed) - Number(!!b.elapsed));
   return (
-    <div class="nt-panel">
-      <div class="nt-tabs" role="group" aria-label="Центр уведомлений">
+    <div class="nt-panel nx-inbox">
+      <div
+        class="nt-tabs nx-segment"
+        style={{ '--pick': tab }}
+        role="group"
+        aria-label="Центр уведомлений"
+      >
         {['События', 'Получено', 'Правила'].map((l, i) => (
           <button key={i} aria-pressed={tab === i} onClick={() => choose(i)}>
             {l}
-            {i === 1 && list?.length ? ' · ' + list.length : ''}
+            {i === 1 && !!unread && (
+              <i aria-label={'Непрочитанных ' + unread} />
+            )}
           </button>
         ))}
       </div>
       {tab === 0 && (
         <>
-          <p class="nt-hint">Расписание и сроки · {selected}</p>
+          <div class="nx-date">
+            <h2>
+              {new Intl.DateTimeFormat('ru-RU', {
+                day: 'numeric',
+                month: 'long',
+                timeZone: 'Europe/Moscow',
+              }).format(new Date(d.date + 'T12:00:00+03:00'))}
+            </h2>
+            <button
+              onClick={() => choose(2)}
+              aria-label="Настроить уведомления"
+            >
+              <Icon name="gear" size={18} />
+              Настроить
+            </button>
+          </div>
           {cards.length ? (
             <div class="nt-list">
               {cards.map((v, i) => (
-                <button key={i} class="nt-row" onClick={v.open}>
-                  <Icon name={v.icon} size={22} />
+                <button
+                  key={i}
+                  class="nt-row"
+                  onClick={v.open}
+                  data-elapsed={v.elapsed}
+                >
+                  <span class="nx-glyph" data-icon={v.icon}>
+                    <Icon name={v.icon} size={21} />
+                  </span>
                   <span class="nt-main">
                     <b>{v.title}</b>
                     <small>{v.detail}</small>
@@ -202,21 +260,50 @@ export function Inbox({
           ) : null}
           {list?.length ? (
             <div class="nt-list">
-              {list.map((n) => (
-                <div key={n.id} class="nt-row">
-                  <Icon name="bell" size={20} />
-                  <span class="nt-main">
-                    <b>{n.title}</b>
-                    <small>{localStamp(n.at)} МСК</small>
-                  </span>
-                </div>
-              ))}
+              <div class="nx-date">
+                <h2>{unread ? 'Новые · ' + unread : 'Все прочитаны'}</h2>
+                {unread > 0 && (
+                  <button onClick={markRead} disabled={reading}>
+                    <Icon name="check" size={16} />
+                    Прочитать все
+                  </button>
+                )}
+              </div>
+              {list.map((n) => {
+                const inside = (
+                  <>
+                    <span class="nx-glyph" data-unread={!n.seen}>
+                      <Icon name="bell" size={20} />
+                    </span>
+                    <span class="nt-main">
+                      <b>{n.title}</b>
+                      <small>{localStamp(n.at)} МСК</small>
+                    </span>
+                  </>
+                );
+                return n.target_day ? (
+                  <button
+                    key={n.id}
+                    class="nt-row"
+                    onClick={() => journal(n.target_day!)}
+                  >
+                    {inside}
+                    <Icon name="caret-right" size={16} />
+                  </button>
+                ) : (
+                  <div key={n.id} class="nt-row">
+                    {inside}
+                  </div>
+                );
+              })}
             </div>
           ) : (
             list && (
               <div class="nt-empty">
                 <ToolArt id="oracle" />
                 <strong>Сообщений пока нет</strong>
+                <p>Включи напоминания о занятиях, заменах и выходе из дома.</p>
+                <button onClick={() => choose(2)}>Выбрать напоминания</button>
               </div>
             )
           )}

@@ -1,3 +1,4 @@
+import { haptic } from '../ui/haptics';
 import { DayMarks } from './DayMarks';
 import { useDateSwipe } from './motion';
 import { commute } from './Commute';
@@ -366,6 +367,7 @@ export function Attendance({
             setMarkError((e as Error).message);
             return;
           }
+      haptic('medium');
           choose(null);
           setBulk(false);
           setUndo(

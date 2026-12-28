@@ -1,3 +1,4 @@
+import { haptic } from '../ui/haptics';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { memo } from 'preact/compat';
 import { Icon } from '../ui/Icon';
@@ -242,6 +243,7 @@ function Proposal({
     fail('');
     try {
       await api(accept ? 'ai/apply' : 'ai/decline', { id: call.proposal });
+      haptic(accept ? 'medium' : 'light');
       set(accept ? 'applied' : 'declined');
       if (accept)
         await reload().catch(() =>

@@ -295,9 +295,9 @@ function Engraving({
     </g>
   );
 }
-export function ToolArt({ id }: { id: ToolId }) {
-  const metal = 'nt-m-' + id,
-    edge = 'nt-e-' + id;
+export function ToolArt({ id,prefix="" }: { id: ToolId;prefix?:string }) {
+  const metal = prefix + 'nt-m-' + id,
+    edge = prefix + 'nt-e-' + id;
   return (
     <svg
       class="nt-etching"

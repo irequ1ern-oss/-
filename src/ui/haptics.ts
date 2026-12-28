@@ -22,10 +22,21 @@ export function setTouch(value: boolean) {
   }
 }
 
+let lastPulse = -Infinity;
 export function haptic(kind: 'light' | 'medium' = 'light') {
-  if (!feedback || !getSettings().haptics) return;
+  if (
+    !feedback ||
+    typeof navigator === 'undefined' ||
+    !navigator.vibrate ||
+    document.hidden
+  )
+    return;
+  if (!document.getElementById('account') && !getSettings().haptics) return;
+  const now = performance.now();
+  if (now - lastPulse < 46) return;
+  lastPulse = now;
   try {
-    navigator.vibrate?.(kind === 'light' ? 10 : 18);
+    navigator.vibrate?.(kind === 'light' ? 8 : 18);
   } catch {
     // vibrate может быть запрещён политикой страницы — это не ошибка.
   }

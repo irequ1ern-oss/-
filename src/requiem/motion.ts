@@ -4,7 +4,7 @@ import { haptic } from '../ui/haptics';
 
 export function staticMotion(el: Element) {
   return (
-    !!el.closest('.still, .quiet-motion') ||
+    !!el.closest('.still, .quiet-motion, .nx-preview-still') ||
     matchMedia('(prefers-reduced-motion: reduce), (update: slow)').matches
   );
 }
@@ -52,7 +52,7 @@ export function useFeedback() {
         e.isTrusted &&
         e.detail &&
         e.target.closest(
-          '.rq-dock button,.ny-week button,.mark-options button,.room-emojis button,.room-votes button,.ny-weekdays button,.ns-next button,.dir-card,.dir-person,.na-period button,.room-send,.nt-tile,.nt-edit,.nt-person,.nt-awards',
+          '.rq-dock button,.ny-week button,.room-emojis button,.room-votes button,.ny-weekdays button,.ns-next button,.dir-card,.dir-person,.na-period button,.room-send,.nt-tile,.nt-edit,.nt-person,.nt-awards,.nt-tabs button,.dir-switch button,.ny-up,.nx-shortcuts button,.nx-dates button,.ns-avatar,.ny-subhead .live-capsule,.nx-block summary',
         )
       )
         haptic();
