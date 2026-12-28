@@ -15,8 +15,11 @@ import './gateway.css';
 import './silk.css';
 import './conversation.css';
 import { Silk } from './Silk';
+import { LoadError } from './Panel';
 
-const Account = lazy(() => import('./Account'));
+const Account = lazy(() =>
+  import('./Account').catch(() => ({ default: LoadError })),
+);
 function Loading() {
   return (
     <div class="gate-loading" role="status">

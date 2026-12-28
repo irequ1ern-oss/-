@@ -14,19 +14,41 @@ const names = { exam: 'Экзамен', practice: 'Практика', visit: 'Н
 export function EventCover({
   date,
   event,
+  shift,
 }: {
   date: string;
   event: StudyEvent;
+  shift?: string;
 }) {
   return (
     <div class="ny-end ny-event-cover">
       <span>
         {names[event.kind]} · {dayName(date)}
       </span>
-      {event.start ? <time dateTime={date + 'T' + event.start + ':00+03:00'}>
-        {event.start}
-      </time> : <strong>{event.when}</strong>}
-      <span>{event.room ? 'Кабинет ' + event.room : event.start ? event.when || 'Сбор на заводе' : 'Время уточняется'}</span>
+      {event.start ? (
+        <time dateTime={date + 'T' + event.start + ':00+03:00'}>
+          {event.start}
+        </time>
+      ) : (
+        <strong>
+          {event.kind === 'practice'
+            ? shift
+              ? 'Смена ' + shift
+              : 'На завод'
+            : event.when || 'Время уточняется'}
+        </strong>
+      )}
+      <span>
+        {event.room
+          ? 'Кабинет ' + event.room
+          : event.kind === 'practice'
+            ? shift
+              ? 'Время уточняется'
+              : 'Выбери смену в плане дня'
+            : event.start
+              ? event.when
+              : event.title}
+      </span>
     </div>
   );
 }

@@ -18,11 +18,13 @@ export function ShiftBoard({
   term,
   select,
   summary,
+  edit,
 }: {
   d: Desk;
   term: NonNullable<Desk['semester']>;
   select: (v: string) => void;
   summary: boolean;
+  edit: () => void;
 }) {
   const now = useClock();
   const { plan, first, status } = term;
@@ -68,7 +70,19 @@ export function ShiftBoard({
           {label}
         </button>
       ) : (
-        <div class="ny-practice">{label}</div>
+        <button
+          class="ny-practice"
+          aria-haspopup="dialog"
+          aria-label={
+            (plan.shift ? 'Настроить смену' : 'Выбрать смену') +
+            ' · ' +
+            (plan.title || 'Практика на заводе')
+          }
+          onClick={edit}
+        >
+          {label}
+          <Icon name="pencil-simple" size={19} />
+        </button>
       )}
       {points.length > 0 && (
         <div class="ny-shift">
@@ -120,7 +134,7 @@ export function ShiftBoard({
         </div>
       )}
       {!summary && status === 'practice' && (
-        <p>За практику пропуски не начисляются.</p>
+        <p>Смены учитываются отдельно от уроков.</p>
       )}
     </>
   );

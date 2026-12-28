@@ -351,3 +351,19 @@ class Placement(Model):
 
 
 MODELS["placement"] = Placement
+
+
+class ShiftLog(Model):
+    """A personal diary entry, independent of academic attendance and grades."""
+    date: date
+    status: Literal["present", "absent", "excused"]
+    commute_minutes: Minute | None = None
+
+    @model_validator(mode="after")
+    def check_route(self):
+        if self.status != "present" and self.commute_minutes is not None:
+            raise ValueError("Время в пути можно записать для посещённой смены")
+        return self
+
+
+MODELS["shift_log"] = ShiftLog

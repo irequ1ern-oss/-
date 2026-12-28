@@ -3,6 +3,7 @@ import { addDays, weekdayIndex } from '../core/time';
 import { Icon } from '../ui/Icon';
 import { api, type Desk } from './client';
 import { Sheet } from './Sheet';
+import { ShiftMonth, shiftLabel, visitType } from './ShiftLog';
 import './calendar.css';
 
 import { metrics, monthStats, type Metric, type Day } from './journal';
@@ -98,6 +99,15 @@ export function StudyCalendar({
   const start = date.slice(0, 7) + '-01';
   const end = addDays(moveMonth(start, 1), -1);
   const period = result?.days[0]?.date === start ? result : null;
+  const visits =
+    desk?.records.filter(
+      (r) => r.kind === 'shift_log' && r.id >= start && r.id <= end,
+    ) ?? [];
+  const marks = new Map(visits.map((r) => [r.id, visitType(r)]));
+  const planned =
+    period?.days
+      .filter((day) => day.state === 'practice')
+      .map((day) => day.date) ?? [];
   const summary = monthStats(period?.days ?? []);
   const matches =
     period && filter ? period.days.filter((day) => day[filter] > 0) : [];
@@ -275,7 +285,16 @@ export function StudyCalendar({
                     (weekdayIndex(start) + numberOfDay(day.date) - 1) / 7,
                   ),
                 }}
-                aria-label={dayLabel(day)}
+                data-visit={
+                  marks.get(day.date) ??
+                  (day.state === 'practice' ? 'planned' : undefined)
+                }
+                aria-label={
+                  dayLabel(day) +
+                  (marks.has(day.date)
+                    ? '. Практика · ' + shiftLabel[marks.get(day.date)!]
+                    : '')
+                }
                 aria-pressed={day.date === date}
                 aria-current={day.date === today ? 'date' : undefined}
                 onClick={() => pick(day.date)}
@@ -285,26 +304,39 @@ export function StudyCalendar({
               </button>
             ))}
           </div>
-          <div class="cal-totals" role="group" aria-label="За месяц">
-            {metrics.map(([key, label]) => {
-              const count = summary[key];
-              return (
-                <button
-                  key={key}
-                  disabled={!count}
-                  aria-pressed={active === key}
-                  style={{ '--tone': 'var(--' + key + ')' }}
-                  onClick={() => (active === key ? setFilter(null) : jump(key))}
-                  aria-label={
-                    label + ' · ' + count + (count ? ' · Перейти к дате' : '')
-                  }
-                >
-                  <b>{count}</b>
-                  <span>{label}</span>
-                </button>
-              );
-            })}
-          </div>
+          {(period.days.some((d) => d.lessons) ||
+            (!visits.length && !planned.length)) && (
+            <div class="cal-totals" role="group" aria-label="За месяц">
+              {metrics.map(([key, label]) => {
+                const count = summary[key];
+                return (
+                  <button
+                    key={key}
+                    disabled={!count}
+                    aria-pressed={active === key}
+                    style={{ '--tone': 'var(--' + key + ')' }}
+                    onClick={() =>
+                      active === key ? setFilter(null) : jump(key)
+                    }
+                    aria-label={
+                      label + ' · ' + count + (count ? ' · Перейти к дате' : '')
+                    }
+                  >
+                    <b>{count}</b>
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {desk && (
+            <ShiftMonth
+              today={today}
+              planned={planned}
+              visits={visits}
+              select={pick}
+            />
+          )}
           {active && (
             <div class="cal-filter">
               <button

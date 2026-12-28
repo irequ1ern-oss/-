@@ -17,6 +17,9 @@ import { gapMinutes, pairsFor } from './lessonClock';
 import { SwipeRow } from '../ui/SwipeRow';
 import { Fragment, type ComponentChildren } from 'preact';
 import { DaySky, TermPanel, untilBreakEnds } from './DaySky';
+import { focusFor, lightAt } from './daily';
+import { Focus } from './Focus';
+import { RailSky } from './RailSky';
 import { Sheet } from './Sheet';
 import { Icon } from '../ui/Icon';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -99,7 +102,9 @@ export function Dashboard({
     last = d.lessons.at(-1);
   const ended = !!last && onDate && clock.minutes >= toMinutes(last.end);
   const term = d.semester;
-  const live = onDate && !!first && !ended && !d.events?.length;
+  const focus = focusFor(d, clock, !hidden.includes('travel'));
+  const live = !!focus || (onDate && !!first && !ended && !d.events?.length);
+  const weekend = [0, 6].includes(new Date(d.date + 'T12:00Z').getUTCDay());
   const pendingCount = ended
     ? d.lessons.filter(
         (l) =>
@@ -116,6 +121,8 @@ export function Dashboard({
     <div
       class="ny-day"
       data-running={live}
+      data-light={lightAt(clock.minutes)}
+      data-season={term?.status}
       data-changing={changing}
       data-failed={failed && changing}
     >
@@ -124,15 +131,36 @@ export function Dashboard({
           Загружаю расписание…
         </div>
       )}
-      <div class="rq-cover" {...gesture} data-live={live} inert={changing}>
+      <div
+        class="rq-cover"
+        {...gesture}
+        data-focus={focus?.type}
+        data-live={live}
+        inert={changing}
+      >
         <span class="ny-light" aria-hidden="true" />
         <DaySky moon={!live} />
-        <Silk />
+        {focus ? <RailSky /> : <Silk />}
         <h1 class="ny-day-label">
           Расписание · {d.date.split('-').reverse().join('.')}
         </h1>
-        {d.events?.length ? (
-          <EventCover date={d.date} event={d.events[0]} />
+        {focus ? (
+          <Focus
+            value={focus}
+            key={d.date}
+            clock={clock}
+            travel={travel}
+            journal={() => {
+              if (focus.journalDay) select(focus.journalDay);
+              journal();
+            }}
+          />
+        ) : d.events?.length ? (
+          <EventCover
+            date={d.date}
+            event={d.events[0]}
+            shift={term?.plan.shift}
+          />
         ) : live ? (
           <div class="ny-live" key={d.date}>
             <LessonTimer
@@ -151,7 +179,9 @@ export function Dashboard({
                   ? 'Каникулы'
                   : d.semester?.status === 'pending'
                     ? 'Ждём расписание'
-                    : 'Нет занятий'
+                    : weekend && !d.substitutions?.changes.length
+                      ? 'Выходной'
+                      : 'Нет занятий'
                 : ended
                   ? 'Пары закончились'
                   : first.start + ' – ' + last?.end}
@@ -159,6 +189,17 @@ export function Dashboard({
             {term?.status === 'break' && (
               <span>{untilBreakEnds(term.first)}</span>
             )}
+            {!first &&
+              term?.status !== 'break' &&
+              term?.status !== 'pending' && (
+                <span>
+                  {d.substitutions?.changes.length
+                    ? 'Проверь изменения в расписании'
+                    : weekend
+                      ? 'На этот день пар нет'
+                      : 'В расписании свободно'}
+                </span>
+              )}
             {ended && pendingCount > 0 && (
               <button onClick={journal}>
                 Без отметки · {pendingCount}
@@ -175,6 +216,7 @@ export function Dashboard({
       </div>
       <WeekStrip
         changed={d.changed_days}
+        shifts={term?.upcoming}
         date={requested}
         today={clock.date}
         select={select}
@@ -196,7 +238,7 @@ export function Dashboard({
                   : 'Расписание'}
           </h2>
           <div>
-            {!!last && onDate && <small>До {last.end}</small>}
+            {!!last && onDate && !ended && <small>До {last.end}</small>}
             {!onDate && (
               <button onClick={() => select(clock.date)}>Сегодня</button>
             )}
@@ -367,7 +409,7 @@ export function Attendance({
             setMarkError((e as Error).message);
             return;
           }
-      haptic('medium');
+          haptic('medium');
           choose(null);
           setBulk(false);
           setUndo(

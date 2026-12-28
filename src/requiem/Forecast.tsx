@@ -212,6 +212,9 @@ export function Forecast({ d, edit }: { d: Desk; edit: (id: string) => void }) {
     d.stats.find((s) => s.subject === picked) ??
     d.stats.find((s) => s.total) ??
     d.stats[0];
+  const below = d.stats.filter(
+    (s) => s.total && 100 * s.attended < s.target * s.total,
+  ).length;
   const day = d.date.split('-').reverse().join('.');
   const bySubject = semester || !d.lessons.length;
   if (!stat && !d.lessons.length) return null;
@@ -219,11 +222,15 @@ export function Forecast({ d, edit }: { d: Desk; edit: (id: string) => void }) {
     <>
       <button
         class="nt-action nt-forecast"
+        aria-label="Прогноз посещаемости"
         onClick={() => toggle(true)}
         aria-haspopup="dialog"
       >
         <Icon name="trend-up" size={18} />
-        Прогноз посещаемости
+        <span>
+          Прогноз посещаемости
+          {below > 0 && <small>Ниже личной цели · {below}</small>}
+        </span>
         <Icon name="caret-right" size={14} />
       </button>
       {open && (
@@ -245,8 +252,7 @@ export function Forecast({ d, edit }: { d: Desk; edit: (id: string) => void }) {
             </div>
             {!d.lessons.length && (
               <p class="nt-hint">
-                В этот день нет уроков. Для прогноза на день выбери учебную дату
-                в шапке.
+                На выбранную дату уроков нет. Доступен прогноз по предметам.
               </p>
             )}
             {bySubject && stat ? (

@@ -217,7 +217,10 @@ def changed_week(db, day):
     changed = {row[0] for row in db.execute(
         """SELECT date FROM public_calendar WHERE date BETWEEN ? AND ? AND body != 'null'
            ORDER BY date""", (str(start), str(start + timedelta(days=6))))}
-    return sorted(changed | {str(d) for d in day_range(start, 7) if special_events(d)})
+    return sorted(changed | {
+        str(d) for d in day_range(start, 7)
+        if any(event["kind"] != "practice" for event in special_events(d))
+    })
 
 
 def sync(html, today=None, pending=None):

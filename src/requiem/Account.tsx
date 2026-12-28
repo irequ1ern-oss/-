@@ -1,13 +1,10 @@
 import { ProfileSummary } from './ProfileSky';
-import { Directory, type DirectoryView } from './Directory';
+import type { DirectoryView } from './Directory';
 import { useFeedback } from './motion';
 import { Practice, Advice } from './Semester';
 import { AiUsage } from './AiUsage';
 import { Sheet } from './Sheet';
 import { colors, setDeviceLook } from './theme';
-import { Settings } from './Appearance';
-import { Agenda } from './Agenda';
-import { Inbox } from './Inbox';
 import {
   useCallback,
   useEffect,
@@ -29,25 +26,45 @@ import {
 } from './Tools';
 import { MemoryReview } from './Resources';
 import { opened, syncDrafts } from './vault';
-import { PushControl } from './PushControl';
 import { Room, RoomButton } from './Room';
-import { Shay } from './Shay';
 import { Icon } from '../ui/Icon';
 import { DatePicker } from '../ui/DatePicker';
 import { Launcher } from './Launcher';
 import { Dock, Search, sections } from './Navigation';
-import { ScheduleEditor } from './ScheduleEditor';
 import { StudyCalendar } from './StudyCalendar';
 import { Achievements, AwardNotice } from './Achievements';
-import { Accounts } from './Accounts';
 import { LessonTimer } from './LessonTimer';
 import { Statistics, type Review } from './Statistics';
 import { Profile } from './Profile';
 import './overview.css';
 import './motion.css';
 import './polish.css';
+import './daylight.css';
+import { ShiftLog } from './ShiftLog';
 import { useRouteMotion } from './routeMotion';
 import { refreshClock } from './useClock';
+import { panel, Pending } from './Panel';
+
+const Directory = panel(() => import('./Directory').then((m) => m.Directory));
+const Settings = panel(() => import('./Appearance').then((m) => m.Settings));
+const Agenda = panel(() => import('./Agenda').then((m) => m.Agenda));
+const Inbox = panel(() => import('./Inbox').then((m) => m.Inbox));
+const PushControl = panel(() =>
+  import('./PushControl').then((m) => m.PushControl),
+);
+const Shay = panel(() => import('./Shay').then((m) => m.Shay));
+const Accounts = panel(() => import('./Accounts').then((m) => m.Accounts));
+const ScheduleEditor = panel(() =>
+  import('./ScheduleEditor').then((m) => m.ScheduleEditor),
+);
+
+const redirects = new Map([
+  ['academy', 'calendar'],
+  ['journal', 'calendar'],
+  ['ledger', 'stats'],
+  ['chronos', 'stats'],
+]);
+
 export default function Account({
   u,
   logout,
@@ -88,22 +105,15 @@ export default function Account({
   const canAdmin =
     u.permissions.accounts || u.permissions.schedule || u.permissions.catalog;
   const valid = Object.keys(sections).filter((k) => k !== 'admin' || canAdmin);
-  const selected =
-    page === 'oracle/received' || page === 'oracle/rules'
-      ? 'oracle'
-      : ['academy', 'journal'].includes(page)
-        ? 'calendar'
-        : ['ledger', 'chronos'].includes(page)
-          ? 'stats'
-          : valid.includes(page)
-            ? page
-            : initial;
+  const notification = page === 'oracle/received' || page === 'oracle/rules';
+  const selected = notification
+    ? 'oracle'
+    : (redirects.get(page) ?? (valid.includes(page) ? page : initial));
   useLayoutEffect(() => {
-    if (['ledger', 'chronos'].includes(page)) {
-      history.replaceState(history.state, '', '#stats');
-      go('stats');
-    }
-  }, [page]);
+    if (notification || page === selected) return;
+    history.replaceState(history.state, '', '#' + selected);
+    go(selected);
+  }, [notification, page, selected]);
   const secondary = [
     'subjects',
     'tasks',
@@ -635,6 +645,12 @@ export default function Account({
                 Загружаю уроки…
               </div>
             )}
+            {d &&
+              d.date === day &&
+              d.semester?.status !== 'practice' &&
+              d.records.some((r) => r.kind === 'shift_log' && r.id === day) && (
+                <ShiftLog d={d} reload={reload} />
+              )}
             {props && d?.date === day && (
               <Attendance
                 key={day}
@@ -649,13 +665,7 @@ export default function Account({
         {!d &&
           !error &&
           selected !== 'calendar' &&
-          !(selected === 'desk' && snapshot) && (
-            <div class="ny-pending" role="status" aria-label="Загружаю данные">
-              <i />
-              <i />
-              <i />
-            </div>
-          )}
+          !(selected === 'desk' && snapshot) && <Pending />}
         {selected === 'desk' && snapshot && (
           <Dashboard
             d={snapshot}

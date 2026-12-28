@@ -1,0 +1,193 @@
+/* A clock, one destination and a single local time for the journey. */
+.ny-day {--sv-near:#e9808e;--sv-far:#762e52;--sv-sun:#ffddb3}
+.ny-day[data-light=dawn]{--sv-near:#fa9583;--sv-far:#aa3f65;--sv-sun:#ffdda0}
+.ny-day[data-light=day]{--sv-near:#ed9ca0;--sv-far:#86507f;--sv-sun:#ffd9c6}
+.ny-day[data-light=night]{--sv-near:#ab769f;--sv-far:#423963;--sv-sun:#e1dbff}
+.rq-body .ny-day .rq-cover[data-focus]{min-height:clamp(12.25rem,26svh,16rem);padding:0 0 1.4rem}
+.sv-railsky {
+  pointer-events:none;position:absolute;inset:-6% calc(-1 * var(--edge)) -7%;z-index:-1;
+  height:113%;width:calc(100% + 2 * var(--edge));overflow:hidden;
+  mask-image:linear-gradient(90deg,transparent 12%,#0002 43%,#000a 68%,#000d 75%,black),linear-gradient(transparent,black 31%,black 78%,transparent);
+  mask-composite:intersect;
+}
+.ny-day[data-light=night] .ny-sky {background:radial-gradient(ellipse 66% 64% at 64% 48%,#4728538a,transparent 88%)}
+.ny-day[data-light=dawn] .ny-sky {background:radial-gradient(ellipse 66% 64% at 64% 48%,#a9474a73,transparent 88%)}
+.ny-day[data-light=day] .ny-sky {background:radial-gradient(ellipse 66% 64% at 64% 48%,#8d3c677c,transparent 88%)}
+.ny-day[data-light=night] .ny-horizon {filter:hue-rotate(-26deg) saturate(.72)}
+.ny-day[data-light=dawn] .ny-horizon {filter:hue-rotate(15deg) saturate(1.13)}
+.ny-day[data-season=break] .ny-sky::after{
+  content:'';position:absolute;inset:-5rem 0 0;
+  background:radial-gradient(1.3px 1.3px at 24px 18px,#fff6e8 50%,transparent),
+   radial-gradient(1px 1px at 9px 58px,#fffbfa 54%,transparent),
+   radial-gradient(1.1px 1.1px at 73px 43px,#fff8eb 48%,transparent);
+  background-size:97px 80px;opacity:.5;mask-image:linear-gradient(90deg,black,transparent 49%,black)
+}
+.sv-focus{grid-template-columns: minmax(0,1fr) auto;align-content:center;align-items:start;gap:.45rem}
+.rq-shell .rq-cover .sv-count{
+  min-height:7.8rem;min-width:0;display:flex;flex-direction:column;justify-content:center;align-items:start;
+  width:100%;margin:0;padding:0;gap:.37rem;font:430 .94rem/1.35 Onest,sans-serif;
+  text-shadow:0 1px 8px #1c1020bd;text-align:left;background:none;border:0;color:var(--ink)
+}
+.sv-count>span{display:flex;align-items:center;gap:.54rem;color:#ffe1dc}
+.sv-count i{display:block;width:6px;height:6px;border-radius:50%;background:#ffcbab;box-shadow:0 0 9px #ff8c8a}
+.sv-count .sv-dial {font:350 clamp(3rem,16.9vw,5.25rem)/1.08 Onest,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.05em;white-space:nowrap;color:#fff4f3}
+.sv-count .sv-dial[data-compact=true]{font-size:clamp(1.97rem,9.45vw,3.8rem);line-height:1.55}
+.ny-day .sv-count small {position:relative;text-shadow:0 1px 3px #160c17,0 1px 12px #160c17;font-size:.875rem;display:block;font-weight:450;line-height:1.5;color:#f2d6e5;overflow-wrap:anywhere}
+.ny-day .sv-count small::before,.sv-focus .wx-button::before{content:'';position:absolute;inset:-.3rem 0;background:radial-gradient(ellipse,#180f1ab0 12%,transparent 74%);z-index:-1;pointer-events:none}
+.sv-count small svg{display:inline;vertical-align:-2px;margin-left:.23rem}
+.rq-shell .sv-focus .wx-button {position:relative;min-width:4.7rem; margin:-.5rem 0 0;padding:.3rem .1rem;
+  color:#fff6ff;text-shadow:0 1px 4px #120c15,0 1px 18px #120c15}
+.sv-focus .wx-button span{font-size:1.47rem}
+.sv-focus .wx-button span svg{width:2rem;height:2rem}
+.sv-focus .wx-button small{color:#f5e1ed}
+.sv-trip ol {list-style:none;padding:.25rem 0;margin:0 0 1rem}
+.sv-trip li {display:flex;align-items:center;gap:.8rem;position:relative;padding:.92rem .15rem;color:var(--muted)}
+.sv-trip li[aria-current] {color:#ffd4e1}
+.sv-trip li::before{content:'';position:relative;z-index:1;flex:none;width:9px;height:9px;border-radius:50%;background:#806276;outline:4px solid #2c1e28}
+.sv-trip li:not(:last-child)::after{content:'';position:absolute;top:50%;height:100%;left:calc(.15rem + 4px);width:1px;background:#a6748e75}
+.sv-trip li[aria-current]::before {background:#ffc9d4;box-shadow:0 0 15px #f75588}
+.sv-trip li b {font-weight:550;font-variant-numeric:tabular-nums;margin-left:auto}
+.sv-trip button,.sv-form button.primary{min-height:48px;width:100%;border-radius:1rem}
+.rq-shell .ny-day[data-running=true] .ny-term .ns-clock {display:none}
+.rq-shell .ny-day .ny-term:has(.ny-practice),.rq-shell .rq-journal.ny-term{background:linear-gradient(140deg,#2c1e29,#1a141c 65%);border:1px solid #ffd1ed19;border-radius:1.5rem;padding:1rem}
+.rq-shell .rq-journal.ny-term .ny-change-shift {margin:0;padding:.38rem .25rem;justify-content:center;width:100%}
+.rq-shell .ny-term .ny-practice {min-width:0;gap:clamp(.48rem,2.4vw,.87rem);padding-top:.23rem;align-items:center}
+.rq-shell .ny-term .ny-practice-text{min-width:0}
+.rq-shell .ny-term .ny-practice-text strong {overflow-wrap:anywhere}
+.rq-shell .ny-term .ny-practice-date {flex:none}
+.rq-shell .ny-term .sv-wait{color:var(--muted);font-size:.86rem}
+.rq-shell [data-visit=present] {--visit:#91e4bf}
+.rq-shell [data-visit=absent] {--visit:#ff999e}
+.rq-shell [data-visit=excused] {--visit:#99ceff}
+.rq-shell .calendar-body.month [data-visit] span::after{content:'';position:absolute;bottom:.16rem;left:calc(50% - .25rem);width:.5rem;height:3px;border-radius:3px;background:var(--visit)}
+.rq-shell button:is(.sv-month,.sv-mark){
+  min-height:50px;display:flex;align-items:center;text-align:left;width:100%;
+  border:1px solid #ffd4e626;background:#ffc9db0d;padding:.68rem .86rem;gap:.64rem;border-radius:1rem;
+  font-size:.95rem;color:var(--visit,#ffe0eb)
+}
+.rq-shell button.sv-month{margin:.8rem 0 1rem;font-weight:510}
+.rq-shell .sv-mark {margin-bottom:1rem}
+.rq-shell .sv-mark[data-visit=none]{background:linear-gradient(135deg,#ffd8dc,#e8aed5);color:#441931;font-weight:600}
+.rq-shell :is(.sv-mark,.sv-month)>span {flex:1}
+.rq-shell :is(.sv-mark,.sv-month,.sv-report) small {display:block;font-size:.81rem;font-weight:430;color:var(--muted)}
+.rq-shell .sv-form {display:grid;gap:.92rem}
+.rq-shell .sv-form p,.rq-shell .sv-report p{line-height:1.52;color:var(--muted);font-size:.93rem;margin:.1rem 0 .45rem}
+.rq-shell .sv-form [role=alert]{color:#ffb6ba}
+.rq-shell .sv-form [role=group],.rq-shell .sv-report {display:grid;gap:.48rem}
+.rq-shell .sv-form button[data-visit],.rq-shell .sv-report button {
+  display:flex;align-items:center;gap:.62rem;color:var(--ink);font-weight:480;min-height:3.26rem;
+  background:#ffe2f108;border-radius:.98rem;text-align:left;border:1px solid var(--line);padding:.69rem .9rem
+}
+.rq-shell .sv-form [data-visit] svg,.rq-shell .sv-report button span {color:var(--visit)}
+.rq-shell .sv-form [aria-pressed=true]{border-color:var(--visit);background:color-mix(in srgb,var(--visit) 10%,transparent)}
+.sv-report time {flex:none}
+.sv-report button span {margin-left:auto;text-align:right;font-size:.88rem}
+.rq-shell .sv-form .sv-use,.rq-shell .sv-form .sv-clear{border:0;background:transparent;color:var(--rose);padding:.25rem;min-height:44px}
+.rq-shell .sv-form label input{font-size:1rem;min-height:46px}
+@media(min-width:650px){
+ .ny-day .sv-railsky{max-width:39rem;left:auto;right:calc(-1 * var(--edge));mask-image:linear-gradient(90deg,transparent 0%,black 68%,#000b 84%,transparent 100%),linear-gradient(transparent,black 34%,black 75%,transparent)}
+}
+@media(max-width:365px){
+  .ny-day .sv-focus {gap:.22rem}
+  .sv-focus .sv-count>span{font-size:.865rem}
+  .ny-day .sv-count small {font-size:.8rem}
+  .rq-shell .sv-focus .wx-button {min-width:4rem}
+  .sv-count .sv-dial[data-compact=true]{font-size:9.6vw}
+}
+@keyframes sv-rail {from{transform:translateX(-390px)}to{transform:translateX(255px)}}
+@keyframes sv-snow {from{transform:translateY(0)}to{transform:translateY(80px)}}
+@keyframes sv-rise {from{transform:translateY(9px);opacity:.2}}
+@media(prefers-reduced-motion:no-preference) and (update:fast){
+ .rq-shell:not(.still,.quiet-motion) .sv-train{animation:sv-rail 24s -14s linear infinite}
+ .rq-shell:not(.still,.quiet-motion) .ny-day[data-season=break] .ny-sky::after{animation:sv-snow 10s linear infinite}
+ .rq-shell:not(.still,.quiet-motion) :is(.sv-focus,.sv-trip,.sv-form,.sv-report,.sv-month) {animation:sv-rise .3s var(--ease-ios)}
+ .rq-shell:not(.still,.quiet-motion) :is(.sv-count,.sv-mark,.sv-month,.sv-form button) {transition:transform .19s var(--ease-ios),background-color .19s}
+ .rq-shell:not(.still,.quiet-motion) :is(.sv-count,.sv-mark,.sv-month,.sv-form button):enabled:active{transform:scale(.975)}
+}
+
+/* Subject reserve and the interactive semester scenario. */
+.rq-shell .attendance-budget {min-width:0;gap:.78rem;grid-template-columns:minmax(0,1fr)}
+.rq-shell .attendance-budget :is(small,p) {display:block;font:420 .89rem/1.45 Onest,sans-serif;color:var(--muted)}
+.rq-shell .attendance-budget label input[type=number] {font-size:1rem;height:2.9rem}
+.rq-shell .attendance-budget h3 {font-size:1.04rem;line-height:1.3;font-weight:555}
+.sv-margin {--rating:#ffa8af;padding:.97rem 1rem .85rem;border-radius:1.22rem;background:linear-gradient(130deg,#ffe4f610,#ffcee605);border:1px solid #ffc8e31a}
+.sv-margin[data-ok=true]{--rating:var(--mint)}
+.sv-margin>div:first-child,.sv-limits{display:flex;align-items:center;justify-content:space-between;gap:.32rem;color:var(--muted);font-size:.87rem;font-variant-numeric:tabular-nums}
+.sv-margin b {color:var(--ink);font-weight:550;white-space:nowrap}
+.sv-margin .nt-meter i{background:var(--rating)}
+.sv-margin .nt-meter em{margin-left:-1px}
+.rq-shell .sv-margin strong {display:block;font:530 1rem/1.36 Onest,sans-serif;color:var(--ink)}
+.rq-shell .sv-margin small{font-size:.83rem;margin-top:.32rem}
+.rq-shell .attendance-budget .sv-rules {background:none;border:none;color:var(--rose);justify-self:start;margin:-.35rem 0;padding:.4rem 0;min-height:44px;text-align:left;font-size:.93rem}
+.sv-quick{display:flex;align-items:stretch;gap:.45rem}
+.rq-shell .sv-quick button{flex:1 0 auto;min-height:44px;font:510 .89rem/1.21 Onest,sans-serif;background:#ffddea0a;border:1px solid var(--line);border-radius:.91rem;padding:.54rem .4rem;color:var(--ink)}
+.rq-shell .sv-quick [aria-pressed=true]{background:#ec91ba25;border-color:#ffc1df66;color:#ffd9e8}
+.rq-shell .attendance-budget .projected-rate {display:flex;align-items:center;justify-content:space-between;flex-wrap:nowrap;line-height:1.22;color:var(--mint)}
+.rq-shell .attendance-budget .projected-rate strong{font:450 2.25rem/1.12 Onest,sans-serif;letter-spacing:-.032em;font-variant-numeric:tabular-nums}
+.rq-shell .attendance-budget .projected-rate span{max-width:10rem;text-align:right;font-size:.9rem}
+.rq-shell .attendance-budget .projected-rate[data-below=true] {color:#ffa0ad}
+.sv-sim {position:relative;height:6.25rem;border-radius:1rem;background:linear-gradient(#ffeef604,#ffeef60a);touch-action:pan-y}
+.sv-sim:focus-within{outline:1px solid #ffe3f270;outline-offset:3px}
+.sv-plot{position:absolute;inset:.78rem .94rem .86rem;border-bottom:1px solid #ffdde725;pointer-events:none}
+.sv-plot i,.sv-plot b{position:absolute;bottom:0;transform:translateX(-50%);background:linear-gradient(#ff98ad99,#c0567655);max-width:1.27rem;border-radius:.39rem;min-height:2px}
+.sv-plot i[data-good=true]{background:linear-gradient(#87e8c99e,#449a8555)}
+.sv-plot s{position:absolute;left:-.23rem;right:-.23rem;border-top:1px dashed #ffeedea6}
+.sv-plot b{width:3px;background:#ffe1ee;box-shadow:0 0 15px #fd639599}
+.sv-plot b::before{content:'';position:absolute;top:0;left:50%;width:11px;height:11px;border-radius:50%;background:#fff3ec;box-shadow:0 0 0 4px #f865a347,0 0 14px #ffa6ca;transform:translate(-50%,-50%)}
+.rq-shell .attendance-budget .sv-sim input[type=range]{appearance:none;position:absolute;inset:0;cursor:ew-resize;opacity:0;width:100%;margin:0;padding:0;border:0;height:100%;touch-action:pan-y}
+.sv-sim input::-webkit-slider-thumb{-webkit-appearance:none;width:1.88rem;height:6.25rem}
+.sv-sim input::-moz-range-thumb{width:1.88rem;height:6.25rem}
+.sv-limits{padding-inline:.26rem;margin-top:-.33rem}
+.rq-shell .sv-limits strong {font:530 .94rem/1.25 Onest,sans-serif;color:var(--ink)}
+@media(max-width:370px){
+ .rq-shell .sv-quick button{font-size:.8rem;padding-inline:.32rem;flex-shrink:1}
+ .sv-margin{padding:.75rem}
+ .sv-margin>div:first-child{font-size:.82rem}
+}
+@media(prefers-reduced-motion:no-preference){
+ .rq-shell:not(.still,.quiet-motion) .sv-plot i {transition:height .25s var(--ease-ios)}
+ .rq-shell:not(.still,.quiet-motion) .sv-sim:not(:active) b {transition:left .2s var(--ease-ios),height .2s var(--ease-ios)}
+ .rq-shell:not(.still,.quiet-motion) .sv-quick button{transition:background .22s}
+}
+.rq-shell .nt-forecast span {text-align:left}
+.rq-shell .nt-forecast span small {display:block;font-size:.8rem;font-weight:430;color:var(--muted);margin-top:.2rem}
+
+.rq-shell .ny-pending{padding:.75rem 0;gap:1.04rem;min-height:16rem}
+.rq-shell .ny-pending i {overflow:hidden;position:relative;background:linear-gradient(110deg,#fbd7ee0d,#ffd1e809);height:3.58rem}
+.rq-shell .ny-pending i:first-child{width:53%;height:2.22rem}
+.rq-shell .ny-pending i:nth-child(2){height:8.25rem}
+.rq-shell .ny-pending i:last-child{width:82%}
+.rq-shell .ny-pending i::after{content:'';position:absolute;inset:0;background:linear-gradient(115deg,transparent 28%,#ffdcec0e,transparent 65%)}
+@keyframes sv-load{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+@media(prefers-reduced-motion:no-preference){
+ .rq-shell:not(.still,.quiet-motion) .ny-pending i {animation:none}
+ .rq-shell:not(.still,.quiet-motion) .ny-pending i::after {animation:sv-load 1.65s ease-in-out infinite}
+}
+
+.rq-shell [data-visit=planned]{--visit:#d3adc1}
+.rq-shell .calendar-body.month [data-visit=planned] span::after {background:none;border:1px solid var(--visit);height:4px;box-sizing:border-box}
+.rq-shell .calendar-body.month [data-visit=planned] {color:#ffdceb}
+.rq-shell .sv-totals {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:1.04rem;background:#fff2fc09;padding:1rem 0;margin-bottom:.6rem}
+.sv-totals>div {display:grid;text-align:center;gap:.23rem;color:var(--muted);font-size:.865rem}
+.sv-totals>div+div {border-left:1px solid var(--line)}
+.sv-totals b {font-weight:500;line-height:1.2;font-size:1.45rem;color:var(--visit)}
+.rq-shell .sv-report p strong {color:var(--ink);font-weight:510}
+.rq-shell .rq-sheet.rq-modal:has(>.sv-report,>.nt-model,>.sv-form,>.sv-trip){scroll-padding-top:4.2rem}
+.rq-shell .rq-sheet.rq-modal:has(>.sv-report,>.nt-model,>.sv-form,>.sv-trip)>header {
+  position:sticky;z-index:3;top:0;padding: .12rem clamp(18px,5vw,26px) .46rem;
+  margin-inline:clamp(-26px,-5vw,-18px);background:linear-gradient(110deg,#301a25 0%,#1e151c 72%);box-shadow:0 10px 20px -17px #160613
+}
+.rq-shell .rq-sheet.rq-modal:has(>.nt-model)>header h2{font-size:clamp(1.33rem,6.45vw,1.82rem)}
+.rq-shell .rq-modal .attendance-budget h3 {font:540 1.06rem/1.26 Onest,sans-serif}
+.rq-shell .sv-plot i{transform-origin:center bottom}
+@keyframes sv-bars{from{transform:translateX(-50%) scaleY(.18);opacity:.25}}
+@media(prefers-reduced-motion:no-preference) and (update:fast){
+ .rq-shell:not(.still,.quiet-motion) .sv-plot i{animation:sv-bars .4s var(--ease-ios)}
+}
+
+.rq-shell .sv-month>svg:first-child {color:var(--rose)}
+.rq-shell .sv-month>span{min-width:0}
+.rq-shell .sv-month>span small {margin-top:.21rem}
+.ny-day .ny-week [data-shift=true]::before {content:'';position:absolute;bottom:.28rem;left:calc(50% - .21rem);height:3px;width:.42rem;border-radius:4px;background:var(--rose)}
+.ny-day .ny-week [data-shift=true][aria-current=date] b{text-decoration:none}
+.rq-shell .ny-term button.ny-practice {padding-inline-end:.4rem}

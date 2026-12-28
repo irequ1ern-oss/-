@@ -5,11 +5,13 @@ export function WeekStrip({
   date,
   today,
   changed,
+  shifts,
   select,
 }: {
   date: string;
   today: string;
   changed?: string[];
+  shifts?: string[];
   select: (d: string) => void;
 }) {
   const start = startOfWeek(date);
@@ -39,9 +41,14 @@ export function WeekStrip({
                 [weekdayIndex(next)].focus();
               select(next);
             }}
+            data-shift={shifts?.includes(d)}
             data-changed={changed?.includes(d)}
             aria-description={
-              changed?.includes(d) ? 'Расписание изменено' : undefined
+              changed?.includes(d)
+                ? 'Расписание изменено'
+                : shifts?.includes(d)
+                  ? 'Практика'
+                  : undefined
             }
             aria-current={d === today ? 'date' : undefined}
             aria-pressed={d === date}

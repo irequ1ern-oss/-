@@ -1,4 +1,5 @@
 import { ShiftBoard } from './ShiftBoard';
+import { ShiftLog } from './ShiftLog';
 import { Nightscape } from './Nightscape';
 import { useState } from 'preact/hooks';
 import { addDays } from '../core/time';
@@ -128,19 +129,28 @@ export function TermPanel({
     >
       {!summary && <h2>{holiday ? 'Каникулы' : dayName(d.date)}</h2>}
       {!summary && holiday && <p>{untilBreakEnds(first)}</p>}
+      {practice && <ShiftLog d={d} reload={reload} />}
       {upcoming ? (
-        <ShiftBoard d={d} term={term} select={select} summary={summary} />
+        <ShiftBoard
+          d={d}
+          term={term}
+          select={select}
+          summary={summary}
+          edit={() => show(true)}
+        />
       ) : (
         <p>Пока расписание не опубликовано, пропуски не начисляются.</p>
       )}
-      <button
-        class="ny-change-shift"
-        aria-haspopup="dialog"
-        onClick={() => show(true)}
-      >
-        <Icon name="factory" size={17} />
-        {plan.shift ? 'Настроить смену' : 'Выбрать смену'}
-      </button>
+      {!practice && (
+        <button
+          class="ny-change-shift"
+          aria-haspopup="dialog"
+          onClick={() => show(true)}
+        >
+          <Icon name="factory" size={17} />
+          {plan.shift ? 'Настроить смену' : 'Выбрать смену'}
+        </button>
+      )}
       {editing && (
         <Sheet title="Практика на заводе" close={() => show(false)}>
           <Plan

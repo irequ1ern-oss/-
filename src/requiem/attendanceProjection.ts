@@ -23,3 +23,28 @@ export function attendanceProjection(
     required,
   };
 }
+
+/** Consecutive units from the journal as it stands, with no guessed end date. */
+export function currentMargin(
+  attended: number,
+  total: number,
+  target: number,
+  safety: number,
+) {
+  if (!total) return { kind: 'empty' } as const;
+  if (!target) return { kind: 'unlimited' } as const;
+  const surplus = 100 * attended - target * total;
+  if (surplus < 0) {
+    if (target === 100) return { kind: 'unreachable' } as const;
+    return {
+      kind: 'recovery',
+      needed: Math.ceil(-surplus / (100 - target)),
+    } as const;
+  }
+  const untilGoal = Math.floor(surplus / target);
+  return {
+    kind: 'reserve',
+    available: Math.max(0, untilGoal - safety),
+    untilGoal,
+  } as const;
+}

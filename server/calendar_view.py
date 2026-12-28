@@ -64,7 +64,7 @@ def calendar_period(start: date, end: date, user=Depends(current)):
         result.append({
             **counts, "tracked": tracked, "state": state,
             "date": key, "lessons": len(items), "completed": len(ended), "marked": marked,
-            "changed": overrides.get(key) is not None or bool(events),
+            "changed": overrides.get(key) is not None or any(e["kind"] != "practice" for e in events),
             "events": events,
             "start": items[0]["start"] if items else None,
             "end": items[-1]["end"] if items else None,

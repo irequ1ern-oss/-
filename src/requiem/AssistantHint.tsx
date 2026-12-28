@@ -13,9 +13,12 @@ export function hintFor(d: Desk, clock: Clock) {
     d.records.find((r) => r.kind === 'workshop')?.data.daily_hints === false
   )
     return null;
-  const { practice, toSite, toCollege, home } = departures(d, clock);
+  const { practice, exam, toSite, toCollege, home } = departures(d, clock);
   for (const [label, minute] of [
-    [practice ? 'На практику' : 'На занятия', toSite ?? toCollege],
+    [
+      practice ? 'На практику' : exam ? 'На экзамен' : 'На занятия',
+      toSite ?? toCollege,
+    ],
     ['Домой', home],
   ] as const) {
     if (minute == null || minute < clock.minutes || minute > clock.minutes + 30)

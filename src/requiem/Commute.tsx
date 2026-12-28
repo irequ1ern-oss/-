@@ -4,6 +4,17 @@ import { useState } from 'preact/hooks';
 import { toMinutes } from '../core/time';
 import { api, hm, type Desk } from './client';
 
+// Only the first commitment sets the outbound deadline.
+export function firstExam(d: Pick<Desk, 'events' | 'lessons'>) {
+  const earliest = d.events
+    ?.filter((e) => e.kind === 'exam' && e.start)
+    .sort((a, b) => a.start!.localeCompare(b.start!))[0];
+  return earliest?.start &&
+    (!d.lessons[0] || earliest.start <= d.lessons[0].start)
+    ? earliest
+    : undefined;
+}
+
 export function commute(d: Pick<Desk, 'records'>) {
   const entry = d.records.find((r) => r.kind === 'commute');
   const scheduled = entry
@@ -124,7 +135,8 @@ export function DirectJourney({ d }: { d: Desk }) {
     (d.date === now.date
       ? hm(Math.max(last ? toMinutes(last) : 0, now.minutes))
       : (last ?? ''));
-  const start = d.lessons[0]?.start;
+  const exam = firstExam(d);
+  const start = exam?.start ?? d.lessons[0]?.start;
   if (typeof inbound !== 'number' || typeof outbound !== 'number') return null;
   const home = release ? toMinutes(release) : null;
   return (
@@ -157,8 +169,8 @@ export function DirectJourney({ d }: { d: Desk }) {
       )}
       {start && (
         <p>
-          На учёбу · выйти в {hm(toMinutes(start) - inbound)} к началу в {start}
-          .
+          {exam ? 'На экзамен' : 'На учёбу'} · выйти в{' '}
+          {hm(toMinutes(start) - inbound)} к началу в {start}.
         </p>
       )}
     </>

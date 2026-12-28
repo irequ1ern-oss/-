@@ -117,6 +117,44 @@ class SemesterTests(unittest.TestCase):
                 self.assertEqual(upcoming(db, {"days":["Ср","Пт"],"since":"2027-01-20","until":"2027-01-25"},
                                           date(2027,1,14)), ["2027-01-22"])
 
+    def test_practice_register_is_private_and_never_awards_attendance(self):
+        day = date(2027, 1, 12)
+        with transaction(True) as db, patch("server.workspace.school_now", return_value=datetime(2027,1,12,16,30,tzinfo=MSK)):
+            save_change(db,2,Change(kind="placement",id="default",version=0,
+                           data=dict(shift="1",days=["Ср"],start="08:10",end="12:30")))
+            def mark(day, status="present", minutes=None, version=0, key=None):
+                save_change(db,2,Change(kind="shift_log",id=key or str(day),version=version,
+                            data=dict(date=str(day), status=status, commute_minutes=minutes)))
+            from .substitutions import changed_week
+            self.assertNotIn(str(day), changed_week(db,day))
+            mark(day,minutes=140)
+            self.assertFalse(records(db,1))
+            log = [r for r in records(db,2) if r["kind"]=="shift_log"]
+            self.assertEqual(log[0]["data"]["commute_minutes"],140)
+            self.assertFalse(group(records(db,2))["attendance"])
+            with self.assertRaises(HTTPException):
+                mark(day,version=0)
+            with self.assertRaises(HTTPException):
+                mark(day,status="absent",minutes=56,version=1)
+            for other in ("2027-01-13","2027-01-11","2026-12-16"):
+                with self.assertRaises(HTTPException):
+                    mark(other)
+            with self.assertRaises(HTTPException):
+                mark(day,key="other")
+            mark(day,status="excused",version=1)
+            save_change(db,2,Change(kind="shift_log",id=str(day),version=2,data=None))
+            self.assertEqual(len(records(db,2)),1)
+
+    def test_practice_register_respects_personal_days_and_start(self):
+        with transaction(True) as db, patch("server.workspace.school_now", return_value=datetime(2027,1,20,7,tzinfo=MSK)):
+            save_change(db,2,Change(kind="placement",id="default",version=0,
+                           data=dict(shift="1",days=["Ср"],start="08:10",end="12:30")))
+            for when in ["2027-01-20","2027-01-19"]:
+                with self.assertRaises(HTTPException):
+                    save_change(db,2,Change(kind="shift_log",id=when,version=0,data=dict(date=when,status="present")))
+            save_change(db,2,Change(kind="shift_log",id="2027-01-13",version=0,
+                        data=dict(date="2027-01-13",status="present")))
+
     def test_followups(self):
         with transaction(True) as db:
             for q in ["Начало","Ехать на завод?","Когда?","Уверена?","Точно?"]:

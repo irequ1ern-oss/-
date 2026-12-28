@@ -652,3 +652,7 @@ pre {
   color: var(--rose);
   margin-bottom: 0.7rem;
 }
+
+.sv-failed.rq-error {display:grid;justify-items:center;gap:.8rem;margin:10svh auto;padding:1.5rem 1rem;max-width:28rem;text-align:center;border-radius:1.5rem;background:#efacc409;color:#ffe9f4}
+.sv-failed.rq-error span{color:#d9bdcf}
+.sv-failed.rq-error button{padding:.65rem 1.25rem;min-height:46px;background:#ffc6dc;border:0;border-radius:1rem;font-weight:550;color:#401326}

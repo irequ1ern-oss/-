@@ -3,12 +3,13 @@ import type { ComponentChildren } from 'preact';
 import { useState, useEffect } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
 import { addDays } from '../core/time';
-import { api, hm, localStamp, type Desk } from './client';
+import { api, localStamp, type Desk } from './client';
 import { departures, duration } from './HomeJourney';
 import { type Edit } from './Desk';
 import { RulePreview, type Runner } from './Tools';
 import { ToolArt } from './ToolArt';
 import { useClock } from './useClock';
+import { journeyClock } from './practice';
 
 type Notice = {
   id: number;
@@ -133,7 +134,7 @@ export function Inbox({
       detail: [selected, e.when || e.start, e.room].filter(Boolean).join(' · '),
       open: () => journal(d.date),
     });
-  const { practice, toSite, toCollege, home } = departures(d, clock);
+  const { practice, exam, toSite, toCollege, home } = departures(d, clock);
   const next = d.semester?.upcoming?.find((date) => date > d.date);
   if (next && d.semester?.status === 'break') {
     const plan = d.semester.plan;
@@ -150,10 +151,14 @@ export function Inbox({
     });
   }
   for (const [title, at] of [
-    [practice ? 'На практику' : 'На занятия', toSite ?? toCollege],
+    [
+      practice ? 'На практику' : exam ? 'На экзамен' : 'На занятия',
+      toSite ?? toCollege,
+    ],
     ['Домой', home],
   ] as const) {
     if (at == null) continue;
+    const point = journeyClock(d.date, at);
     const ahead = at - clock.minutes;
     const note =
       d.date === clock.date
@@ -165,8 +170,9 @@ export function Inbox({
         : selected;
     cards.push({
       icon: 'clock',
-      title: title + ' · выход в ' + hm(at),
-      detail: note,
+      title: title + ' · выход в ' + point.label,
+      detail:
+        point.offset === 0 ? note : point.day.split('-').reverse().join('.'),
       open: practice ? () => journal(d.date) : travel,
       elapsed: d.date === clock.date && ahead < 0,
     });

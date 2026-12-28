@@ -106,6 +106,18 @@ def save_change(db, uid, change, *, restore_history=False):
         reject("Неизвестный предмет")
     if kind == "subject" and data["subject"] != key:
         reject("Предмету соответствует одна карточка")
+    if kind == "shift_log":
+        shift_day = date.fromisoformat(data["date"])
+        instant = school_now()
+        if key != str(shift_day) or shift_day > instant.date():
+            reject("Отметить можно только текущую или прошедшую смену")
+        # A later edit to a plan must not erase or reassign a historical visit.
+        if not old and not restore_history:
+            term = semester.describe(db, uid, shift_day, lessons(db, shift_day))
+            if not term or term["status"] != "practice":
+                reject("На эту дату нет смены. Проверь личный график.")
+            if shift_day == instant.date() and (term["plan"].get("start") or "") > instant.strftime("%H:%M"):
+                reject("Смена ещё не началась")
     if kind == "attendance":
         if key != data["date"] + "." + data["start"]:
             reject("Неверный идентификатор урока")

@@ -71,7 +71,15 @@ function chance(value: Reading) {
   return value.chance == null ? '' : ' · Осадки ' + value.chance + '%';
 }
 
-export function Weather({ clock, end }: { clock: Clock; end?: string }) {
+export function Weather({
+  clock,
+  end,
+  departure = false,
+}: {
+  clock: Clock;
+  end?: string;
+  departure?: boolean;
+}) {
   const [data, setData] = useState<Forecast | null>(null);
   const [open, show] = useState(false);
   const [selected, select] = useState('');
@@ -107,6 +115,7 @@ export function Weather({ clock, end }: { clock: Clock; end?: string }) {
   const view = data && outlook(data, clock, end);
   if (!view || !data) return null;
   const { now, exit, strip } = view;
+  const shown = departure && exit ? exit : now;
   const active = strip.find((h) => h.time === selected) ?? now;
   const label = (h: Reading) => (h === now ? 'Сейчас' : h.time.slice(11));
   return (
@@ -115,9 +124,10 @@ export function Weather({ clock, end }: { clock: Clock; end?: string }) {
         class="wx-button"
         aria-label={
           'Погода в Петербурге, ' +
-          degrees(now.temp) +
+          degrees(shown.temp) +
           ', ' +
-          condition(now.code) +
+          condition(shown.code) +
+          (shown === exit ? ' к выходу в ' + end : '') +
           '. Открыть прогноз'
         }
         aria-haspopup="dialog"
@@ -127,11 +137,12 @@ export function Weather({ clock, end }: { clock: Clock; end?: string }) {
         }}
       >
         <span>
-          <Sky value={now} />
-          {degrees(now.temp)}
+          <Sky value={shown} />
+          {degrees(shown.temp)}
         </span>
         <small>
-          Петербург <Icon name="caret-right" size={12} />
+          {shown === exit ? 'К выходу' : 'Петербург'}{' '}
+          <Icon name="caret-right" size={12} />
         </small>
       </button>
       {open && (
@@ -163,7 +174,9 @@ export function Weather({ clock, end }: { clock: Clock; end?: string }) {
               <div class="wx-exit">
                 <Sky value={exit} />
                 <div>
-                  <strong>После пар · {end}</strong>
+                  <strong>
+                    {departure ? 'К выходу' : 'После пар'} · {end}
+                  </strong>
                   <small>
                     {condition(exit.code)}
                     {chance(exit)}

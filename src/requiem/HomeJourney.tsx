@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
 import { toMinutes } from '../core/time';
 import { hm, type Desk } from './client';
-import { commute } from './Commute';
+import { commute, firstExam } from './Commute';
 import { useClock } from './useClock';
 
 type Schedule = Pick<Desk, 'records' | 'date'>;
@@ -89,6 +89,8 @@ export function departures(d: Desk, clock: { date: string; minutes: number }) {
   const last = d.lessons.at(-1),
     first = d.lessons[0];
   const practice = d.semester?.status === 'practice' ? d.semester.plan : null;
+  const exam = firstExam(d);
+  const start = exam?.start ?? first?.start;
   const outbound = last ? toMinutes(last.end) : null;
   const train =
     route.scheduled && outbound != null
@@ -97,12 +99,12 @@ export function departures(d: Desk, clock: { date: string; minutes: number }) {
           Math.max(outbound, d.date === clock.date ? clock.minutes : 0),
         )
       : null;
-  const toCollege = !first
+  const toCollege = !start
     ? null
     : route.scheduled
-      ? inboundLeave(d, toMinutes(first.start))
+      ? inboundLeave(d, toMinutes(start))
       : typeof route.inbound === 'number'
-        ? toMinutes(first.start) - route.inbound
+        ? toMinutes(start) - route.inbound
         : null;
   const toSite =
     practice?.start && practice.to_site != null
@@ -115,7 +117,7 @@ export function departures(d: Desk, clock: { date: string; minutes: number }) {
       : typeof route.outbound === 'number'
         ? outbound
         : null;
-  return { practice, toSite, toCollege, home };
+  return { practice, exam, toSite, toCollege, home, train };
 }
 export function duration(n: number) {
   const h = Math.floor(n / 60),
