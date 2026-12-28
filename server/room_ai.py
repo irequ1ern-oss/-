@@ -188,13 +188,17 @@ def failure_code(exc):
     return -1
 
 
+def prefix_state(db,end):
+    return (db.execute("SELECT COUNT(*) FROM room_messages WHERE id<=?", (end,)).fetchone()[0],
+            db.execute("SELECT version FROM room_edit_clock").fetchone()[0])
+
+
 def unchanged(db, uid, end, size):
     user = db.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
     if not user or user["blocked"] or not permissions(user)["ai"]:
         return False
-    # The prefix is immutable except for deletion. Never publish a stale
-    # in-flight summary or answer if a message was removed in the meantime.
-    return db.execute("SELECT COUNT(*) FROM room_messages WHERE id<=?", (end,)).fetchone()[0] == size
+    # New posts and votes do not invalidate work. Edits and deletions do.
+    return prefix_state(db,end) == size
 
 
 def attachment(row):
@@ -215,7 +219,7 @@ async def generate(uid, end):
             return
         # Only the verified author of the triggering message chooses the reply style.
         system = AFFECTIONATE_SYSTEM if personal_style_id(db) == uid else SYSTEM
-        size = db.execute("SELECT COUNT(*) FROM room_messages WHERE id<=?", (end,)).fetchone()[0]
+        size = prefix_state(db,end)
         cache = db.execute("SELECT through_id,summary FROM room_memory WHERE through_id<?", (end,)).fetchone()
         through, memory = cache if cache else (0, "")
     async with httpx.AsyncClient(timeout=40, follow_redirects=False) as client:
@@ -266,8 +270,11 @@ async def generate(uid, end):
     with transaction(True) as db:
         if not unchanged(db, uid, end, size):
             raise ConversationChanged()
-        db.execute("""INSERT INTO room_messages(user_id,nonce,posted,body,reply,bot_for)
+        answer_row = db.execute("""INSERT INTO room_messages(user_id,nonce,posted,body,reply,bot_for)
                    VALUES(?,?,?,?,?,?)""", (uid, f"@{end}", now(), text, end, end))
+        db.execute("""INSERT INTO room_details(message_id,lesson_day,lesson_start,lesson_title,subject)
+                      SELECT ?,lesson_day,lesson_start,lesson_title,subject FROM room_details
+                      WHERE message_id=? AND lesson_day IS NOT NULL""",(answer_row.lastrowid,end))
         db.execute("UPDATE room_messages SET ai_state=0 WHERE id=?", (end,))
 
 

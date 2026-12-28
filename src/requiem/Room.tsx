@@ -1,3 +1,14 @@
+import {
+  Digest,
+  EditMessage,
+  MakePoll,
+  Vote,
+  Media,
+  uploadFor,
+  type Extra,
+  type Upload,
+  type Highlight,
+} from './GroupExtras';
 import { haptic } from '../ui/haptics';
 import { staticMotion } from './motion';
 import {
@@ -8,7 +19,7 @@ import {
   useState,
 } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
-import { api, type Identity, type Desk } from './client';
+import { api, ApiError, type Identity, type Desk } from './client';
 import { Sheet } from './Sheet';
 import { Avatar, ProfileCard, type Person } from './Profile';
 import { Editor } from './Editor';
@@ -25,24 +36,26 @@ import {
 import './room.css';
 
 type Quote = { author: string; text: string };
-type Message = Quote & {
-  id: number;
-  card: Card | null;
-  saved: boolean;
-  replies: number;
-  mine: boolean;
-  bot: boolean;
-  posted: string;
-  reply: (Quote & { id: number }) | null;
-  person: Person | null;
-  reactions: { emoji: string; count: number; mine: boolean }[];
-  waiting: boolean;
-  failed: boolean;
-  failure?: string | null;
-};
-type TaskSeed = Pick<Message, 'id' | 'text' | 'card'>;
+type Message = Quote &
+  Extra & {
+    id: number;
+    card: Card | null;
+    saved: boolean;
+    replies: number;
+    mine: boolean;
+    bot: boolean;
+    posted: string;
+    reply: (Quote & { id: number }) | null;
+    person: Person | null;
+    reactions: { emoji: string; count: number; mine: boolean }[];
+    waiting: boolean;
+    failed: boolean;
+    failure?: string | null;
+  };
+type TaskSeed = Pick<Message, 'id' | 'text' | 'card' | 'origin'>;
 type Status = { username: string; unread: number; last: number };
 type Page = Status & {
+  highlights?: Highlight[];
   pin?: { id: number; text: string } | null;
   version: string;
   messages?: Message[];
@@ -147,14 +160,32 @@ export function Room({
   back: () => void;
   d: Desk | null;
   reload: () => Promise<void>;
-  calendarDay: (day: string, start: string) => void;
+  calendarDay: (
+    day: string,
+    start: string,
+    subject?: string | null,
+    title?: string | null,
+  ) => void;
   initialMessage?: number;
   initialCard?: Card;
   initialView?: View;
 }) {
   const [board, browse] = useState<View | null>(initialView ?? null);
   const [mode, choose] = useState<Topic | 'choose' | null>(null);
-  const [card, enclose] = useState<Card | null>(initialCard ?? null);
+  const [card, enclose] = useState<Card | null>(null);
+  const [thread, scope] = useState<Card | null>(initialCard ?? null);
+  const [scopeError, broken] = useState('');
+  const since = useRef<number | null>(null);
+  const [highlights, highlight] = useState<Highlight[]>([]),
+    [digest, showDigest] = useState(false);
+  const [editing, revise] = useState<Message | null>(null);
+  const [announcement, announce] = useState(false);
+  const [options, poll] = useState<string[] | null>(null),
+    [making, configure] = useState(false);
+  const [file, upload] = useState<Upload | null>(null),
+    [preparing, prepare] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+  const draftFile = useRef(0);
   const [pinned, setPinned] = useState<Page['pin']>(null);
   const [version, hash] = useState('');
   const [task, plan] = useState<TaskSeed | null>(null);
@@ -222,9 +253,22 @@ export function Room({
     return watch(2700, async (signal) => {
       const params = new URLSearchParams({ known });
       if (cursor) params.set('before', String(cursor));
+      if (since.current !== null && !thread && !cursor)
+        params.set('since', String(since.current));
+      if (thread?.day && thread.start) {
+        params.set('day', thread.day);
+        params.set('start', thread.start);
+        if (thread.subject) params.set('subject', thread.subject);
+        if (thread.title) params.set('title', thread.title);
+      }
       try {
         const p = await api<Page>('room?' + params, undefined, signal);
         if (signal.aborted || !check(p, username)) return;
+        broken('');
+        if (p.highlights && !thread) {
+          since.current ??= p.last;
+          highlight(p.highlights);
+        }
         lost(false);
         load(false);
         seen.current = Math.max(seen.current, p.last);
@@ -232,11 +276,11 @@ export function Room({
           known = p.version;
           hash(p.version);
           setPinned(p.pin ?? null);
-          if (!cursor && loadedTop.current === null && p.unread)
+          if (!thread && !cursor && loadedTop.current === null && p.unread)
             firstUnread.current =
               p.messages.find((m) => !m.mine && m.id > p.last)?.id ?? null;
           const top = p.messages.at(-1)?.id ?? 0;
-          if (!cursor && !pin.current) setUnread(p.unread);
+          if (!cursor && !pin.current && !thread) setUnread(p.unread);
           arrival.current =
             !cursor && loadedTop.current !== null && top > loadedTop.current
               ? top
@@ -245,11 +289,18 @@ export function Room({
           more(!!p.older);
           display(p.messages);
         }
-      } catch {
-        if (!signal.aborted) lost(true);
+      } catch (e) {
+        if (signal.aborted) return;
+        if (thread && e instanceof ApiError && e.status === 409) {
+          broken(e.message);
+          load(false);
+          display([]);
+          return;
+        }
+        lost(true);
       }
     });
-  }, [username, cursor, revision]);
+  }, [username, cursor, revision, thread]);
   function jump() {
     setUnread(0);
     pin.current = true;
@@ -280,6 +331,8 @@ export function Room({
     function mark() {
       if (
         document.hidden ||
+        thread ||
+        digest ||
         board ||
         firstMessage.current ||
         target.current ||
@@ -308,7 +361,7 @@ export function Room({
       clearInterval(t);
       document.removeEventListener('visibilitychange', mark);
     };
-  }, [username, cursor, latest, down, offline, loading, board]);
+  }, [username, cursor, latest, down, offline, loading, board, thread, digest]);
   useEffect(() => {
     const view = window.visualViewport;
     if (!view) return;
@@ -347,8 +400,46 @@ export function Room({
   function focus() {
     box.current?.focus({ preventScroll: true });
   }
+  function switchThread(next: Card | null) {
+    if (busy) return;
+    if (input.trim() || file || card || options || announcement || preparing) {
+      notify('Сначала отправь или убери черновик.');
+      return;
+    }
+    nonce.current = '';
+    quote(null);
+    broken('');
+    fail('');
+    target.current = null;
+    browse(null);
+    scope(next);
+    changePage([]);
+  }
+  async function prepareFile(f: File) {
+    const stamp = ++draftFile.current;
+    prepare(true);
+    fail('');
+    try {
+      const data = await uploadFor(f);
+      if (stamp === draftFile.current) {
+        upload(data);
+        nonce.current = '';
+      }
+    } catch (e) {
+      if (stamp === draftFile.current) fail((e as Error).message);
+    } finally {
+      if (stamp === draftFile.current) prepare(false);
+    }
+  }
   async function send() {
-    if (!input.trim() || busy || posting.current) return;
+    if (
+      busy ||
+      posting.current ||
+      preparing ||
+      scopeError ||
+      (!input.trim() && (!file || options || announcement || card))
+    )
+      return;
     posting.current = true;
     work(true);
     fail('');
@@ -357,13 +448,29 @@ export function Room({
       await api('room', {
         username,
         nonce: nonce.current,
-        text: input.trim(),
+        text: input.trim() || file!.name,
+        origin: thread
+          ? {
+              day: thread.day,
+              start: thread.start,
+              title: thread.title,
+              subject: thread.subject,
+            }
+          : undefined,
+        options,
+        announcement,
+        file,
         card: card
           ? { topic: card.topic, day: card.day, start: card.start }
-          : undefined,
+          : thread && !reply
+            ? { topic: 'lesson', day: thread.day, start: thread.start }
+            : undefined,
         reply: reply?.id ?? null,
       });
       edit('');
+      upload(null);
+      announce(false);
+      poll(null);
       enclose(null);
       quote(null);
       pin.current = true;
@@ -542,7 +649,9 @@ export function Room({
             onClick={() =>
               board && board.section !== initialView?.section
                 ? browse(null)
-                : back()
+                : thread && !initialCard
+                  ? switchThread(null)
+                  : back()
             }
           >
             <Icon name="caret-left" size={23} />
@@ -557,45 +666,96 @@ export function Room({
               <Bubbles />
             </i>
             <span>
-              <strong>Общий чат</strong>
+              <strong>{thread?.title || 'Общий чат'}</strong>
               <small>
                 {offline
                   ? 'Нет связи · повторяем'
                   : messages.some((m) => m.waiting)
                     ? 'NYX печатает…'
-                    : 'Все участники NYX'}
+                    : thread
+                      ? 'Обсуждение пары'
+                      : 'Все участники NYX'}
               </small>
             </span>
           </button>
-          <button
-            aria-label="Поиск по чату"
-            aria-pressed={board?.section === 'all'}
-            onClick={() =>
-              browse(board?.section === 'all' ? null : { section: 'all' })
-            }
-          >
-            <SearchGlyph />
-          </button>
-          <button
-            aria-label="Закладки"
-            aria-pressed={board?.section === 'saved'}
-            onClick={() =>
-              browse(board?.section === 'saved' ? null : { section: 'saved' })
-            }
-          >
-            <Icon name="book-bookmark" size={22} />
-          </button>
+          {!thread && (
+            <>
+              {' '}
+              <button
+                aria-label="Поиск по чату"
+                aria-pressed={board?.section === 'all'}
+                onClick={() =>
+                  browse(board?.section === 'all' ? null : { section: 'all' })
+                }
+              >
+                <SearchGlyph />
+              </button>
+              <button
+                aria-label="Закладки"
+                aria-pressed={board?.section === 'saved'}
+                onClick={() =>
+                  browse(
+                    board?.section === 'saved' ? null : { section: 'saved' },
+                  )
+                }
+              >
+                <Icon name="book-bookmark" size={22} />
+              </button>
+            </>
+          )}
+          {thread && (
+            <button
+              aria-label="Открыть в журнале"
+              onClick={() =>
+                calendarDay(
+                  thread.day!,
+                  thread.start!,
+                  thread.subject,
+                  thread.title,
+                )
+              }
+            >
+              <Icon name="calendar" size={23} />
+            </button>
+          )}
         </header>
-        <Tabs view={board} open={browse} />
-        {!board && pinned && (
-          <button class="gr-pin" onClick={() => visit(pinned.id)}>
-            <Icon name="flag" size={18} />
+        {thread ? (
+          <div class="gx-thread">
             <span>
-              <b>Закреплено</b>
-              {pinned.text}
+              {thread.day?.split('-').reverse().join('.')} · {thread.start}
             </span>
-            <Icon name="caret-right" size={15} />
-          </button>
+            <button onClick={() => switchThread(null)}>
+              Все сообщения
+              <Icon name="caret-right" size={14} />
+            </button>
+          </div>
+        ) : (
+          <>
+            {' '}
+            <Tabs view={board} open={browse} />
+            {!board && (
+              <button class="gr-digest" onClick={() => showDigest(true)}>
+                <Icon name="sparkle" size={17} />
+                <span>Важное</span>
+                <small>
+                  {highlights.length
+                    ? 'Из непрочитанного · ' + highlights.length
+                    : 'Объявления, опросы, файлы'}
+                </small>
+                <Icon name="caret-right" size={14} />
+              </button>
+            )}
+            {!board && pinned && (
+              <button class="gr-pin" onClick={() => visit(pinned.id)}>
+                <Icon name="flag" size={18} />
+                <span>
+                  <b>Закреплено</b>
+                  {pinned.text}
+                </span>
+                <Icon name="caret-right" size={15} />
+              </button>
+            )}
+          </>
         )}
         {board && (
           <Collection
@@ -604,8 +764,8 @@ export function Room({
             user={username}
             refresh={version}
             hasTask={(id) => !!taskFor(id)}
-            task={({ id, text, day }) =>
-              saveTask({ id, text, card: { topic: 'assignment', day } })
+            task={({ id, text, day, origin }) =>
+              saveTask({ id, text, origin, card: { topic: 'assignment', day } })
             }
             calendar={calendarDay}
             solved={parent?.card?.solved}
@@ -651,7 +811,11 @@ export function Room({
               Предыдущие сообщения
             </button>
           )}
-          {loading ? (
+          {scopeError ? (
+            <div class="room-empty" role="alert">
+              {scopeError}
+            </div>
+          ) : loading ? (
             <div class="room-empty">
               {offline ? 'Ждём подключения…' : 'Загружаем беседу…'}
             </div>
@@ -661,10 +825,18 @@ export function Room({
                 <Bubbles />
                 <i>✦</i>
               </div>
-              <h2>{cursor ? 'Сообщения удалены' : 'Кто начнёт?'}</h2>
+              <h2>
+                {cursor
+                  ? 'Сообщения удалены'
+                  : thread
+                    ? 'Пока нет обсуждения'
+                    : 'Кто начнёт?'}
+              </h2>
               {!cursor && (
                 <p>
-                  Задай вопрос, поделись заданием или обсуди пару.
+                  {thread
+                    ? 'Напиши первое сообщение по этой паре. Его увидит вся группа.'
+                    : 'Задай вопрос, поделись заданием или обсуди пару.'}
                   <br />
                   Позови <b>@nyx</b>, чтобы подключить ИИ к разговору.
                 </p>
@@ -788,7 +960,7 @@ export function Room({
                             NYX <em>ИИ</em>
                           </strong>
                         ))}
-                      {m.card && (
+                      {m.card && (!thread || m.card.topic !== 'lesson') && (
                         <div
                           class="gr-post"
                           data-topic={m.card.topic}
@@ -818,6 +990,12 @@ export function Room({
                           <b>{m.reply.author}</b>
                           {m.reply.text}
                         </button>
+                      )}
+                      {m.announcement && (
+                        <strong class="gx-announcement">
+                          <Icon name="flag" size={16} />
+                          Объявление
+                        </strong>
                       )}
                       <button
                         class="room-content"
@@ -850,14 +1028,64 @@ export function Room({
                               label="В закладках"
                             />
                           )}
+                          {m.edited && 'изменено · '}
                           {clock.format(stamp)}
                           {m.mine && (
                             <Icon name="check" size={14} label="Отправлено" />
                           )}
                         </time>
                       </button>
-                      {m.card && (
+                      {m.file && (
+                        <Media
+                          file={m.file}
+                          id={m.id}
+                          compact={m.text === m.file.name}
+                          ready={() => {
+                            if (pin.current) jump();
+                          }}
+                        />
+                      )}
+                      {m.poll && (
+                        <Vote
+                          user={username}
+                          poll={m.poll}
+                          id={m.id}
+                          notify={notify}
+                          update={update}
+                        />
+                      )}
+                      {m.origin &&
+                        !thread &&
+                        m.card?.topic !== 'lesson' &&
+                        (!prev?.origin ||
+                          prev.origin.start !== m.origin.start ||
+                          prev.origin.day !== m.origin.day ||
+                          prev.origin.title !== m.origin.title ||
+                          newDay) && (
+                          <button
+                            class="gx-open"
+                            onClick={() =>
+                              switchThread({ ...m.origin!, topic: 'lesson' })
+                            }
+                          >
+                            <Icon name="users-three" size={16} />
+                            {m.origin.title} · Обсуждение
+                            <Icon name="caret-right" size={14} />
+                          </button>
+                        )}
+                      {m.card && (!thread || m.card.topic !== 'lesson') && (
                         <div class="gr-actions">
+                          {m.origin && m.card.topic === 'lesson' && (
+                            <button
+                              class="gx-open"
+                              onClick={() =>
+                                switchThread({ ...m.origin!, topic: 'lesson' })
+                              }
+                            >
+                              <Icon name="users-three" size={16} />
+                              Обсуждение
+                            </button>
+                          )}
                           {m.card.topic === 'question' ? (
                             <>
                               <button onClick={() => respond(m)}>
@@ -889,7 +1117,12 @@ export function Room({
                           ) : (
                             <button
                               onClick={() =>
-                                calendarDay(m.card!.day!, m.card!.start!)
+                                calendarDay(
+                                  m.card!.day!,
+                                  m.card!.start!,
+                                  m.origin?.subject,
+                                  m.card?.title,
+                                )
                               }
                             >
                               <Icon name="calendar" size={16} />В журнал
@@ -986,6 +1219,63 @@ export function Room({
               </button>
             </div>
           )}
+          <input
+            ref={picker}
+            type="file"
+            hidden
+            accept="image/jpeg,image/png,image/webp,.pdf,.txt"
+            onChange={(e) => {
+              const f = e.currentTarget.files?.[0];
+              e.currentTarget.value = '';
+              if (f) void prepareFile(f);
+            }}
+          />
+          {(file || options || announcement || preparing) && (
+            <div class="gx-drafts">
+              {preparing && <span role="status">Готовлю фото…</span>}
+              {file && (
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    upload(null);
+                    nonce.current = '';
+                  }}
+                  aria-label="Убрать файл"
+                >
+                  <span>{file.name} · Для всех</span>
+                  <Icon name="x" size={16} />
+                </button>
+              )}
+              {options && (
+                <>
+                  <button disabled={busy} onClick={() => configure(true)}>
+                    Опрос · {options.length}
+                  </button>
+                  <button
+                    disabled={busy}
+                    aria-label="Убрать опрос"
+                    onClick={() => {
+                      poll(null);
+                      nonce.current = '';
+                    }}
+                  >
+                    <Icon name="x" size={16} />
+                  </button>
+                </>
+              )}
+              {announcement && (
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    announce(false);
+                    nonce.current = '';
+                  }}
+                >
+                  Объявление <Icon name="x" size={16} />
+                </button>
+              )}
+            </div>
+          )}
           {problem && <div role="alert">{problem}</div>}
           <form
             class="room-form"
@@ -1022,13 +1312,19 @@ export function Room({
               maxLength={2000}
               aria-label="Сообщение в общий чат"
               placeholder={
-                reply
-                  ? 'Твой ответ'
-                  : card?.topic === 'question'
-                    ? 'Твой вопрос'
-                    : card?.topic === 'assignment'
-                      ? 'Что сдаём?'
-                      : 'Сообщение'
+                options
+                  ? 'Вопрос опроса'
+                  : file
+                    ? 'Подпись к файлу'
+                    : announcement
+                      ? 'Текст объявления'
+                      : reply
+                        ? 'Твой ответ'
+                        : card?.topic === 'question'
+                          ? 'Твой вопрос'
+                          : card?.topic === 'assignment'
+                            ? 'Что сдаём?'
+                            : 'Сообщение'
               }
               value={input}
               onInput={(e) => edit(e.currentTarget.value)}
@@ -1053,7 +1349,13 @@ export function Room({
               aria-busy={busy}
               type="submit"
               aria-label="Отправить в общий чат"
-              disabled={busy || !input.trim()}
+              disabled={
+                busy ||
+                preparing ||
+                !!scopeError ||
+                (!input.trim() &&
+                  (!file || !!options || announcement || !!card))
+              }
             >
               {busy ? (
                 <Icon name="hourglass" size={20} />
@@ -1113,10 +1415,32 @@ export function Room({
                     <Icon name="arrow-u-up-left" />
                     Ответить
                   </button>
+                  {current.mine && (
+                    <button
+                      onClick={() => {
+                        revise(current);
+                        pick(null);
+                      }}
+                    >
+                      <Icon name="pencil-simple" />
+                      Изменить сообщение
+                    </button>
+                  )}
                   <button onClick={() => flip('save', current, !current.saved)}>
                     <Icon name="book-bookmark" />
                     {current.saved ? 'Убрать из закладок' : 'В закладки'}
                   </button>
+                  {current.origin && !thread && (
+                    <button
+                      onClick={() => {
+                        pick(null);
+                        switchThread({ ...current.origin!, topic: 'lesson' });
+                      }}
+                    >
+                      <Icon name="users-three" />
+                      Обсуждение пары
+                    </button>
+                  )}
                   <button onClick={() => saveTask(current)}>
                     <Icon name="check-square" />
                     {taskFor(current.id) ? 'Открыть задачу' : 'В мои задачи'}
@@ -1189,6 +1513,17 @@ export function Room({
           <Sheet title="Общий чат" close={() => explain(false)}>
             <div class="room-about">
               <p>
+                Обсуждения занятий видны всей группе. В «Важном» собраны
+                объявления, опросы, файлы и до восьми сообщений, которые ты
+                пропустил.
+              </p>
+              <p>
+                Вложения доступны всем участникам. При отправке фото NYX сжимает
+                его и убирает метаданные. Кнопка «Изменить сообщение» меняет
+                текст. После первого голоса редактирование вопроса недоступно,
+                пока есть голоса.
+              </p>
+              <p>
                 Кнопка «+» добавляет к сообщению вопрос, задание со сроком или
                 пару. Для поиска используй лупу. Закладки и задачи видишь только
                 ты.{' '}
@@ -1222,10 +1557,100 @@ export function Room({
           </Sheet>
         )}
       </section>
+      {digest && (
+        <Digest
+          highlights={highlights}
+          close={() => showDigest(false)}
+          view={(v) => {
+            showDigest(false);
+            browse(v);
+          }}
+          jump={(id) => {
+            showDigest(false);
+            requestAnimationFrame(() => visit(id));
+          }}
+        />
+      )}
+      {making && (
+        <MakePoll
+          options={options}
+          close={() => configure(false)}
+          attach={(arr) => {
+            poll(arr);
+            nonce.current = '';
+            configure(false);
+            requestAnimationFrame(focus);
+          }}
+        />
+      )}
+      {editing && (
+        <EditMessage
+          user={username}
+          post={editing}
+          close={() => revise(null)}
+          saved={() => {
+            revise(null);
+            update();
+            notify('Изменения сохранены');
+          }}
+        />
+      )}
       {mode && (
         <AddCard
           user={username}
           mode={mode}
+          thread={!!thread}
+          extra={
+            <>
+              <button
+                onClick={() => {
+                  choose(null);
+                  picker.current?.click();
+                }}
+              >
+                <i>
+                  <Icon name="tray" />
+                </i>
+                <span>
+                  Фото или файл<small>Фото, PDF или TXT · до 3 МБ</small>
+                </span>
+                <Icon name="caret-right" size={16} />
+              </button>
+              <button
+                onClick={() => {
+                  choose(null);
+                  configure(true);
+                }}
+              >
+                <i>
+                  <Icon name="list-bullets" />
+                </i>
+                <span>
+                  Опрос<small>От 2 до 6 вариантов ответа</small>
+                </span>
+                <Icon name="caret-right" size={16} />
+              </button>
+              {u.role !== 'Member' && (
+                <button
+                  onClick={() => {
+                    choose(null);
+                    announce(!announcement);
+                    nonce.current = '';
+                    requestAnimationFrame(focus);
+                  }}
+                >
+                  <i>
+                    <Icon name="flag" />
+                  </i>
+                  <span>
+                    {announcement ? 'Убрать объявление' : 'Объявление'}
+                    <small>Выделить новость для всей группы</small>
+                  </span>
+                  <Icon name="caret-right" size={16} />
+                </button>
+              )}
+            </>
+          }
           initial={d?.date}
           attach={attach}
           close={() => choose(null)}
@@ -1239,7 +1664,21 @@ export function Room({
           fixedId={'room-' + task.id}
           initial={{
             title: task.text.replace(/\s+/g, ' ').slice(0, 180),
-            due: task.card?.day || d.today,
+            subject:
+              task.origin?.subject ||
+              (task.origin?.title
+                ? Object.values(d.subjects).find(
+                    (s) => s.short === task.origin?.title,
+                  )?.id
+                : undefined) ||
+              '',
+            lesson: task.origin?.subject
+              ? task.origin.day + '.' + task.origin.start
+              : '',
+            due:
+              task.card?.topic === 'assignment'
+                ? task.card.day || d.today
+                : d.today,
           }}
           closed={() => plan(null)}
           saved={async () => {

@@ -48,9 +48,12 @@ import './daylight.css';
 import type { Card } from './Group';
 import './unified.css';
 import './integration.css';
+import './study.css';
+import './commons.css';
 import { ShiftLog } from './ShiftLog';
 import { useRouteMotion } from './routeMotion';
-import { refreshClock } from './useClock';
+import { lightAt } from './daily';
+import { useClock, refreshClock } from './useClock';
 import { panel, Pending } from './Panel';
 
 const Directory = panel(() => import('./Directory').then((m) => m.Directory));
@@ -80,6 +83,7 @@ export default function Account({
   u: Identity;
   logout: () => void;
 }) {
+  const skyPhase=lightAt(useClock().minutes);
   const [question, prefill] = useState('');
   useFeedback();
   const initial = 'desk',
@@ -139,7 +143,12 @@ export default function Account({
   const [target, selectLesson] = useState<{
     day: string;
     start: string;
+    subject?:string|null;title?:string|null;
   } | null>(null);
+  function matches(l:Desk['lessons'][number],to:NonNullable<typeof target>){
+    return l.start===to.start && (to.subject?l.subject===to.subject:!to.title||to.title===l.title);
+  }
+  const taskFilters=useRef<import('./Agenda').TaskFilters|null>(null);
   const preferences = useRef<SettingsDraft | null>(null);
   const settings = snapshot?.records.find((r) => r.kind === 'workshop');
   const config = settings?.data;
@@ -156,9 +165,9 @@ export default function Account({
   const [review, resume] = useState<Review>();
   const [fromStats, cameFromStats] = useState(false);
   const position = useRef<number | null>(null);
-  const openLesson = (when: string, start: string, view?: Review) => {
+  const openLesson = (when:string,start:string,view?:Review,subject?:string|null,title?:string|null)=>{
     date(when);
-    selectLesson({ day: when, start });
+    selectLesson({ day: when, start,subject,title });
     navigate('calendar', view);
   };
   const remember = useRouteMotion(selected);
@@ -417,6 +426,7 @@ export default function Account({
   const discuss = (l: Desk['lessons'][number]) => {
     discussion.current = {
       topic: 'lesson',
+      subject:l.subject,
       day: l.date || day,
       start: l.start,
       title: l.title,
@@ -431,13 +441,13 @@ export default function Account({
     return (
       <div
         class={'rq-shell room-shell' + (config?.reduced_motion ? ' still' : '')}
-        style={colors()}
+        style={colors()} data-sky={skyPhase}
       >
         <Room
           key={u.username + page}
           d={d}
           reload={reload}
-          calendarDay={openLesson}
+          calendarDay={(date,start,subject,title)=>openLesson(date,start,undefined,subject,title)}
           initialMessage={(post && Number(post)) || undefined}
           initialView={
             post === 'questions'
@@ -461,7 +471,7 @@ export default function Account({
     );
   return (
     <div
-      style={colors()}
+      style={colors()} data-sky={skyPhase}
       class={
         'rq-shell' +
         (config?.reduced_motion ? ' still' : '') +
@@ -707,13 +717,14 @@ export default function Account({
               d.records.some((r) => r.kind === 'shift_log' && r.id === day) && (
                 <ShiftLog d={d} reload={reload} />
               )}
+            {target?.day===day && d?.date===day && !d.lessons.some(l=>matches(l,target))&&<p class="pw-gone" role="status">Расписание изменилось. Исходного урока на это время больше нет.</p>}
             {props && d?.date === day && (
               <Attendance
                 discuss={discuss}
                 key={day}
                 {...props}
                 select={date}
-                initial={target?.day === day ? target.start : undefined}
+                initial={target?.day === day && d.lessons.some(l=>matches(l,target)) ? target.start : undefined}
                 consumed={() => selectLesson(null)}
               />
             )}
@@ -837,6 +848,8 @@ export default function Account({
             )}
             {selected === 'tasks' && (
               <Agenda
+                openLesson={(day,start,subject)=>openLesson(day,start,undefined,subject)}
+                filters={taskFilters}
                 assignments={() => navigate('room/assignments')}
                 openChat={(id) => navigate('room/' + id)}
                 {...props}

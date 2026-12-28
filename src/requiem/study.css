@@ -1,0 +1,628 @@
+/* One colour and label for each step, across the editor, journal and task list. */
+[data-step='todo'] {
+  --step: #cdbecd;
+}
+[data-step='doing'] {
+  --step: #bfbcff;
+}
+[data-step='revise'] {
+  --step: #ffaaa5;
+}
+[data-step='ready'] {
+  --step: #ffcf8a;
+}
+[data-step='submitted'] {
+  --step: #9de5c3;
+}
+.rq-shell [data-step] > i,
+.pw-bar i {
+  width: 0.48rem;
+  height: 0.48rem;
+  flex: none;
+  border-radius: 100%;
+  background: var(--step);
+}
+.rq-shell .pw-step,
+.pw-caption [data-step] {
+  color: var(--step);
+}
+.rq-shell .pw-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  line-height: 1.2;
+  font-size: 0.81rem;
+  font-weight: 470;
+}
+.rq-shell .pw-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.33rem;
+  margin-top: 0.48rem;
+}
+.rq-shell .pw-steps button,
+.rq-shell .pw-legend button,
+.rq-shell button.pw-applied {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  background: #ffe7f708;
+  border: 1px solid var(--line);
+  border-radius: 0.93rem;
+  color: var(--ink);
+  padding: 0.5rem 0.76rem;
+  line-height: 1.22;
+  font-size: 0.88rem;
+}
+.rq-shell .pw-steps button[aria-pressed='true'] {
+  color: var(--step);
+  background: color-mix(in srgb, var(--step) 11%, transparent);
+  border-color: color-mix(in srgb, var(--step) 40%, transparent);
+}
+.rq-shell .pw-steps button:disabled,
+.rq-shell .pw-legend button:disabled {
+  opacity: 0.52;
+}
+.pw-field > span {
+  font-size: 0.94rem;
+  color: var(--muted);
+}
+.pw-change > b {
+  display: block;
+  font-weight: 530;
+  overflow-wrap: anywhere;
+  margin-bottom: 1rem;
+}
+.rq-shell .pw-change .pw-steps {
+  display: grid;
+  grid-template-columns: 1fr;
+}
+.rq-shell .pw-change .pw-steps button {
+  min-height: 52px;
+  font-size: 1rem;
+  padding: 1rem;
+  border-radius: 1rem;
+  gap: 0.8rem;
+}
+.pw-change .pw-steps button svg {
+  margin-left: auto;
+}
+.pw-change p {
+  font-size: 0.9rem;
+  margin-top: 1rem;
+}
+.rq-shell .pw-summary {
+  width: 100%;
+  min-height: 76px;
+  background: linear-gradient(115deg, #f795c71c, transparent), var(--v7-tint);
+  border: var(--v7-line);
+  border-radius: 1.25rem;
+  padding: 0.38rem 0.85rem 0.38rem 0.52rem;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  text-align: left;
+}
+.pw-summary > svg:first-child {
+  flex: none;
+  color: #ffe0ef;
+}
+.pw-summary span {
+  display: grid;
+  gap: 0.17rem;
+}
+.pw-summary b {
+  font-weight: 550;
+  font-size: 1rem;
+}
+.pw-summary small {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.pw-summary svg:last-child {
+  margin-left: auto;
+  flex: none;
+  color: var(--rose);
+}
+.rq-shell button.pw-applied {
+  justify-self: start;
+  gap: 1rem;
+  color: #ffcce1;
+}
+.rq-shell .nt-list .nt-row.pw-row,
+.rq-shell .nt-list .nt-row.pw-row:has(.v7-source) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  gap: 0 0.4rem;
+  padding: 0.66rem 0.08rem 0.4rem;
+  grid-template-areas: 'name remove' 'status status';
+}
+.rq-shell .nt-row.pw-row .nt-main {
+  grid-area: name;
+  gap: 0.4rem;
+}
+.rq-shell .nt-row.pw-row .nt-main b {
+  font-size: 1.04rem;
+}
+.rq-shell .nt-row.pw-row > button:nth-child(3) {
+  grid-area: remove;
+  align-self: start;
+}
+.rq-shell .nt-row.pw-row button.pw-status {
+  grid-area: status;
+  justify-self: start;
+  display: flex;
+  padding: 0 0.62rem 0 0.1rem;
+  gap: 0.42rem;
+}
+.pw-status .pw-step {
+  padding: 0.37rem 0.67rem;
+  border-radius: 2rem;
+  background: color-mix(in srgb, var(--step) 9%, transparent);
+}
+.rq-shell .nt-row.pw-row button.v7-source {
+  grid-column: 1/-1;
+  margin: 0;
+  padding: 0 0.2rem;
+}
+.rq-shell .pw-board {
+  display: grid;
+  gap: 0.8rem;
+}
+.pw-legend {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  margin: 0.1rem 0 0.45rem;
+}
+.rq-shell .pw-legend button {
+  font-size: 0.81rem;
+  gap: 0.4rem;
+  padding: 0.5rem 0.6rem;
+  border-radius: 1rem;
+}
+.pw-legend strong {
+  font-weight: 560;
+  color: var(--step);
+}
+.rq-shell button.pw-group {
+  display: grid;
+  width: 100%;
+  text-align: left;
+  padding: 1.07rem;
+  gap: 0.92rem;
+  background: linear-gradient(122deg, #48293c7a, #ffffff06), #221823;
+  border: var(--v7-line);
+  border-radius: 1.25rem;
+}
+.pw-group > span {
+  display: flex;
+  align-items: center;
+  gap: 0.56rem;
+  flex-wrap: wrap;
+}
+.pw-group b {
+  font-size: 1.08rem;
+  font-weight: 520;
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}
+.pw-group small {
+  font-size: 0.82rem;
+  color: #e2cbd8;
+}
+.pw-group svg {
+  color: var(--rose);
+}
+.pw-group > span.pw-bar {
+  flex-wrap: nowrap;
+  gap: 3px;
+}
+.pw-group .pw-bar i {
+  height: 0.46rem;
+  border-radius: 0.2rem;
+}
+.pw-caption {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.pw-caption .nt-late {
+  color: #ffabb7;
+}
+.rq-shell .rq-sheet .ny-detail {
+  display: block;
+  margin: 0;
+}
+.rq-shell .rq-sheet .ny-detail > p {
+  font-size: 0.93rem;
+  line-height: 1.34;
+  margin: 0 0 0.58rem;
+  color: var(--muted);
+}
+.rq-shell .ny-detail .pw-info {
+  display: flex;
+  gap: 0.36rem 0.9rem;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 0.9rem;
+}
+.rq-shell .ny-detail .pw-info span {
+  font-size: 0.83rem;
+  color: #f3e3ed;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  min-height: 1.3rem;
+}
+.pw-info svg {
+  color: var(--rose);
+}
+.pw-forecast {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: var(--v7-line);
+  border-radius: 1.3rem;
+  isolation: isolate;
+  overflow: hidden;
+  position: relative;
+  background:
+    radial-gradient(
+      ellipse at 86% 12%,
+      var(--pw-halo, #ad527782),
+      transparent 64%
+    ),
+    linear-gradient(120deg, #492035, #201829 78%);
+}
+.pw-forecast:before,
+.pw-forecast:after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  right: -5%;
+  top: 0;
+  width: 62%;
+  height: 64%;
+  border: 0.7px solid #fff3f723;
+  transform: rotate(-25deg);
+  border-radius: 50%;
+}
+.pw-forecast:after {
+  top: 7%;
+  right: -10%;
+  box-shadow: 0 -6px 26px #ffcfe91a;
+}
+.rq-shell .pw-forecast > div:first-child,
+.rq-shell .pw-forecast > button {
+  display: grid;
+  gap: 0.16rem;
+  justify-content: start;
+  padding: 0.8rem 1rem 0.75rem;
+  align-content: center;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  text-align: left;
+  color: var(--ink);
+}
+.pw-forecast > div:first-child {
+  position: relative;
+}
+.pw-forecast > div:first-child:after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 15%;
+  bottom: 15%;
+  width: 1px;
+  background: #ffecf224;
+}
+.pw-forecast small,
+.rq-shell .pw-forecast > button span {
+  color: #f5d6e5;
+  font-size: 0.79rem;
+  line-height: 1.3;
+  display: flex;
+  align-items: center;
+  gap: 0.22rem;
+}
+.pw-forecast strong {
+  font-size: 1.9rem;
+  line-height: 1.18;
+  font-weight: 430;
+  letter-spacing: -0.04em;
+}
+.pw-outcome {
+  border-top: 1px solid #fff2;
+  grid-column: span 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.35rem 0.7rem;
+  flex-wrap: wrap;
+  padding: 0.64rem 1rem;
+  background: #120a166b;
+  font-size: 0.8rem;
+  color: #ebdbe5;
+}
+.pw-outcome b {
+  font-weight: 540;
+  color: #9be2bd;
+}
+.pw-outcome b[data-below='true'] {
+  color: #ffabae;
+}
+.pw-grades {
+  margin: 0.5rem auto;
+}
+.rq-shell .pw-grades button {
+  width: 100%;
+  min-height: 45px;
+  padding: 0.45rem 0.33rem;
+  display: flex;
+  gap: 0.68rem;
+  align-items: center;
+  background: none;
+  border: 0;
+  text-align: left;
+  font-size: 0.89rem;
+}
+.pw-grades b {
+  display: grid;
+  color: #a6e9c2;
+  font-weight: 550;
+  min-width: 2rem;
+  min-height: 2rem;
+  place-items: center;
+  border-radius: 0.73rem;
+  background: #a5ffd315;
+}
+.pw-grades span {
+  overflow-wrap: anywhere;
+}
+.pw-grades small {
+  color: var(--muted);
+  margin-left: auto;
+}
+.pw-grades button:last-child {
+  color: var(--rose);
+}
+.pw-actions {
+  display: flex;
+  gap: 0.48rem;
+  margin: 0.75rem 0;
+}
+.rq-shell .pw-actions button {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.46rem;
+  min-height: 46px;
+  color: var(--ink);
+  background: #fff5fa0a;
+  border: var(--v7-line);
+  border-radius: 1rem;
+  font-size: 0.94rem;
+}
+.rq-shell .pw-actions button:first-child {
+  flex: 1.4;
+  background: linear-gradient(117deg, #74294b, #4b273c);
+}
+.pw-actions b {
+  font-size: 0.75rem;
+  color: #fce0ed;
+  padding: 0.1rem 0.34rem;
+  background: #ffe0eb22;
+  border-radius: 0.85rem;
+}
+.pw-related > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 1.1rem 0 0.24rem;
+}
+.pw-related > div strong {
+  font-size: 1.02rem;
+  font-weight: 540;
+}
+.pw-related > div small {
+  color: var(--muted);
+}
+.rq-shell .pw-related button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 48px;
+  gap: 0.55rem;
+  justify-content: space-between;
+  border: 0;
+  background: transparent;
+  padding: 0.69rem 0;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.pw-related button > span:first-child {
+  display: grid;
+  gap: 0.24rem;
+  flex: 1;
+  min-width: 0;
+}
+.pw-related b {
+  font-size: 0.93rem;
+  font-weight: 450;
+  overflow-wrap: anywhere;
+  line-height: 1.26;
+}
+.pw-related button small {
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+.pw-related button > svg {
+  color: var(--rose);
+  flex: none;
+}
+.pw-related button .pw-step {
+  max-width: 39%;
+  font-size: 0.78rem;
+}
+.rq-shell .pw-related button.pw-more {
+  color: var(--rose);
+  justify-content: center;
+  font-size: 0.86rem;
+}
+.rq-shell .rq-sheet .pw-next {
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-top: 1.25rem;
+}
+@media (max-width: 365px) {
+  .rq-shell .pw-forecast > div:first-child,
+  .rq-shell .pw-forecast > button {
+    padding: 0.65rem;
+  }
+  .pw-outcome {
+    padding: 0.58rem 0.64rem;
+    font-size: 0.73rem;
+  }
+  .pw-forecast small,
+  .rq-shell .pw-forecast > button span {
+    font-size: 0.74rem;
+  }
+  .rq-shell .pw-actions button {
+    padding-inline: 0.25rem;
+    font-size: 0.85rem;
+    gap: 0.3rem;
+  }
+}
+@media (prefers-reduced-motion: no-preference) and (update: fast) {
+  .rq-shell:not(.still, .quiet-motion) .pw-arc {
+    transition: stroke-dasharray 0.45s var(--ease-ios);
+  }
+  .rq-shell:not(.still, .quiet-motion)
+    :is(.pw-grades, .pw-group, .pw-related button, .pw-change, .pw-applied) {
+    animation: pw-in 0.32s var(--ease-ios) both;
+  }
+  .rq-shell:not(.still, .quiet-motion) .pw-bar {
+    transform-origin: left;
+    animation: pw-reveal 0.55s var(--ease-ios);
+  }
+  .rq-shell:not(.still, .quiet-motion) .pw-steps button {
+    transition:
+      background 0.22s ease,
+      color 0.2s ease,
+      border-color 0.2s ease;
+  }
+}
+@keyframes pw-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes pw-reveal {
+  from {
+    transform: scaleX(0.04);
+  }
+}
+
+.rq-shell .nx-agenda .nt-summary {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: 0.45rem 1.6rem;
+  min-height: 0;
+  padding: 1rem 1rem 0.5rem;
+}
+.rq-shell .nx-agenda .nt-summary .nt-etching {
+  width: min(50%, 12rem);
+  height: 76%;
+  top: -0.5rem;
+  right: -0.34rem;
+}
+.rq-shell .nx-agenda .nt-summary .pw-summary {
+  align-self: end;
+  grid-column: 1/-1;
+  border-radius: 0;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid #ffdcf01a;
+  padding: 0.45rem 0 0;
+  min-height: 54px;
+  z-index: 1;
+}
+.rq-shell .nx-agenda .pw-summary > svg:first-child {
+  width: 3.1rem;
+  height: 3.1rem;
+}
+.rq-shell .nx-agenda .pw-summary b {
+  font-size: 0.92rem;
+}
+.rq-shell .nx-agenda .pw-tools {
+  display: grid;
+  gap: 0.55rem;
+  grid-template-columns: auto 1fr;
+}
+.rq-shell .nx-agenda .pw-tools button {
+  border-radius: 1rem;
+  padding: 0.7rem 1rem;
+  gap: 0.44rem;
+  margin: 0;
+  font-size: 0.93rem;
+  min-height: 46px;
+  justify-content: center;
+}
+.rq-shell .nx-agenda .pw-tools button.nt-primary {
+  background: linear-gradient(142deg, #fbd0e1, #e8b3db);
+  color: #2e132c;
+  border: none;
+}
+.rq-shell .nx-agenda .pw-tools button.v7-cross svg:last-child {
+  margin-left: 0;
+}
+.rq-shell .ny-detail .pw-info span {
+  margin: 0;
+  padding: 0;
+}
+@media (max-width: 365px) {
+  .rq-shell .nx-agenda .pw-tools button {
+    font-size: 0.84rem;
+    padding: 0.5rem;
+    gap: 0.28rem;
+  }
+  .rq-shell .nx-agenda .pw-tools button.v7-cross svg:last-child {
+    display: none;
+  }
+}
+.rq-shell .nt-row .pw-sources {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+}
+.rq-shell .nt-row .pw-sources button {
+  display: inline-flex;
+  gap: 0.36rem;
+  align-items: center;
+  font-size: 0.81rem;
+  color: var(--rose);
+  padding: 0.25rem;
+}
+.pw-gone {
+  color: var(--muted);
+  font-size: 0.92rem;
+  padding: 1rem;
+}
+@media (min-width: 380px) {
+  .rq-shell .nt-row.pw-row:has(.pw-sources button:only-child) {
+    grid-template-areas: 'name name remove' 'status link link';
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 44px;
+  }
+  .rq-shell .nt-row.pw-row .pw-sources:has(button:only-child) {
+    grid-area: link;
+    justify-self: end;
+  }
+}

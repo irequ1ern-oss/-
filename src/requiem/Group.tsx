@@ -9,13 +9,21 @@ import { useClock } from './useClock';
 export type Topic = 'question' | 'assignment' | 'lesson';
 export type Card = {
   topic: Topic;
+  subject?: string | null;
   day?: string | null;
   start?: string | null;
   title?: string | null;
   room?: string | null;
   solved?: boolean;
 };
-type Section = Topic | 'saved' | 'all' | 'answers';
+type Section =
+  | Topic
+  | 'saved'
+  | 'all'
+  | 'answers'
+  | 'announcement'
+  | 'poll'
+  | 'file';
 export type View = { section: Section; parent?: number; text?: string };
 type Slot = { start: string; end: string; title: string; room?: string | null };
 type Result = Partial<Card> & {
@@ -25,6 +33,8 @@ type Result = Partial<Card> & {
   author: string;
   replies: number;
   saved: boolean;
+  origin?: Card;
+  file?: { name: string };
 };
 export const sections = {
   all: 'Поиск',
@@ -32,6 +42,9 @@ export const sections = {
   assignment: 'Задания',
   lesson: 'Пары',
   saved: 'Закладки',
+  announcement: 'Объявления',
+  poll: 'Опросы',
+  file: 'Файлы',
   answers: 'Ответы',
 };
 const names = {
@@ -111,8 +124,13 @@ export function Collection({
   refresh: string;
   close: () => void;
   hasTask: (id: number) => boolean;
-  task: (item: Pick<Result, 'id' | 'text' | 'day'>) => void;
-  calendar: (day: string, start: string) => void;
+  task: (item: Pick<Result, 'id' | 'text' | 'day' | 'origin'>) => void;
+  calendar: (
+    day: string,
+    start: string,
+    subject?: string | null,
+    title?: string | null,
+  ) => void;
   resolve?: () => void;
   solved?: boolean;
 }) {
@@ -197,6 +215,9 @@ export function Collection({
       'Прикрепи пару из расписания. Любой участник сможет открыть этот день.',
     all: 'Пока нет сообщений.',
     answers: 'Пока нет ответов.',
+    announcement: 'Здесь появятся объявления от администраторов.',
+    poll: 'Чтобы создать опрос, нажми «+» в беседе.',
+    file: 'Здесь будут фотографии и документы группы.',
   };
   return (
     <section class="gr-board" aria-label={sections[section]}>
@@ -259,6 +280,7 @@ export function Collection({
                 </time>
               </span>
               {r.topic && <small>{describeCard(r as Card)}</small>}
+              {r.file && <small>{r.file.name}</small>}
               <strong dir="auto">{r.text}</strong>
               {r.replies > 0 && <em>Ответы · {r.replies}</em>}
             </button>
@@ -274,7 +296,9 @@ export function Collection({
             {r.topic === 'lesson' && r.day && r.start && (
               <button
                 class="gr-direct"
-                onClick={() => calendar(r.day!, r.start!)}
+                onClick={() =>
+                  calendar(r.day!, r.start!, r.origin?.subject, r.title)
+                }
               >
                 <Icon name="calendar" size={17} />В журнал
               </button>
@@ -352,6 +376,8 @@ export function SearchGlyph() {
 
 export function AddCard({
   user,
+  extra,
+  thread,
   mode,
   initial,
   attach,
@@ -359,6 +385,8 @@ export function AddCard({
 }: {
   user: string;
   mode: Topic | 'choose';
+  thread?: boolean;
+  extra?: import('preact').ComponentChildren;
   initial?: string;
   attach: (card: Card) => void;
   close: () => void;
@@ -398,36 +426,41 @@ export function AddCard({
     >
       <div class="gr-attach">
         {topic === 'choose' ? (
-          (Object.keys(names) as Topic[]).map((t) => (
-            <button
-              key={t}
-              onClick={() => {
-                if (t === 'question') {
-                  attach({ topic: t });
-                  return;
-                }
-                change(
-                  t === 'assignment' ? addDays(today, 1) : initial || today,
-                );
-                pick(t);
-              }}
-            >
-              <i>
-                <Icon name={icons[t]} size={23} />
-              </i>
-              <span>
-                {names[t]}
-                <small>
-                  {t === 'question'
-                    ? 'Собрать ответы и отметить решение'
-                    : t === 'assignment'
-                      ? 'Указать срок сдачи'
-                      : 'Приложить пару из расписания'}
-                </small>
-              </span>
-              <Icon name="caret-right" size={16} />
-            </button>
-          ))
+          <>
+            {(Object.keys(names) as Topic[])
+              .filter((t) => !thread || t !== 'lesson')
+              .map((t) => (
+                <button
+                  key={t}
+                  onClick={() => {
+                    if (t === 'question') {
+                      attach({ topic: t });
+                      return;
+                    }
+                    change(
+                      t === 'assignment' ? addDays(today, 1) : initial || today,
+                    );
+                    pick(t);
+                  }}
+                >
+                  <i>
+                    <Icon name={icons[t]} size={23} />
+                  </i>
+                  <span>
+                    {names[t]}
+                    <small>
+                      {t === 'question'
+                        ? 'Собрать ответы и отметить решение'
+                        : t === 'assignment'
+                          ? 'Указать срок сдачи'
+                          : 'Приложить пару из расписания'}
+                    </small>
+                  </span>
+                  <Icon name="caret-right" size={16} />
+                </button>
+              ))}
+            {extra}
+          </>
         ) : (
           <>
             <div>

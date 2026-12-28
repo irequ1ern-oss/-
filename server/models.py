@@ -81,9 +81,28 @@ class Task(Model):
     repeat_days: Annotated[int, Field(ge=0, le=365)] = 0
     spent: Minute = 0
     done: bool = False
+    stage: Literal["todo", "doing", "ready", "revise", "submitted"] = "todo"
+    # Exact lesson origin is independent of the due date. Old tasks stay unlinked.
+    lesson: str = Field(default="", pattern=r"^(?:|[0-9]{4}-[0-9]{2}-[0-9]{2}\.(?:[01][0-9]|2[0-3]):[0-5][0-9])$")
     portable: bool = False
     depends: str = Field(default="", max_length=80)
     link: str = Field(default="", max_length=1500, pattern=r"^(?:$|https?://\S+)$")
+
+    @model_validator(mode="after")
+    def progress(self):
+        # Older clients, reminders and assistant actions only send done.
+        if self.lesson:
+            date.fromisoformat(self.lesson[:10])
+            if not self.subject:
+                raise ValueError("Для связи с уроком выбери предмет")
+        if self.done:
+            self.stage = "submitted"
+        elif self.stage == "submitted":
+            if "done" in self.model_fields_set:
+                self.stage = "todo"
+            else:
+                self.done = True
+        return self
 
 
 class Commute(Model):

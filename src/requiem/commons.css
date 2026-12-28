@@ -1,0 +1,441 @@
+/* A single shared sky across pages. The angle of light follows Moscow time. */
+.rq-shell[data-sky='night'] {
+  --pw-halo: #744a9d8c;
+  --pw-accent: #ccb2ff;
+  --pw-veil: #6248ae18;
+}
+.rq-shell[data-sky='dawn'] {
+  --pw-halo: #c75f7480;
+  --pw-accent: #ffccaa;
+  --pw-veil: #ef805a17;
+}
+.rq-shell[data-sky='day'] {
+  --pw-halo: #7f5a9a8c;
+  --pw-accent: #d0ccff;
+  --pw-veil: #8c91ff19;
+}
+.rq-shell[data-sky='dusk'] {
+  --pw-halo: #b2467088;
+  --pw-accent: #ffbbcc;
+  --pw-veil: #ff518117;
+}
+.rq-shell .rq-sheet,
+.rq-shell .nx-agenda .nt-summary {
+  background-image:
+    radial-gradient(ellipse 75% 22rem at 88% 0, var(--pw-veil), transparent),
+    linear-gradient(143deg, #331b2d, #211823 44%, #16131c);
+}
+.rq-shell .nx-agenda .nt-summary {
+  background-image:
+    radial-gradient(ellipse 97% 120% at 90% 0, var(--pw-halo), transparent),
+    linear-gradient(125deg, #2b1d32, #211729);
+}
+.rq-shell .room .gr-digest,
+.gx-thread {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  border: 1px solid #ffdde417;
+  border-radius: 1rem;
+  margin: 0.5rem var(--edge) 0;
+  padding: 0.3rem 0.8rem;
+  flex: none;
+  color: #fcebf7;
+  background:
+    radial-gradient(ellipse 60% 180% at 0% 40%, var(--pw-halo), transparent),
+    #fff5fb07;
+  font-size: 0.88rem;
+}
+.gr-digest small {
+  margin-left: auto;
+  text-align: right;
+  font-size: 0.76rem;
+  line-height: 1.26;
+  color: #dfcddd;
+}
+.gr-digest svg,
+.gx-thread svg {
+  color: #ffd2e0;
+  flex: none;
+}
+.rq-shell .room .gr-pin {
+  margin-top: 0.32rem;
+  min-height: 44px;
+  padding-block: 0.3rem;
+}
+.gr-pin span b {
+  display: inline;
+  margin-right: 0.65rem;
+}
+.gx-thread {
+  justify-content: space-between;
+  font-size: 0.83rem;
+  padding-block: 0;
+  gap: 0.14rem;
+}
+.rq-shell .gx-thread button {
+  color: #ffd5e3;
+  font-size: 0.84rem;
+  gap: 0.16rem;
+}
+.rq-shell .room .gr-about strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: min(42vw, 24rem);
+}
+.rq-shell .gx-digest > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.48rem;
+  margin-bottom: 1.3rem;
+}
+.rq-shell .gx-digest > div button {
+  font-size: 0.84rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 0.69rem;
+  color: var(--ink);
+  border: var(--v7-line);
+  padding: 0.85rem 0;
+  border-radius: 1rem;
+  background: linear-gradient(143deg, #492038, #291b28);
+}
+.rq-shell .gx-digest > div button:nth-child(2) {
+  background: linear-gradient(143deg, #39305a, #272033);
+}
+.rq-shell .gx-digest > div button:nth-child(3) {
+  background: linear-gradient(143deg, #1d3943, #231e2a);
+}
+.gx-digest > div svg {
+  color: #ffcbe1;
+}
+.gx-digest > div button:nth-child(2) svg {
+  color: #dad2ff;
+}
+.gx-digest > div button:nth-child(3) svg {
+  color: #a7e8ee;
+}
+.rq-shell .gx-digest > button {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  text-align: left;
+  background: none;
+  width: 100%;
+  padding: 0.83rem 0.1rem;
+}
+.gx-digest button > span {
+  display: grid;
+  gap: 0.26rem;
+  flex: 1;
+  min-width: 0;
+}
+.gx-digest small,
+.gx-digest > button svg {
+  font-size: 0.8rem;
+  color: var(--rose);
+  flex: none;
+}
+.gx-digest b {
+  font-size: 0.98rem;
+  font-weight: 450;
+  line-height: 1.29;
+  overflow-wrap: anywhere;
+}
+.gx-digest h3 {
+  margin: 0 0 0.25rem;
+}
+.rq-shell .room .room-msg .gx-open {
+  display: flex;
+  align-items: center;
+  gap: 0.27rem;
+  width: 100%;
+  justify-content: start;
+  padding: 0.2rem 0;
+  font-size: 0.81rem;
+  color: #ffcde1;
+  border-top: 1px solid #ffe6f221;
+  border-radius: 0;
+  min-height: 44px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.gx-open svg {
+  flex: none;
+}
+.gx-open svg:last-child {
+  margin-left: auto;
+}
+.gx-announcement {
+  display: flex;
+  align-items: center;
+  gap: 0.37rem;
+  font-weight: 550;
+  font-size: 0.85rem;
+  color: #ffdc9e;
+  margin-top: 0.34rem;
+}
+.room .room-msg:has(.gx-announcement) {
+  box-shadow:
+    inset 0 0 0 1px #ffcd8e59,
+    0 6px 26px #b9684312;
+}
+.rq-shell .room-foot input[type='file'][hidden] {
+  display: none;
+}
+.gx-drafts {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  overflow-x: auto;
+  margin-bottom: 0.46rem;
+  color: var(--rose);
+}
+.rq-shell .room-foot .gx-drafts button {
+  display: flex;
+  padding: 0.5rem 0.76rem;
+  gap: 0.6rem;
+  align-items: center;
+  border-radius: 0.85rem;
+  min-height: 44px;
+  font-size: 0.86rem;
+  background: #ffe4fa12;
+  flex: none;
+  max-width: 100%;
+}
+.gx-drafts span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.gx-drafts svg {
+  flex: none;
+}
+.gx-form {
+  display: grid;
+  gap: 0.64rem;
+}
+.gx-form p {
+  font-size: 0.92rem;
+  margin: 0.3rem 0;
+  color: #decbd7;
+}
+.rq-shell .gx-form textarea,
+.rq-shell .gx-form input {
+  font-size: 1rem;
+  border-radius: 0.96rem;
+  padding: 0.85rem;
+  width: 100%;
+  resize: vertical;
+  min-width: 0;
+  background: #0d09126b;
+  border: var(--v7-line);
+  color: var(--ink);
+}
+.rq-shell .gx-form button {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  color: var(--rose);
+  background: #ffd1eb0b;
+  border: var(--v7-line);
+  border-radius: 1rem;
+}
+.rq-shell .gx-form button.primary {
+  background: linear-gradient(110deg, #ffcfdb, #f7bddb);
+  color: #391829;
+}
+.rq-shell .gx-form button:disabled {
+  opacity: 0.5;
+}
+.gx-poll {
+  display: grid;
+  gap: 0.39rem;
+  min-width: min(49vw, 15rem);
+  margin: 0.36rem 0 0.58rem;
+}
+.rq-shell .room .gx-poll button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.56rem;
+  min-height: 44px;
+  width: 100%;
+  background: #130d2060;
+  border-radius: 0.77rem;
+  position: relative;
+  overflow: hidden;
+  padding: 0.6rem 0.72rem;
+  font-size: 0.9rem;
+  isolation: isolate;
+  border: 1px solid #ffe8fb1c;
+  color: var(--ink);
+}
+.rq-shell .room .gx-poll button[aria-pressed='true'] {
+  border-color: #ffcddebb;
+}
+.gx-poll small {
+  font-size: 0.77rem;
+  color: #f0dbe8;
+  margin-top: 0.2rem;
+}
+.gx-poll button i {
+  z-index: -1;
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: #ffb3da3d;
+  pointer-events: none;
+}
+.gx-poll button[aria-pressed='true'] i {
+  background: #ffb6d84f;
+}
+.gx-poll svg {
+  color: #ffdeed;
+  flex: none;
+}
+.gx-poll span {
+  flex: 1;
+  text-align: left;
+  line-height: 1.27;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.gx-poll b {
+  font-size: 0.81rem;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.rq-shell .gx-media {
+  max-width: 100%;
+  margin: 0.13rem auto 0.32rem;
+}
+.rq-shell .gx-link {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 46px;
+  border-radius: 0.85rem;
+  background: #110d205c;
+  padding: 0.6rem 0.75rem;
+  font-size: 0.86rem;
+  text-decoration: none;
+  color: #ffdfec;
+}
+.gx-link span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  flex: 1;
+}
+.gx-link small,
+.gx-link svg {
+  flex: none;
+}
+.rq-shell .room .gx-photo {
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  max-height: 38dvh;
+  background: #160e19;
+  border-radius: 0.88rem;
+  margin-bottom: 0.3rem;
+}
+.gx-photo img {
+  width: 100%;
+  display: block;
+  max-height: 38dvh;
+  object-fit: contain;
+}
+.gx-large img {
+  display: block;
+  max-height: 65dvh;
+  max-width: 100%;
+  object-fit: contain;
+  margin: 0.4rem auto 1rem;
+}
+@media (max-width: 370px) {
+  .rq-shell .gx-digest > div {
+    gap: 0.23rem;
+  }
+  .rq-shell .gx-digest > div button {
+    font-size: 0.76rem;
+  }
+  .rq-shell .room .gr-digest {
+    gap: 0.3rem;
+    padding-inline: 0.63rem;
+  }
+  .gr-digest small {
+    font-size: 0.71rem;
+  }
+  .rq-shell .room .gx-thread,
+  .rq-shell .gx-thread button {
+    font-size: 0.75rem;
+  }
+  .rq-shell .room .gx-thread {
+    padding-inline: 0.5rem;
+  }
+}
+@media (max-height: 520px) {
+  .rq-shell
+    .room:has(.room-form:focus-within)
+    :is(.gr-digest, .gr-pin, .gr-tabs) {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) and (update: fast) {
+  .rq-shell:not(.still, .quiet-motion) .gx-poll button i {
+    transition: width 0.38s var(--ease-ios);
+  }
+  .rq-shell:not(.still, .quiet-motion)
+    :is(.gx-digest > button, .gx-drafts, .gx-thread, .gx-form) {
+    animation: pw-in 0.28s var(--ease-ios) both;
+  }
+  .rq-shell:not(.still, .quiet-motion)
+    :is(.pw-summary, .gx-photo, .pw-status, .pw-group):active {
+    transform: scale(0.982);
+  }
+}
+.rq-shell .room .room-msg .gr-actions .gx-open {
+  flex: 1 1 auto;
+  width: auto;
+  justify-content: center;
+  border: 0;
+  gap: 0.22rem;
+}
+.rq-shell .room .room-msg > .gr-actions {
+  align-items: center;
+}
+.rq-shell .room .room-msg:has(.gr-actions .gx-open) .gr-actions button {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-inline: 0.1rem;
+  line-height: 1.16;
+}
+.gx-form,
+.gx-poll,
+.gx-digest {
+  min-width: 0;
+}
+.gx-thread > span {
+  min-width: 0;
+}
+.gx-thread button {
+  flex: none;
+}
+.rq-shell .room .room-msg > .gr-actions button {
+  min-height: 44px;
+}
+@media (max-width: 365px) {
+  .rq-shell .room .room-msg:has(.gx-open) .gr-actions svg {
+    display: none;
+  }
+}

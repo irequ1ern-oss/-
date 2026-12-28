@@ -1,13 +1,14 @@
 """A single members-only conversation. Deliberately separate from AI and private records."""
 
 import re
+import json
 import time
 from datetime import date
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from .ai_config import ai_unlimited
 from .auth import current, permissions, role, throttle
@@ -15,6 +16,7 @@ from .room_ai import answer, FAILURES, TIMEOUT
 from .db import now, transaction
 from .calendar import lessons
 from .models import Clock
+from .room_extras import Origin, Upload, extend_page, slot_for, add_details, highlights, file_response
 
 router = APIRouter(prefix="/api/room")
 PAGE = 50
@@ -64,8 +66,15 @@ def attach(db, mid, card):
                 slot.get("title"), slot.get("room")))
 
 
+Option = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+
+
 class Post(Actor):
     card: Card | None = None
+    origin: Origin | None = None
+    file: Upload | None = None
+    announcement: bool = False
+    options: list[Option] | None = Field(default=None, min_length=2, max_length=6)
     nonce: str = Field(pattern=r"^[a-zA-Z0-9_-]{16,64}$")
     text: str = Field(min_length=1, max_length=2000)
     reply: int | None = Field(default=None, gt=0, le=MAX_ID)
@@ -102,10 +111,23 @@ def status(user=Depends(current)):
 
 @router.get("")
 def history(before: int = Query(default=MAX_ID, gt=0, le=MAX_ID),
-            known: str = Query(default="", max_length=180), user=Depends(current)):
+            known: str = Query(default="", max_length=180), user=Depends(current),
+            since: int | None = Query(default=None,ge=0,le=MAX_ID),
+            day: date | None = None, start: Clock | None = None,
+            subject: str | None = Query(default=None,max_length=180),
+            title: str | None = Query(default=None,max_length=180)):
     with transaction() as db:
-        # Immutable messages and non-recycled ids: a new message changes the
+        # Edits and reactions bump revision. A new message changes the
         # high-water mark, any removal without a new message changes the count.
+        scope, params = "", ()
+        if day or start:
+            if not (day and start):
+                raise HTTPException(422, "Выбери дату и урок")
+            d, at, name, code = slot_for(db, Origin(day=day,start=start,subject=subject or None,title=title or None))
+            scope = """ AND m.id IN (SELECT message_id FROM room_details WHERE
+                     lesson_day=? AND lesson_start=? AND
+                     (subject=? OR (subject IS NULL AND lesson_title=?))) """
+            params = (d, at, code, name)
         size = db.execute("SELECT COUNT(*) FROM room_messages").fetchone()[0]
         top = db.execute("SELECT COALESCE(MAX(id),0) FROM room_messages").fetchone()[0]
         cutoff = int(time.time()) - TIMEOUT - 5
@@ -117,6 +139,10 @@ def history(before: int = Query(default=MAX_ID, gt=0, le=MAX_ID),
         result = dict(username=user["username"], version=version, **unread(db, user["id"]))
         if known == version:
             return result
+        if not scope and before == MAX_ID:
+            # Keep the initial unread window fresh after edits or removals.
+            after = result["last"] if since is None else since
+            result["highlights"] = highlights(db, user["id"], after) if after < top else []
         pin = db.execute("""SELECT m.id, substr(m.body,1,160) AS text FROM room_pin r
                             JOIN room_messages m ON m.id=r.message_id""").fetchone()
         result["pin"] = dict(pin) if pin else None
@@ -134,7 +160,7 @@ def history(before: int = Query(default=MAX_ID, gt=0, le=MAX_ID),
                LEFT JOIN profile_photos ph ON ph.user_id=m.user_id
                LEFT JOIN room_cards c ON c.message_id=m.id
                LEFT JOIN room_saves sv ON sv.message_id=m.id AND sv.user_id=?
-               WHERE m.id<? ORDER BY m.id DESC LIMIT ?""", (user["id"], before, PAGE + 1)
+               WHERE m.id<? """+scope+" ORDER BY m.id DESC LIMIT ?", (user["id"], before, *params, PAGE + 1)
         ).fetchall()
         result["older"] = len(rows) > PAGE
         reactions = {}
@@ -163,6 +189,7 @@ def history(before: int = Query(default=MAX_ID, gt=0, le=MAX_ID),
                  reply=dict(id=r["reply"], author=r["author"], text=r["quote"]) if r["reply"] else None)
             for r in reversed(rows[:PAGE])
         ]
+        extend_page(db, result["messages"], user["id"])
         return result
 
 
@@ -180,6 +207,10 @@ def send(form: Post, jobs: BackgroundTasks, user=Depends(current)):
             if old["body"] != text:
                 raise HTTPException(409, "Это сообщение уже отправлено.")
             return {"id": old["id"]}
+        if form.announcement and role(user) not in {"Admin","Owner"}:
+            raise HTTPException(403,"Объявления публикует администратор")
+        if form.file:
+            throttle(f"room-file:{uid}",12,60,connection=db)
         mention = bool(re.search(r"(?<![\w@])@nyx(?!\w)", text, re.IGNORECASE))
         if form.reply:
             parent = db.execute("SELECT bot_for FROM room_messages WHERE id=?", (form.reply,)).fetchone()
@@ -196,6 +227,7 @@ def send(form: Post, jobs: BackgroundTasks, user=Depends(current)):
         )
         if form.card:
             attach(db, message.lastrowid, form.card)
+        add_details(db, message.lastrowid, uid, form)
         if mention:
             jobs.add_task(answer, uid, message.lastrowid)
         return {"id": message.lastrowid}
@@ -319,7 +351,7 @@ def solve(form: Toggle, user=Depends(current)):
 
 
 class Find(Actor):
-    section: Literal["all", "question", "assignment", "lesson", "saved", "answers"] = "all"
+    section: Literal["all", "question", "assignment", "lesson", "saved", "answers","announcement","poll","file"] = "all"
     text: str = Field(default="", max_length=120)
     before: int = Field(default=MAX_ID, gt=0, le=MAX_ID)
     parent: int | None = Field(default=None, gt=0, le=MAX_ID)
@@ -337,6 +369,12 @@ def find_messages(form: Find, user=Depends(current)):
     args = [user["id"], form.before]
     if form.section == "saved":
         where.append("sv.seq IS NOT NULL")
+    elif form.section in {"announcement", "poll", "file"}:
+        where.append({
+            "announcement": "m.id IN (SELECT message_id FROM room_details WHERE announcement=1)",
+            "poll": "m.id IN (SELECT message_id FROM room_details WHERE options IS NOT NULL)",
+            "file": "m.id IN (SELECT message_id FROM room_files)",
+        }[form.section])
     elif form.section == "answers":
         if not form.parent:
             raise HTTPException(422, "Выбери вопрос")
@@ -348,7 +386,7 @@ def find_messages(form: Find, user=Depends(current)):
     if form.open_only and form.section == "question":
         where.append("c.solved=0")
     if term := fold(form.text.strip()):
-        where.append("""instr(fold(m.body || ' ' || coalesce(c.title,'') || ' ' ||
+        where.append("""instr(fold(m.body || ' ' || coalesce(c.title,'') || ' ' || coalesce((SELECT name FROM room_files WHERE message_id=m.id),'') || ' ' ||
                         (CASE WHEN m.bot_for IS NULL THEN u.username || ' ' || coalesce(pr.nickname,'')
                          ELSE 'NYX' END)), ?) > 0""")
         args.append(term)
@@ -365,4 +403,70 @@ def find_messages(form: Find, user=Depends(current)):
                         LEFT JOIN room_cards c ON c.message_id=m.id
                         LEFT JOIN room_saves sv ON sv.message_id=m.id AND sv.user_id=?
                         WHERE """ + " AND ".join(where) + " ORDER BY m.id DESC LIMIT 31", args).fetchall()
-        return dict(username=user["username"], items=[dict(r) for r in rows[:30]], more=len(rows)>30)
+        items = [dict(r) for r in rows[:30]]
+        extend_page(db, items, user["id"])
+        return dict(username=user["username"], items=items, more=len(rows)>30)
+
+
+@router.get("/file/{mid}")
+def download(mid:int, preview:bool=False, user=Depends(current)):
+    if not 0 < mid <= MAX_ID:
+        raise HTTPException(404, "Файл не найден")
+    with transaction() as db:
+        return file_response(db, mid, preview)
+
+
+class Vote(Target):
+    choice: int | None = Field(ge=0, le=5)
+
+
+@router.post("/vote")
+def vote(form:Vote, user=Depends(current)):
+    with transaction(True) as db:
+        guard(db,form,user)
+        throttle(f"room-vote:{user['id']}",60,60,connection=db)
+        row = db.execute("SELECT options FROM room_details WHERE message_id=?",(form.id,)).fetchone()
+        if not row or not row[0]:
+            raise HTTPException(404,"Опрос не найден")
+        if form.choice is None:
+            db.execute("DELETE FROM room_votes WHERE message_id=? AND user_id=?",(form.id,user["id"]))
+        elif form.choice >= len(json.loads(row[0])):
+            raise HTTPException(422,"Нет такого варианта")
+        else:
+            db.execute("""INSERT INTO room_votes VALUES(?,?,?)
+                ON CONFLICT(message_id,user_id) DO UPDATE SET choice=excluded.choice""",
+                (form.id,user["id"],form.choice))
+        db.execute("UPDATE room_revision SET version=version+1")
+    return {"ok": True}
+
+
+class EditPost(Target):
+    text: str = Field(min_length=1,max_length=2000)
+    previous: str = Field(min_length=1,max_length=2000)
+
+
+@router.post("/edit")
+def edit_post(form:EditPost,user=Depends(current)):
+    text=form.text.strip()
+    if not text or "\x00" in text:
+        raise HTTPException(422, "Введи текст")
+    with transaction(True) as db:
+        guard(db,form,user)
+        throttle(f"room-edit:{user['id']}",40,60,connection=db)
+        row=db.execute("""SELECT m.user_id,m.body,m.bot_for,m.ai_state,d.options FROM room_messages m
+                   LEFT JOIN room_details d ON d.message_id=m.id WHERE m.id=?""",(form.id,)).fetchone()
+        if not row or row[0]!=user["id"] or row[2]:
+            raise HTTPException(403,"Изменять можно только свои сообщения")
+        if row[1]!=form.previous:
+            raise HTTPException(409,"Сообщение изменилось. Открой его заново.")
+        if row[3]>int(time.time())-TIMEOUT-5:
+            raise HTTPException(409,"Дождись ответа NYX")
+        if row[4] and db.execute("SELECT 1 FROM room_votes WHERE message_id=?",(form.id,)).fetchone():
+            raise HTTPException(409,"В опросе уже есть голоса. Изменить вопрос нельзя.")
+        db.execute("UPDATE room_messages SET body=? WHERE id=?",(text,form.id))
+        db.execute("""INSERT INTO room_details(message_id,edited) VALUES(?,?)
+                      ON CONFLICT(message_id) DO UPDATE SET edited=excluded.edited""",(form.id,now()))
+        db.execute("DELETE FROM room_memory")
+        db.execute("UPDATE room_edit_clock SET version=version+1")
+        db.execute("UPDATE room_revision SET version=version+1")
+    return {"ok":True}

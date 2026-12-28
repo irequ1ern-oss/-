@@ -43,6 +43,73 @@ class RoomTests(unittest.TestCase):
     def action(self, kind, message):
         return self.client.post("/api/room/" + kind, json=dict(username=self.name, id=message))
 
+    def test_vote_edit_and_announcements_are_scoped(self):
+        def act(verb, mid, **data):
+            return self.client.post("/api/room/"+verb, json=dict(username=self.name, id=mid, **data))
+        self.login("alpha")
+        self.assertEqual(self.post(announcement=True).status_code,403)
+        self.assertEqual(self.post(options=["Да"," да "]).status_code,422)
+        mid=self.post(text="К какому часу?", options=["К 8","К 9"]).json()["id"]
+        before=self.client.get("/api/room").json()
+        self.assertEqual(act("edit",mid,previous="К какому часу?",text="Когда встречаемся?").status_code,200)
+        page=self.client.get("/api/room",params={"known":before["version"]}).json()
+        self.assertIn("edited",page["messages"][0])
+        self.assertEqual(act("edit",mid,previous="К какому часу?",text="Опоздал").status_code,409)
+        self.login("beta")
+        self.assertEqual(act("edit",mid,previous="Когда встречаемся?",text="Поправка").status_code,403)
+        self.assertEqual(act("vote",mid,choice=2).status_code,422)
+        for choice in (0,0,1):
+            self.assertEqual(act("vote",mid,choice=choice).status_code,200)
+        poll=self.client.get("/api/room").json()["messages"][0]["poll"]
+        self.assertEqual(poll,dict(options=["К 8","К 9"],counts=[0,1],choice=1))
+        self.login("alpha")
+        other=self.client.get("/api/room").json()["messages"][0]["poll"]
+        self.assertIsNone(other["choice"])
+        self.assertEqual(act("edit",mid,previous="Когда встречаемся?",text="Совсем другой вопрос").status_code,409)
+        self.login("mod")
+        self.assertEqual(self.post(announcement=True,text="Пара перенесена").status_code,200)
+        self.login("beta")
+        self.assertTrue(self.client.get("/api/room").json()["highlights"][0]["announcement"])
+        self.assertEqual(act("vote",mid,choice=None).status_code,200)
+        self.assertEqual(self.client.get("/api/room").json()["messages"][0]["poll"]["counts"],[0,0])
+
+    def test_lesson_thread_deadline_and_attachments(self):
+        self.login("alpha")
+        day="2026-11-26"
+        slot=self.client.get("/api/room/lessons?day="+day).json()["slots"][0]
+        scope=dict(day=day,start=slot["start"])
+        first=self.post(card=dict(topic="lesson",**scope)).json()["id"]
+        self.post(text="Просто сообщение")
+        payload=base64.b64encode("Чертёж".encode()).decode()
+        upload=dict(name="ПР 7.txt",content=payload)
+        answer=self.post(reply=first,file=upload,card=dict(topic="assignment",day="2026-11-28"))
+        self.assertEqual(answer.status_code,200)
+        second=answer.json()["id"]
+        url="/api/room/file/"+str(second)
+        self.assertEqual(self.post(file=dict(name="a.png",content=payload)).status_code,422)
+        self.assertEqual(self.post(file=dict(name="../a.txt",content=payload)).status_code,422)
+        self.assertEqual(self.post(origin={**scope,"subject":"unknown"}).status_code,409)
+        self.login("beta")
+        response=self.client.get(url)
+        self.assertEqual(response.content,"Чертёж".encode())
+        self.assertIn("attachment",response.headers["content-disposition"])
+        page=self.client.get("/api/room",params=scope).json()
+        self.assertEqual([m["id"] for m in page["messages"]],[first,second])
+        last=page["messages"][-1]
+        self.assertEqual(last["origin"]["day"],day)
+        self.assertEqual(last["card"]["day"],"2026-11-28")
+        self.assertNotIn("content",last["file"])
+        self.assertEqual(self.client.get("/api/room/status").json()["unread"],3)
+        rows=self.client.post("/api/room/find",json=dict(username="beta",section="file",text="пр 7")).json()["items"]
+        self.assertEqual([r["id"] for r in rows],[second])
+        self.assertEqual(self.action("remove",second).status_code,403)
+        self.login("alpha")
+        self.assertEqual(self.action("remove",second).status_code,200)
+        self.assertEqual(self.client.get(url).status_code,404)
+        self.client.post("/api/logout",json={})
+        self.assertEqual(self.client.get(url).status_code,401)
+
+
     def test_search_topics_saves_pin_and_delete(self):
         def flip(path, mid, active=True):
             return self.client.post("/api/room/" + path, json=dict(username=self.name,id=mid,active=active))

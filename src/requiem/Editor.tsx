@@ -1,3 +1,5 @@
+import { StepOptions } from './WorkStatus';
+import { moveTask, stageOf } from './progress';
 import { TimeField } from './TimeField';
 import { Sheet } from './Sheet';
 import { addDays } from '../core/time';
@@ -93,7 +95,24 @@ export function Editor({
       if (!accepted) {
         await api('changes', {
           username: desk.username,
-          changes: [{ kind, id, version: versions.get(id) ?? 0, data }],
+          changes: [
+            {
+              kind,
+              id,
+              version: versions.get(id) ?? 0,
+              data:
+                kind === 'task'
+                  ? {
+                      ...moveTask(data, stageOf(data)),
+                      lesson:
+                        data.subject ===
+                        (original?.data.subject ?? initial?.subject)
+                          ? data.lesson || ''
+                          : '',
+                    }
+                  : data,
+            },
+          ],
         });
         haptic('medium');
         accepted = true;
@@ -123,7 +142,8 @@ export function Editor({
           (!compact || mainFields.includes(k) !== extra) &&
           !(models && (k === 'model' || k === 'provider')) &&
           (kind !== 'decision' || ['actual', 'note'].includes(k)) &&
-          !(kind === 'subject' && k === 'teacher'),
+          !(kind === 'subject' && k === 'teacher') &&
+          !(kind === 'task' && ['lesson', 'stage', 'done'].includes(k)),
       )
       .sort(([a], [b]) =>
         compact && !extra ? mainFields.indexOf(a) - mainFields.indexOf(b) : 0,
@@ -213,8 +233,11 @@ export function Editor({
           return (
             <label key={k}>
               {label}
-              <TimeField value={String(val ?? '')} required={required}
-                onInput={e=>setField(k,e.currentTarget.value)}/>
+              <TimeField
+                value={String(val ?? '')}
+                required={required}
+                onInput={(e) => setField(k, e.currentTarget.value)}
+              />
             </label>
           );
         const numeric = ['integer', 'number'].includes(spec.type ?? '');
@@ -310,6 +333,21 @@ export function Editor({
               <p role="status">На сервере пока нет доступных моделей.</p>
             ))}
           {fields()}
+          {kind === 'task' && (
+            <div class="pw-field">
+              <span>Статус работы</span>
+              <StepOptions
+                value={stageOf(data)}
+                choose={(s) => set((row) => moveTask(row, s))}
+                disabled={
+                  !!data.depends &&
+                  !desk.records.find(
+                    (row) => row.kind === 'task' && row.id === data.depends,
+                  )?.data.done
+                }
+              />
+            </div>
+          )}
           {compact && (
             <details
               class="nx-block"

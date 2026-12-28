@@ -20,6 +20,7 @@ from .engine import (
     group,
     grade_summary,
     academic,
+    attendance_units,
     optimize,
     simulate,
     strategy_for,
@@ -237,7 +238,7 @@ def save_change(db, uid, change, *, restore_history=False):
                     kind="task",
                     id=next_key,
                     version=0,
-                    data=dict(data, due=due, spent=0, done=False, depends=""),
+                    data=dict(data, due=due, spent=0, done=False, stage="todo", lesson="", depends=""),
                 ),
             )
 
@@ -258,6 +259,43 @@ def changes(form: Batch, user=Depends(current)):
 def standings(user=Depends(current)):
     with transaction() as db:
         return dict(username=user["username"], **leaderboard(db, school_now().date()))
+
+
+def lesson_details(db, grouped, slots, stats, day, today):
+    """Keep account-specific numbers out of shared schedule rows and calendar edits."""
+    if not slots:
+        return {}
+    counts = db.execute("""SELECT lesson_start,subject,lesson_title,count(*) FROM room_details
+                        WHERE lesson_day=? GROUP BY lesson_start,subject,lesson_title""",
+                        (str(day),)).fetchall()
+    result = {}
+    lower = semester.lower_bound(today)
+    same_term = lower <= str(day) and semester.lower_bound(day) == lower
+    by_subject = {x["subject"]: x for x in stats}
+    profiles = {x["subject"]: x for x in grouped["subject"]}
+    previous = {(x["subject"], x["start"]): x for x in grouped["attendance"]
+                if x["date"] == str(day) and day <= today}
+    for slot in slots:
+        code = slot["subject"]
+        start = slot["start"]
+        messages = sum(n for at, key, name, n in counts if at == start
+                       and (code == key if key else slot["title"] == name))
+        result[start] = dict(subject=code, messages=messages)
+        if not same_term or code not in by_subject:
+            continue
+        # Both outcomes replace this lesson's existing mark (including partial
+        # and omitted marks), without touching any other attendance credits.
+        stat = by_subject[code]
+        prior = previous.get((code, start))
+        profile = profiles.get(code, {})
+        earned, possible = attendance_units(prior, profile) if prior else (0, 0)
+        units = attendance_units(dict(slot, status="absent"), profile)[1]
+        total = stat["total"] - possible + units
+        credit = stat["attended"] - earned
+        if total > 0:
+            result[start]["impact"] = dict(visit=(credit + units) * 100 / total,
+                                          miss=credit * 100 / total)
+    return result
 
 
 def next_exam(db, today):
@@ -289,6 +327,7 @@ def workspace(day: date | None = None, user=Depends(current), schema_revision: s
             )
             for s in catalog
         ]
+        info = lesson_details(db, g, ls, stats, day, today)
         tasks = recovery(g, today)
         plans = optimize(g, day, ls, strategy)
         result = dict(
@@ -304,6 +343,7 @@ def workspace(day: date | None = None, user=Depends(current), schema_revision: s
             semester=term,
             model_hints_default=semester.is_personal_owner(user),
             events=semester.personal_events(term, day_events(db, day)),
+            lesson_info=info,
             next_exam=next_exam(db, today) if day == today else None,
             substitutions=bulletin(db, day),
             changed_days=changed_week(db, day),
@@ -551,9 +591,9 @@ def sync(form: Batch, user=Depends(current)):
                 (user["id"], c.kind, c.id),
             ).fetchone()
             if old:
-                if json.loads(old[0]) != MODELS["task"].model_validate(
+                if MODELS["task"].model_validate_json(old[0]) != MODELS["task"].model_validate(
                     c.data
-                ).model_dump(mode="json"):
+                ):
                     raise HTTPException(409, "Черновик отличается от записи на сервере")
             else:
                 save_change(db, user["id"], c)

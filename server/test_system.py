@@ -242,6 +242,45 @@ class ServerTests(unittest.TestCase):
             ).fetchall()
         self.assertIn("USING INDEX idx_chat_user_id", plan[0]["detail"])
 
+    def test_work_stages_legacy_repeat_and_reopen(self):
+        self.login()
+        def work():
+            desk=self.client.get("/api/workspace?day="+DAY).json()
+            return {r["id"]:r["data"] for r in desk["records"] if r["kind"]=="task"}
+        t=dict(title="Схема",subject="ig",due=DAY,lesson=DAY+".09:00",repeat_days=7)
+        self.assertEqual(self.put("task","a",{**t,"done":True}).status_code,200)
+        self.assertEqual(work()["a"]["stage"],"submitted")
+        self.assertEqual(self.put("task","b",{**t,"stage":"ready"}).status_code,200)
+        self.assertFalse(work()["b"]["done"])
+        self.assertEqual(self.put("task","b",{**t,"stage":"submitted"},1).status_code,200)
+        rows=work()
+        self.assertTrue(rows["b"]["done"])
+        [child]=[v for k,v in rows.items() if k.startswith("repeat-")]
+        self.assertEqual((child["lesson"],child["done"],child["stage"]),("",False,"todo"))
+        self.assertEqual(self.put("task","b",{**t,"stage":"revise","done":False},2).status_code,200)
+        self.assertEqual(work()["b"]["stage"],"revise")
+        self.assertEqual(self.put("task","b",{**t,"done":True},3).status_code,200)
+        self.assertEqual(len(work()),3)
+        self.assertEqual(self.put("task","bad",{**t,"lesson":"2026-13-41.10:40"}).status_code,422)
+
+    def test_impact_replaces_current_mark_without_double_count(self):
+        self.login()
+        day="2020-11-27"
+        path="/api/workspace?day="+day
+        def slot():
+            return self.client.get(path).json()["lessons"][0]
+        with patch("server.workspace.school_now",return_value=datetime(2020,11,27,17,0)):
+            lesson=slot()
+            data={k:lesson[k] for k in ("date","start","end","subject")}
+            def impact():
+                return self.client.get(path).json()["lesson_info"][lesson["start"]]["impact"]
+            before=impact()
+            self.assertEqual(before,dict(visit=100,miss=0))
+            for i,mark in enumerate(("present","absent","excused")):
+                self.assertEqual(self.put("attendance",day+"."+lesson["start"],dict(data,status=mark),i).status_code,200)
+                self.assertEqual(impact(),before)
+
+
     def test_attendance_history_is_private_day_scoped_and_atomic(self):
         day = "2020-11-27"
         path = "/api/attendance/history?day=" + day

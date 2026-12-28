@@ -1,3 +1,4 @@
+import {LessonHub} from './LessonHub';
 import { haptic } from '../ui/haptics';
 import { DayMarks } from './DayMarks';
 import { useDateSwipe } from './motion';
@@ -745,57 +746,13 @@ export function Attendance({
           <div class="ny-detail">
             {replacement && <ChangeNote d={d} change={replacement} />}
             <p>{d.subjects[lesson.subject]?.full}</p>
-            <span>
-              <Icon name="clock" size={17} />
-              <time dateTime={d.date}>
-                {d.date.split('-').reverse().join('.')}
-              </time>{' '}
-              · {lesson.start} – {lesson.end}
-            </span>
-            <span>
-              <Icon name="map-pin" size={17} />
-              {roomLabel(lesson.room)}
-            </span>
-            {lesson.teacher && (
-              <span>
-                <Icon name="user" size={17} />
-                {lesson.teacher}
-              </span>
-            )}
-            {next && (
-              <p>
-                Дальше · {next.title} в {next.start}
-                {gapMinutes(lesson, next) > 0
-                  ? ' · перемена ' + gapMinutes(lesson, next) + ' мин'
-                  : ''}
-              </p>
-            )}
+            <div class="pw-info">
+              <span><Icon name="clock" size={16}/><time dateTime={d.date}>{d.date.split('-').reverse().join('.')}</time> · {lesson.start}–{lesson.end}</span>
+              <span><Icon name="map-pin" size={16}/>{roomLabel(lesson.room)}</span>
+              {lesson.teacher&&<span><Icon name="chalkboard-teacher" size={17}/>{lesson.teacher}</span>}
+            </div>
           </div>
-          <div class="v7-pair">
-            {discuss && (
-              <button
-                onClick={() => {
-                  choose(null);
-                  discuss(lesson);
-                }}
-              >
-                <Icon name="users-three" size={18} />
-                Обсудить
-              </button>
-            )}
-            <button
-              onClick={() => {
-                choose(null);
-                edit('task', undefined, {
-                  subject: lesson.subject,
-                  due: d.date < d.today ? d.today : d.date,
-                });
-              }}
-            >
-              <Icon name="plus" size={18} />
-              Задача
-            </button>
-          </div>
+          <LessonHub key={d.date+lesson.start+lesson.subject} d={d} lesson={lesson} edit={edit} discuss={discuss?()=>{choose(null);discuss(lesson)}:undefined}/>
           {allowed(lesson.start) ? (
             <>
               <h3>Посещение</h3>
@@ -885,6 +842,7 @@ export function Attendance({
                 : 'Отметка станет доступна с начала урока.'}
             </p>
           )}
+          {next && <p class="pw-next">Дальше · {next.title} в {next.start}{gapMinutes(lesson,next)>0?' · перемена '+gapMinutes(lesson,next)+' мин':''}</p>}
         </Sheet>
       )}
     </section>

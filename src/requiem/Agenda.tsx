@@ -1,13 +1,29 @@
 import { haptic } from '../ui/haptics';
-import { useState } from 'preact/hooks';
+import { useState, useEffect } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
 import { toMinutes } from '../core/time';
 import { api, type Desk, type Entry } from './client';
 import { type Edit } from './Desk';
 import { Sheet } from './Sheet';
+import {
+  WorkSummary,
+  WorkOverview,
+  StepTitle,
+  StepOptions,
+} from './WorkStatus';
+import { type Stage, steps, stageOf, moveTask, deadline } from './progress';
 import { ToolArt } from './ToolArt';
 
+const tabs = ['Все', 'К сдаче', 'В дороге', 'Сдано'] as const;
+export type TaskFilters = {
+  subject: string | null;
+  step: Stage | null;
+  tab: (typeof tabs)[number];
+  filter: string;
+};
 export function Agenda({
+  filters,
+  openLesson,
   d,
   edit,
   workload,
@@ -16,15 +32,37 @@ export function Agenda({
   reload,
 }: {
   d: Desk;
+  filters: { current: TaskFilters | null };
+  openLesson: (day: string, start: string, subject: string) => void;
   edit: Edit;
   workload: boolean;
   openChat: (id: number) => void;
   assignments: () => void;
   reload: () => Promise<void>;
 }) {
-  const tabs = ['Все', 'К сдаче', 'В дороге', 'Готово'] as const;
-  const [tab, change] = useState<(typeof tabs)[number]>('Все'),
-    [filter, search] = useState('');
+  const [tab, change] = useState<(typeof tabs)[number]>(
+      filters.current?.tab ?? 'Все',
+    ),
+    [filter, search] = useState(filters.current?.filter ?? '');
+  const [overview, showOverview] = useState(false);
+  const [subject, setSubject] = useState<string | null>(
+    filters.current?.subject ?? null,
+  );
+  const [step, setStep] = useState<Stage | null>(filters.current?.step ?? null);
+  useEffect(() => {
+    filters.current = { subject, step, tab, filter };
+  }, [subject, step, tab, filter, filters]);
+  const [changing, changeStatus] = useState<Entry>();
+  function pick(subject: string | null, stage: Stage | null) {
+    setSubject(subject);
+    setStep(stage);
+    search('');
+    const closed =
+      subject !== null &&
+      !tasks.some((r) => (r.data.subject || '') === subject && !r.data.done);
+    change(stage === 'submitted' || closed ? 'Сдано' : 'Все');
+    showOverview(false);
+  }
   const [pending, ask] = useState<Entry>(),
     [busy, lock] = useState(false),
     [error, fail] = useState(''),
@@ -35,8 +73,10 @@ export function Agenda({
   );
   const shown = tasks
     .filter(({ id, data: t }) => {
+      if (subject !== null && (t.subject || '') !== subject) return false;
+      if (step && stageOf(t) !== step) return false;
       if (
-        tab === 'Готово'
+        tab === 'Сдано'
           ? !t.done
           : t.done ||
             (tab === 'К сдаче' && String(t.due) > d.today) ||
@@ -49,7 +89,7 @@ export function Agenda({
         .includes(filter.trim().toLowerCase());
     })
     .sort((a, b) =>
-      tab === 'Готово'
+      tab === 'Сдано'
         ? b.updated.localeCompare(a.updated)
         : (open.get(a.id)?.i ?? 0) - (open.get(b.id)?.i ?? 0),
     );
@@ -70,7 +110,7 @@ export function Agenda({
     warn(false);
     fail('');
   }
-  async function write(entry: Entry, remove = false) {
+  async function write(entry: Entry, stage: Stage | null) {
     if (busy || stale) return;
     lock(true);
     fail('');
@@ -83,13 +123,14 @@ export function Agenda({
             kind: 'task',
             id: entry.id,
             version: entry.version,
-            data: remove ? null : { ...entry.data, done: !entry.data.done },
+            data: stage ? moveTask(entry.data, stage) : null,
           },
         ],
       });
       haptic('medium');
       saved = true;
       ask(undefined);
+      changeStatus(undefined);
       await refresh();
     } catch (e) {
       warn(saved);
@@ -112,16 +153,22 @@ export function Agenda({
           <small>К сдаче</small>
           <strong>{d.tasks.filter((t) => t.due <= d.today).length}</strong>
         </div>
-        <button class="nt-primary" onClick={() => edit('task')}>
+        <WorkSummary tasks={tasks} open={() => showOverview(true)} />
+      </div>
+      <div class="pw-tools">
+        <button
+          class="nt-primary"
+          onClick={() => edit('task', undefined, { subject: subject ?? '' })}
+        >
           <Icon name="plus" size={18} />
           Задача
         </button>
+        <button class="v7-cross" onClick={assignments}>
+          <Icon name="users-three" size={20} />
+          Задания группы
+          <Icon name="caret-right" size={15} />
+        </button>
       </div>
-      <button class="v7-cross" onClick={assignments}>
-        <Icon name="users-three" size={20} />
-        Задания группы
-        <Icon name="caret-right" size={15} />
-      </button>
       {workload && !!estimate && (
         <p>
           К выбранной дате осталось дел на {estimate} мин. Между занятиями
@@ -135,11 +182,26 @@ export function Agenda({
         aria-label="Список задач"
       >
         {tabs.map((l, i) => (
-          <button key={i} aria-pressed={tab === l} onClick={() => change(l)}>
+          <button
+            key={i}
+            aria-pressed={tab === l}
+            onClick={() => {
+              change(l);
+              setStep(null);
+            }}
+          >
             {l}
           </button>
         ))}
       </div>
+      {(subject !== null || step) && (
+        <button class="pw-applied" onClick={() => pick(null, null)}>
+          {step
+            ? steps[step]
+            : d.subjects[subject ?? '']?.short || 'Без предмета'}
+          <Icon name="x" size={16} />
+        </button>
+      )}
       {(tasks.length > 5 || filter) && (
         <input
           type="search"
@@ -149,7 +211,7 @@ export function Agenda({
           onInput={(e) => search(e.currentTarget.value)}
         />
       )}
-      {error && !pending && (
+      {error && !pending && !changing && (
         <p role="alert">
           {error}{' '}
           {stale && (
@@ -165,31 +227,31 @@ export function Agenda({
             const t = r.data,
               blocked = open.get(r.id)?.blocked;
             const date = String(t.due);
-            const when =
-              date === d.today
-                ? 'Сегодня'
-                : date.split('-').reverse().join('.');
+            const when = t.done ? '' : deadline(date, d.today);
             return (
-              <div class="nt-row" key={r.id}>
+              <div class="nt-row pw-row" key={r.id}>
                 <button
-                  class="nt-done"
-                  disabled={busy || stale || blocked}
-                  aria-label={
-                    (t.done ? 'Вернуть в работу · ' : 'Завершить · ') + t.title
-                  }
-                  onClick={() => write(r)}
+                  class="pw-status"
+                  disabled={busy || stale}
+                  aria-label={'Статус · ' + t.title + ' · ' + steps[stageOf(t)]}
+                  onClick={() => {
+                    fail('');
+                    changeStatus(r);
+                  }}
                 >
-                  <Icon name={t.done ? 'check-circle' : 'circle'} size={25} />
+                  <StepTitle row={r} />
+                  <Icon name="caret-down" size={13} />
                 </button>
                 <button class="nt-main" onClick={() => edit('task', r.id)}>
                   <b>{String(t.title)}</b>
                   <small class={!t.done && date < d.today ? 'nt-late' : ''}>
                     {[
-                      !t.done && date < d.today ? 'Просрочено · ' + when : when,
+                      when,
                       d.subjects[String(t.subject)]?.short,
                       blocked
                         ? 'Ждёт предыдущую задачу'
                         : !t.done &&
+                          stageOf(t) !== 'ready' &&
                           Math.max(0, Number(t.minutes) - Number(t.spent)) +
                             ' мин',
                     ]
@@ -207,13 +269,27 @@ export function Agenda({
                 >
                   <Icon name="trash" size={17} />
                 </button>
-                {/^room-\d+$/.test(r.id) && (
-                  <button
-                    class="v7-source"
-                    onClick={() => openChat(Number(r.id.slice(5)))}
-                  >
-                    <Icon name="arrow-u-up-left" size={16} />К сообщению
-                  </button>
+                {(!!t.lesson || /^room-\d+$/.test(r.id)) && (
+                  <div class="pw-sources">
+                    {!!t.lesson && (
+                      <button
+                        onClick={() =>
+                          openLesson(
+                            String(t.lesson).slice(0, 10),
+                            String(t.lesson).slice(11),
+                            String(t.subject),
+                          )
+                        }
+                      >
+                        <Icon name="calendar" size={16} />К уроку
+                      </button>
+                    )}
+                    {/^room-\d+$/.test(r.id) && (
+                      <button onClick={() => openChat(Number(r.id.slice(5)))}>
+                        <Icon name="arrow-u-up-left" size={16} />К сообщению
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             );
@@ -223,8 +299,8 @@ export function Agenda({
         <div class="nt-empty" role="status">
           <ToolArt id="tasks" />
           <strong>
-            {filter
-              ? 'Ничего не нашлось'
+            {filter || step || subject !== null
+              ? 'Нет работ по фильтру'
               : tab === 'Все'
                 ? tasks.length
                   ? 'Все дела закрыты'
@@ -233,16 +309,60 @@ export function Agenda({
                   ? 'В дорогу пока нечего взять'
                   : tab === 'К сдаче'
                     ? 'На сегодня всё сдано'
-                    : 'Здесь появятся готовые работы'}
+                    : 'Здесь появятся сданные работы'}
           </strong>
-          {filter ? (
-            <button onClick={() => search('')}>Сбросить поиск</button>
+          {filter || step || subject !== null ? (
+            <button onClick={() => pick(null, null)}>Сбросить фильтры</button>
           ) : tab === 'В дороге' ? (
             <p>Отметь «Можно сделать в дороге» в задаче без зависимостей.</p>
           ) : tab === 'Все' ? (
-            <button onClick={() => edit('task')}>Добавить задачу</button>
+            <button
+              onClick={() =>
+                edit('task', undefined, { subject: subject ?? '' })
+              }
+            >
+              Добавить задачу
+            </button>
           ) : null}
         </div>
+      )}
+      {overview && (
+        <WorkOverview
+          tasks={tasks}
+          d={d}
+          pick={pick}
+          close={() => showOverview(false)}
+        />
+      )}
+      {changing && (
+        <Sheet
+          title="Статус работы"
+          back
+          close={() => {
+            changeStatus(undefined);
+            fail('');
+          }}
+        >
+          <div class="pw-change">
+            <b>{String(changing.data.title)}</b>
+            <StepOptions
+              value={stageOf(changing.data)}
+              disabled={open.get(changing.id)?.blocked}
+              busy={busy}
+              choose={(s) =>
+                s === stageOf(changing.data)
+                  ? changeStatus(undefined)
+                  : void write(changing, s)
+              }
+            />
+            {open.get(changing.id)?.blocked ? (
+              <p>Перед сдачей заверши предыдущую задачу.</p>
+            ) : (
+              <p>Готовая работа остаётся в списке до сдачи.</p>
+            )}
+            {error && <p role="alert">{error}</p>}
+          </div>
+        </Sheet>
       )}
       {pending && (
         <Sheet
@@ -254,7 +374,7 @@ export function Agenda({
         >
           <p>«{String(pending.data.title)}» и все её вложения будут удалены.</p>
           {error && <p role="alert">{error}</p>}
-          <button disabled={busy} onClick={() => write(pending, true)}>
+          <button disabled={busy} onClick={() => write(pending, null)}>
             Удалить задачу
           </button>
         </Sheet>

@@ -120,6 +120,7 @@ export type Placement = {
   to_site?:number|null; from_site?:number|null; route_note?:string;
 };
 export interface Desk {
+  lesson_info?: Record<string,{subject:string;messages:number;impact?:{visit:number;miss:number}}>;
   model_hints_default?:boolean;
   semester?: {first:string; last:string; status:'pending'|'break'|'practice'|'off'|'scheduled'; plan:Placement; upcoming?:string[]}|null;
   events?: StudyEvent[];

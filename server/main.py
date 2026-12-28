@@ -84,10 +84,11 @@ async def boundary(request: Request, call_next):
             return JSONResponse({"detail": "Недопустимый источник запроса"}, 403)
         if request.headers.get("content-type", "").split(";")[0] != "application/json":
             return JSONResponse({"detail": "Требуется JSON"}, 415)
+        limit = 4_220_000 if request.url.path == "/api/room" else 750_000
         size = 0
         async for chunk in request.stream():
             size += len(chunk)
-            if size > 750_000:
+            if size > limit:
                 return JSONResponse({"detail": "Слишком большой запрос"}, 413)
             if not hasattr(request.state, "payload"):
                 request.state.payload = bytearray()
