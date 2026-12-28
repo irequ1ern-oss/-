@@ -71,19 +71,10 @@ function chance(value: Reading) {
   return value.chance == null ? '' : ' · Осадки ' + value.chance + '%';
 }
 
-export function Weather({
-  clock,
-  end,
-  departure = false,
-}: {
-  clock: Clock;
-  end?: string;
-  departure?: boolean;
-}) {
+export function useOutlook(enabled: boolean) {
   const [data, setData] = useState<Forecast | null>(null);
-  const [open, show] = useState(false);
-  const [selected, select] = useState('');
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
     let next = 0;
     async function load() {
@@ -111,7 +102,22 @@ export function Weather({
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', load);
     };
-  }, []);
+  }, [enabled]);
+  return enabled ? data : null;
+}
+export function Weather({
+  data,
+  clock,
+  end,
+  departure = false,
+}: {
+  data: Forecast | null;
+  clock: Clock;
+  end?: string;
+  departure?: boolean;
+}) {
+  const [open, show] = useState(false);
+  const [selected, select] = useState('');
   const view = data && outlook(data, clock, end);
   if (!view || !data) return null;
   const { now, exit, strip } = view;

@@ -8,7 +8,9 @@ import { AttendanceFacts } from './AttendanceFacts';
 import { changeLabel, ChangeNote, Substitutions } from './Substitutions';
 import { EventCover, EventList } from './StudyEvents';
 import { Silk } from './Silk';
-import { Weather } from './Weather';
+import { Weather, useOutlook } from './Weather';
+import { outlook } from './weather';
+import { precipitation } from './Nightscape';
 import { WeekStrip } from './WeekStrip';
 import { roomLabel } from './DayLine';
 import { LessonTimer } from './LessonTimer';
@@ -28,6 +30,7 @@ import { api, hm, type Change, type Desk, type Fields, words } from './client';
 
 export type Edit = (kind: string, id?: string, initial?: Fields) => void;
 type Props = {
+  discuss?: (lesson: Desk['lessons'][number]) => void;
   d: Desk;
   edit: Edit;
   reload: () => Promise<void>;
@@ -63,6 +66,9 @@ export function layout(d: Desk) {
   };
 }
 export function Dashboard({
+  tasks,
+  preview,
+  discuss,
   d,
   edit,
   run,
@@ -77,6 +83,8 @@ export function Dashboard({
   requested,
   failed,
 }: Props & {
+  tasks: () => void;
+  preview: () => void;
   length: number | 'month';
   stats: () => void;
   travel: () => void;
@@ -98,6 +106,11 @@ export function Dashboard({
     d.lessons.length > 0 &&
     (route.scheduled || typeof route.outbound === 'number');
   const onDate = clock.date === d.date;
+  const forecast = useOutlook(onDate);
+  const sky = precipitation(
+    forecast ? outlook(forecast, clock)?.now.code : undefined,
+  );
+  const due = d.tasks.filter((t) => t.due <= d.date);
   const first = d.lessons[0],
     last = d.lessons.at(-1);
   const ended = !!last && onDate && clock.minutes >= toMinutes(last.end);
@@ -139,13 +152,24 @@ export function Dashboard({
         inert={changing}
       >
         <span class="ny-light" aria-hidden="true" />
-        <DaySky moon={!live} />
+        <DaySky light={lightAt(clock.minutes)} sky={sky} live={live} />
+        {!live && !d.events?.length && (
+          <button
+            class="v7-preview"
+            onClick={preview}
+            aria-label="Режимы дня"
+            title="Режимы дня"
+          >
+            <Icon name="moon-stars" size={20} />
+          </button>
+        )}
         {focus ? <RailSky /> : <Silk />}
         <h1 class="ny-day-label">
           Расписание · {d.date.split('-').reverse().join('.')}
         </h1>
         {focus ? (
           <Focus
+            outlook={forecast}
             value={focus}
             key={d.date}
             clock={clock}
@@ -169,7 +193,7 @@ export function Dashboard({
               records={d.records}
               openLesson={openLesson}
             />
-            <Weather clock={clock} end={last?.end} />
+            <Weather data={forecast} clock={clock} end={last?.end} />
           </div>
         ) : (
           <div class="ny-end" key={d.date} data-hours={!onDate && !!first}>
@@ -221,6 +245,14 @@ export function Dashboard({
         today={clock.date}
         select={select}
       />
+      {onDate && due.length > 0 && (
+        <button class="v7-due" inert={changing} onClick={tasks}>
+          <Icon name="check-square" size={19} />
+          <strong>К сдаче · {due.length}</strong>
+          <span>{due[0].title}</span>
+          <Icon name="caret-right" size={15} />
+        </button>
+      )}
       <section
         key={d.date}
         data-panel="bells"
@@ -258,6 +290,7 @@ export function Dashboard({
           reload={reload}
           select={select}
           journalLesson={openLesson}
+          discuss={discuss}
           summary
         />
       </section>
@@ -285,6 +318,8 @@ export function Dashboard({
 }
 
 export function Attendance({
+  discuss,
+  edit,
   d,
   run,
   reload,
@@ -731,6 +766,31 @@ export function Attendance({
                   : ''}
               </p>
             )}
+          </div>
+          <div class="v7-pair">
+            {discuss && (
+              <button
+                onClick={() => {
+                  choose(null);
+                  discuss(lesson);
+                }}
+              >
+                <Icon name="users-three" size={18} />
+                Обсудить
+              </button>
+            )}
+            <button
+              onClick={() => {
+                choose(null);
+                edit('task', undefined, {
+                  subject: lesson.subject,
+                  due: d.date < d.today ? d.today : d.date,
+                });
+              }}
+            >
+              <Icon name="plus" size={18} />
+              Задача
+            </button>
           </div>
           {allowed(lesson.start) ? (
             <>

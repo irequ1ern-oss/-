@@ -1,7 +1,11 @@
 import { ProfileSummary } from './ProfileSky';
 import type { DirectoryView } from './Directory';
 import { useFeedback } from './motion';
-import { Practice, Advice } from './Semester';
+import { Practice, Advice, Plan } from './Semester';
+import type { Feature } from './Navigation';
+import { CommuteSettings } from './Commute';
+import { DayPreview } from './DayPreview';
+import { Forecast } from './Forecast';
 import { AiUsage } from './AiUsage';
 import { Sheet } from './Sheet';
 import { colors, setDeviceLook } from './theme';
@@ -40,6 +44,8 @@ import './overview.css';
 import './motion.css';
 import './polish.css';
 import './daylight.css';
+import type { Card } from './Group';
+import './unified.css';
 import { ShiftLog } from './ShiftLog';
 import { useRouteMotion } from './routeMotion';
 import { refreshClock } from './useClock';
@@ -97,7 +103,8 @@ export default function Account({
       id?: string;
       initial?: Fields;
     } | null>(null),
-    [menu, showMenu] = useState<'search' | null>(null);
+    [menu, showMenu] = useState<'search' | 'actions' | null>(null);
+  const [feature, panel] = useState<Feature | null>(null);
   const [restore, stage] = useState<{
     format: number;
     records: unknown[];
@@ -106,14 +113,20 @@ export default function Account({
     u.permissions.accounts || u.permissions.schedule || u.permissions.catalog;
   const valid = Object.keys(sections).filter((k) => k !== 'admin' || canAdmin);
   const notification = page === 'oracle/received' || page === 'oracle/rules';
-  const selected = notification
-    ? 'oracle'
-    : (redirects.get(page) ?? (valid.includes(page) ? page : initial));
+  const discussion = useRef<Card | undefined>(undefined);
+  const post = /^room\/([1-9]\d{0,14}|questions|saved|assignments)$/.exec(
+    page,
+  )?.[1];
+  const selected = post
+    ? 'room'
+    : notification
+      ? 'oracle'
+      : (redirects.get(page) ?? (valid.includes(page) ? page : initial));
   useLayoutEffect(() => {
-    if (notification || page === selected) return;
+    if (post || notification || page === selected) return;
     history.replaceState(history.state, '', '#' + selected);
     go(selected);
-  }, [notification, page, selected]);
+  }, [notification, post, page, selected]);
   const secondary = [
     'subjects',
     'tasks',
@@ -166,9 +179,11 @@ export default function Account({
       history.back();
       return;
     }
-    if (k === 'room' && selected !== 'room') previous.current = selected;
+    if ((k === 'room' || k.startsWith('room/')) && selected !== 'room')
+      previous.current = selected;
     if (k === 'subjects') directory.current = null;
     showArchive(false);
+    panel(null);
     if (k !== 'calendar') selectLesson(null);
     if (k === 'desk' && selected === 'desk') {
       date(moscowClock().date);
@@ -293,6 +308,7 @@ export default function Account({
         position.current = saved?.y ?? 0;
         selectLesson(null);
         go(next);
+        panel(null);
         showMenu(null);
       },
       key = (e: KeyboardEvent) => {
@@ -300,6 +316,16 @@ export default function Account({
           (e.ctrlKey || e.metaKey) &&
           (e.code === 'KeyK' || e.key.toLowerCase() === 'k')
         ) {
+          if (selected === 'room') {
+            if (e.repeat || document.querySelector('dialog[open]')) return;
+            e.preventDefault();
+            document
+              .querySelector<HTMLButtonElement>(
+                '.room-head [aria-label="Поиск по чату"]',
+              )
+              ?.click();
+            return;
+          }
           if (e.repeat || (document.querySelector('dialog[open]') && !menu))
             return;
           e.preventDefault();
@@ -385,6 +411,19 @@ export default function Account({
   useEffect(() => {
     if (d) setDeviceLook(config ?? {});
   }, [config, d]);
+  const discuss = (l: Desk['lessons'][number]) => {
+    discussion.current = {
+      topic: 'lesson',
+      day: l.date || day,
+      start: l.start,
+      title: l.title,
+      room: l.room,
+    };
+    navigate('room');
+  };
+  useEffect(() => {
+    discussion.current = undefined;
+  }, [page]);
   if (selected === 'room')
     return (
       <div
@@ -392,7 +431,21 @@ export default function Account({
         style={colors()}
       >
         <Room
-          key={u.username}
+          key={u.username + page}
+          d={d}
+          reload={reload}
+          calendarDay={openLesson}
+          initialMessage={(post && Number(post)) || undefined}
+          initialView={
+            post === 'questions'
+              ? { section: 'question' }
+              : post === 'saved'
+                ? { section: 'saved' }
+                : post === 'assignments'
+                  ? { section: 'assignment' }
+                  : undefined
+          }
+          initialCard={discussion.current}
           u={u}
           back={() => {
             if (history.state?.nyxFrom === previous.current)
@@ -653,6 +706,7 @@ export default function Account({
               )}
             {props && d?.date === day && (
               <Attendance
+                discuss={discuss}
                 key={day}
                 {...props}
                 select={date}
@@ -668,6 +722,9 @@ export default function Account({
           !(selected === 'desk' && snapshot) && <Pending />}
         {selected === 'desk' && snapshot && (
           <Dashboard
+            preview={() => panel('preview')}
+            tasks={() => navigate('tasks')}
+            discuss={discuss}
             d={snapshot}
             requested={day}
             failed={!!error}
@@ -701,7 +758,13 @@ export default function Account({
         {props && d && (
           <>
             {selected === 'tools' && (
-              <Launcher key={d.username} d={d} navigate={navigate} />
+              <Launcher
+                edit={edit}
+                actions={() => showMenu('actions')}
+                key={d.username}
+                d={d}
+                navigate={navigate}
+              />
             )}
             {selected === 'achievements' && (
               <Achievements d={d} back={back} backLabel={upLabel} />
@@ -761,9 +824,21 @@ export default function Account({
                 </details>
               </>
             )}
-            {selected === 'transit' && <Transit key={d.date} {...props} />}
+            {selected === 'transit' && (
+              <Transit
+                practice={() => panel('practice')}
+                reminders={() => navigate('oracle/rules')}
+                key={d.date}
+                {...props}
+              />
+            )}
             {selected === 'tasks' && (
-              <Agenda {...props} workload={!!config?.workload_lab} />
+              <Agenda
+                assignments={() => navigate('room/assignments')}
+                openChat={(id) => navigate('room/' + id)}
+                {...props}
+                workload={!!config?.workload_lab}
+              />
             )}
             {selected === 'oracle' && (
               <Inbox
@@ -829,6 +904,8 @@ export default function Account({
       <Dock selected={selected} navigate={navigate} />
       {menu && (
         <Search
+          feature={panel}
+          actionsFirst={menu === 'actions'}
           valid={valid}
           openDirectory={(target) => {
             navigate('subjects');
@@ -847,6 +924,41 @@ export default function Account({
           edit={edit}
           close={() => showMenu(null)}
         />
+      )}
+      {feature === 'preview' && <DayPreview close={() => panel(null)} />}
+      {feature === 'practice' && d?.semester && (
+        <Sheet title="Практика на заводе" close={() => panel(null)}>
+          <Plan
+            d={d}
+            initial={d.semester.plan}
+            saved={async () => {
+              await reload();
+              panel(null);
+            }}
+          />
+        </Sheet>
+      )}
+      {feature === 'forecast' && d && (
+        <Forecast
+          standalone={() => panel(null)}
+          d={d}
+          edit={(id) => edit('subject', id, { subject: id })}
+        />
+      )}
+      {feature === 'route' && d && (
+        <Sheet title="Маршрут" close={() => panel(null)}>
+          <CommuteSettings d={d} reload={reload} />
+        </Sheet>
+      )}
+      {feature === 'notes' && d && (
+        <Sheet title="Мои заметки" close={() => panel(null)}>
+          {records(['note'])}
+        </Sheet>
+      )}
+      {feature === 'records' && d && (
+        <Sheet title="Учебные записи" close={() => panel(null)}>
+          {records(['term', 'observation', 'critical', 'makeup'])}
+        </Sheet>
       )}
       {editor && d && (
         <Editor

@@ -197,6 +197,11 @@ def unchanged(db, uid, end, size):
     return db.execute("SELECT COUNT(*) FROM room_messages WHERE id<=?", (end,)).fetchone()[0] == size
 
 
+def attachment(row):
+    # Match the allow-list of public fields shown to every member in the room.
+    return {key: row[key] for key in ("topic", "day", "start", "title", "room") if row[key] is not None}
+
+
 async def generate(uid, end):
     if not ai_unlimited():
         throttle("ai:" + str(uid), 12, 300)
@@ -219,8 +224,10 @@ async def generate(uid, end):
                 if not unchanged(db, uid, end, size):
                     raise ConversationChanged()
                 batch = db.execute(
-                    """SELECT m.id, m.posted, m.body, m.reply, m.bot_for, u.username
+                    """SELECT m.id, m.posted, m.body, m.reply, m.bot_for, u.username,
+                              c.topic, c.day, c.start, c.title, c.room
                        FROM room_messages m JOIN users u ON u.id=m.user_id
+                       LEFT JOIN room_cards c ON c.message_id=m.id
                        WHERE m.id>? AND m.id<=? ORDER BY m.id LIMIT 200""", (through, end)
                 )
                 lines = []
@@ -228,10 +235,16 @@ async def generate(uid, end):
                 for r in batch:
                     entry = dict(id=r["id"], at=r["posted"], reply=r["reply"], nyx=bool(r["bot_for"]),
                                  author="NYX" if r["bot_for"] else r["username"], text=r["body"])
+                    if r["topic"]:
+                        entry["attachment"] = attachment(r)
                     if r["id"] == end and r["reply"]:
-                        parent = db.execute("SELECT body FROM room_messages WHERE id=?", (r["reply"],)).fetchone()
+                        parent = db.execute("""SELECT m.body, c.topic, c.day, c.start, c.title, c.room
+                                               FROM room_messages m LEFT JOIN room_cards c ON c.message_id=m.id
+                                               WHERE m.id=?""", (r["reply"],)).fetchone()
                         if parent:
-                            entry["quoted_text"] = parent[0]
+                            entry["quoted_text"] = parent["body"]
+                            if parent["topic"]:
+                                entry["quoted_attachment"] = attachment(parent)
                     cost = len(json.dumps(entry, ensure_ascii=False))
                     if lines and length + cost > WINDOW:
                         break

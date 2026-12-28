@@ -10,68 +10,6 @@ import {
   attendanceTone,
 } from './studyInsights';
 
-// Hand-drawn orbit and star field, shared by public avatar cards. No personal stats here.
-const dust = Array.from({ length: 58 }, (_, i) => ({
-  x: (i * 109 + 11) % 400,
-  y: 8 + ((i * i * 73 + i * 19) % 160),
-  r: i % 11 === 0 ? 1.18 : 0.45 + (i % 4) / 9,
-}));
-export function ProfileSky() {
-  return (
-    <svg
-      class="pf-sky"
-      aria-hidden="true"
-      viewBox="0 0 400 175"
-      preserveAspectRatio="xMidYMin slice"
-    >
-      <g fill="#ffd7d8">
-        {dust.map(({ x, y, r }, i) => (
-          <circle cx={x} cy={y} r={r} opacity={0.28 + (i % 5) * 0.1} />
-        ))}
-      </g>
-      <g fill="none" stroke="#fdadbd" stroke-width=".66">
-        <path
-          d="M-25 129L33 76 63 84 80 46 122 24 164 30M246 17 314 51 325 96 367 82 403 115"
-          opacity=".39"
-        />
-        <path
-          d="M-14 145Q107 3 227 24T420 3M-14 132Q90 6 226 19T413 -3"
-          opacity=".15"
-        />
-        <ellipse
-          cx="200"
-          cy="87"
-          rx="162"
-          ry="42"
-          transform="rotate(-16 200 87)"
-          opacity=".32"
-        />
-        <path d="M0 174Q156 80 400 136" opacity=".16" />
-      </g>
-      <g fill="#ffdfdf" class="pf-nodes">
-        {[
-          [33, 76],
-          [63, 84],
-          [80, 46],
-          [122, 24],
-          [314, 51],
-          [325, 96],
-          [367, 82],
-        ].map(([x, y]) => (
-          <g transform={'translate(' + x + ' ' + y + ')'}>
-            <circle r="4.3" opacity=".1" />
-            <circle r="1.25" />
-          </g>
-        ))}
-      </g>
-      <path
-        d="M80 35Q80 46 72 46Q80 46 80 57Q80 46 88 46Q80 46 80 35M325 89Q325 96 319 96Q325 96 325 103Q325 96 331 96Q325 96 325 89"
-        fill="#fff3db"
-      />
-    </svg>
-  );
-}
-
 export function ProfileSummary({
   d,
   length,

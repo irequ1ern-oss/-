@@ -11,11 +11,15 @@ export function Agenda({
   d,
   edit,
   workload,
+  openChat,
+  assignments,
   reload,
 }: {
   d: Desk;
   edit: Edit;
   workload: boolean;
+  openChat: (id: number) => void;
+  assignments: () => void;
   reload: () => Promise<void>;
 }) {
   const [tab, change] = useState(0),
@@ -110,6 +114,11 @@ export function Agenda({
           Задача
         </button>
       </div>
+      <button class="v7-cross" onClick={assignments}>
+        <Icon name="users-three" size={20} />
+        Задания группы
+        <Icon name="caret-right" size={15} />
+      </button>
       {workload && !!estimate && (
         <p>
           К выбранной дате осталось дел на {estimate} мин. Между занятиями
@@ -195,6 +204,14 @@ export function Agenda({
                 >
                   <Icon name="trash" size={17} />
                 </button>
+                {/^room-\d+$/.test(r.id) && (
+                  <button
+                    class="v7-source"
+                    onClick={() => openChat(Number(r.id.slice(5)))}
+                  >
+                    <Icon name="arrow-u-up-left" size={16} />К сообщению
+                  </button>
+                )}
               </div>
             );
           })}

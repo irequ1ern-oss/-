@@ -1,3 +1,4 @@
+import type { Forecast } from './weather';
 import { useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
 import { Sheet } from './Sheet';
@@ -21,11 +22,13 @@ function Dial({ focus, minute }: { focus: DayFocus; minute: Clock }) {
 }
 
 export function Focus({
+  outlook,
   value,
   clock,
   travel,
   journal,
 }: {
+  outlook: Forecast | null;
   value: DayFocus;
   clock: Clock;
   travel: () => void;
@@ -56,7 +59,9 @@ export function Focus({
             <Icon name="caret-right" size={14} />
           </small>
         </button>
-        {today && <Weather clock={clock} end={weather} departure />}
+        {today && (
+          <Weather data={outlook} clock={clock} end={weather} departure />
+        )}
       </div>
       {open && (
         <Sheet title={value.place} close={() => show(false)}>

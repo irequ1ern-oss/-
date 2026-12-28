@@ -1,3 +1,4 @@
+import { commute } from './Commute';
 import { primary, dockIndex, dockPosition, releaseTab } from './routeMotion';
 import { haptic } from '../ui/haptics';
 import { staticMotion } from './motion';
@@ -280,7 +281,16 @@ export function Dock({
     </nav>
   );
 }
+export type Feature =
+  | 'practice'
+  | 'preview'
+  | 'notes'
+  | 'forecast'
+  | 'records'
+  | 'route';
 export function Search({
+  feature,
+  actionsFirst,
   valid,
   openDirectory,
   navigate,
@@ -288,6 +298,8 @@ export function Search({
   edit,
   close,
 }: {
+  feature: (key: Feature) => void;
+  actionsFirst: boolean;
   valid: string[];
   openDirectory: (target: DirectoryView['trail'][number]) => void;
   navigate: Navigate;
@@ -348,13 +360,93 @@ export function Search({
         ['Записать оценку', () => edit('grade')],
       ]
     : [];
+  const more: [string, IconName, () => void, string][] = [];
+  if (d) {
+    if (d.semester)
+      more.push([
+        'Настроить практику',
+        'factory',
+        () => feature('practice'),
+        'смена завод график',
+      ]);
+    if (d.stats.length || d.lessons.length)
+      more.push([
+        'Прогноз посещаемости',
+        'trend-up',
+        () => feature('forecast'),
+        'риски цель пропуски',
+      ]);
+    more.push(
+      [
+        'Режимы дня',
+        'moon-stars',
+        () => feature('preview'),
+        'демо пример просмотр экзамен погода',
+      ],
+      [
+        'Вопросы группы',
+        'users-three',
+        () => navigate('room/questions'),
+        'ответы чат',
+      ],
+      [
+        'Закладки чата',
+        'book-bookmark',
+        () => navigate('room/saved'),
+        'избранное',
+      ],
+      [
+        'Создать напоминание',
+        'bell',
+        () => edit('rule'),
+        'уведомления правило',
+      ],
+      ['Мои заметки', 'notepad', () => feature('notes'), 'записи конспекты'],
+      [
+        'Задания группы',
+        'check-square',
+        () => navigate('room/assignments'),
+        'сроки дедлайны чат',
+      ],
+      [
+        'Мой маршрут',
+        'map-pin',
+        () => feature('route'),
+        'дорога домой метро транспорт электричка рейс',
+      ],
+      [
+        'Учебные записи',
+        'scroll',
+        () => feature('records'),
+        'семестр отработки наблюдения обязательные занятия',
+      ],
+    );
+    if (commute(d).scheduled)
+      more.push([
+        'Добавить рейс',
+        'calendar-plus',
+        () => edit('trip'),
+        'транспорт электричка дорога',
+      ]);
+  }
+  const visible = more.filter(([title, , , keys]) =>
+    matches(title + ' ' + keys),
+  );
   const results =
     d?.records
       .filter(
         (r) =>
-          ['task', 'grade', 'rule', 'trip', 'observation', 'critical'].includes(
-            r.kind,
-          ) &&
+          [
+            'task',
+            'grade',
+            'rule',
+            'trip',
+            'observation',
+            'critical',
+            'note',
+            'term',
+            'makeup',
+          ].includes(r.kind) &&
           q.trim() &&
           matches(Object.values(r.data).join(' ')),
       )
@@ -364,9 +456,13 @@ export function Search({
     !links.length &&
     !matchesInDirectory.length &&
     !results.length &&
-    !quick.length;
+    !quick.length &&
+    !visible.length;
   return (
-    <Sheet title="Поиск и команды" close={close}>
+    <Sheet
+      title={actionsFirst ? 'Все действия' : 'Поиск и команды'}
+      close={close}
+    >
       <div class="nx-find">
         <svg
           width="20"
@@ -381,12 +477,12 @@ export function Search({
           <path d="M15 15l6 6" />
         </svg>
         <input
-          autoFocus
+          autoFocus={!actionsFirst}
           ref={input}
           onKeyDown={step}
           type="search"
           aria-label="Поиск"
-          placeholder="Предмет, человек, задача…"
+          placeholder="Действие, предмет, задача…"
           value={q}
           onInput={(e) => query(e.currentTarget.value)}
         />
@@ -464,6 +560,23 @@ export function Search({
             </span>
           </button>
         ))}
+        {!!visible.length && (
+          <div class="v7-action-list">
+            {visible.map(([label, icon, fn]) => (
+              <button
+                key={label}
+                onClick={() => {
+                  close();
+                  fn();
+                }}
+              >
+                <Icon name={icon} size={20} />
+                <span>{label}</span>
+                <Icon name="caret-right" size={14} />
+              </button>
+            ))}
+          </div>
+        )}
         {!!links.length && (
           <>
             <h3>Разделы</h3>

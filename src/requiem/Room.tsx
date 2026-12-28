@@ -1,15 +1,35 @@
 import { haptic } from '../ui/haptics';
 import { staticMotion } from './motion';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'preact/hooks';
 import { Icon } from '../ui/Icon';
-import { api, type Identity } from './client';
+import { api, type Identity, type Desk } from './client';
 import { Sheet } from './Sheet';
 import { Avatar, ProfileCard, type Person } from './Profile';
+import { Editor } from './Editor';
+import {
+  Tabs,
+  Collection,
+  AddCard,
+  SearchGlyph,
+  describeCard,
+  type Card,
+  type Topic,
+  type View,
+} from './Group';
 import './room.css';
 
 type Quote = { author: string; text: string };
 type Message = Quote & {
   id: number;
+  card: Card | null;
+  saved: boolean;
+  replies: number;
   mine: boolean;
   bot: boolean;
   posted: string;
@@ -20,8 +40,14 @@ type Message = Quote & {
   failed: boolean;
   failure?: string | null;
 };
+type TaskSeed = Pick<Message, 'id' | 'text' | 'card'>;
 type Status = { username: string; unread: number; last: number };
-type Page = Status & { version: string; messages?: Message[]; older?: boolean };
+type Page = Status & {
+  pin?: { id: number; text: string } | null;
+  version: string;
+  messages?: Message[];
+  older?: boolean;
+};
 const clock = new Intl.DateTimeFormat('ru-RU', {
   hour: '2-digit',
   minute: '2-digit',
@@ -107,7 +133,42 @@ export function RoomButton({ user, open }: { user: string; open: () => void }) {
   );
 }
 
-export function Room({ u, back }: { u: Identity; back: () => void }) {
+export function Room({
+  u,
+  back,
+  d,
+  reload,
+  calendarDay,
+  initialMessage,
+  initialCard,
+  initialView,
+}: {
+  u: Identity;
+  back: () => void;
+  d: Desk | null;
+  reload: () => Promise<void>;
+  calendarDay: (day: string, start: string) => void;
+  initialMessage?: number;
+  initialCard?: Card;
+  initialView?: View;
+}) {
+  const [board, browse] = useState<View | null>(initialView ?? null);
+  const [mode, choose] = useState<Topic | 'choose' | null>(null);
+  const [card, enclose] = useState<Card | null>(initialCard ?? null);
+  const [pinned, setPinned] = useState<Page['pin']>(null);
+  const [version, hash] = useState('');
+  const [task, plan] = useState<TaskSeed | null>(null);
+  const tasks = useMemo(
+    () =>
+      new Map(
+        d?.records
+          .filter((r) => r.kind === 'task' && r.id.startsWith('room-'))
+          .map((r) => [r.id, r]),
+      ),
+    [d?.records],
+  );
+  const taskFor = (id: number) => tasks.get('room-' + id);
+  const firstMessage = useRef(initialMessage);
   const username = u.username;
   const [person, view] = useState<Person | null>(null);
   const [notice, notify] = useState('');
@@ -169,6 +230,8 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
         seen.current = Math.max(seen.current, p.last);
         if (p.messages) {
           known = p.version;
+          hash(p.version);
+          setPinned(p.pin ?? null);
           if (!cursor && loadedTop.current === null && p.unread)
             firstUnread.current =
               p.messages.find((m) => !m.mine && m.id > p.last)?.id ?? null;
@@ -202,7 +265,7 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
   }
   useLayoutEffect(() => {
     if (pin.current) jump();
-  }, [messages, reply, input, problem, offline]);
+  }, [messages, reply, input, problem, offline, board, card, pinned]);
   function expand() {
     const field = box.current;
     if (!field) return;
@@ -210,11 +273,16 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
     field.style.height = Math.min(122, field.scrollHeight) + 'px';
     if (pin.current) jump();
   }
-  useLayoutEffect(expand, [input]);
+  useLayoutEffect(() => {
+    if (!board) expand();
+  }, [input, board]);
   useEffect(() => {
     function mark() {
       if (
         document.hidden ||
+        board ||
+        firstMessage.current ||
+        target.current ||
         cursor ||
         loading ||
         !pin.current ||
@@ -240,7 +308,7 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
       clearInterval(t);
       document.removeEventListener('visibilitychange', mark);
     };
-  }, [username, cursor, latest, down, offline, loading]);
+  }, [username, cursor, latest, down, offline, loading, board]);
   useEffect(() => {
     const view = window.visualViewport;
     if (!view) return;
@@ -290,9 +358,13 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
         username,
         nonce: nonce.current,
         text: input.trim(),
+        card: card
+          ? { topic: card.topic, day: card.day, start: card.start }
+          : undefined,
         reply: reply?.id ?? null,
       });
       edit('');
+      enclose(null);
       quote(null);
       pin.current = true;
       if (cursor) changePage([]);
@@ -382,10 +454,20 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
   }
   function visit(id: number) {
     if (locate(id)) return;
+    if (cursor === id + 1) {
+      notify('Сообщение удалено');
+      return;
+    }
     target.current = id;
     changePage([...pages, id + 1]);
   }
   useLayoutEffect(() => {
+    if (!loading && firstMessage.current) {
+      const id = firstMessage.current;
+      firstMessage.current = undefined;
+      visit(id);
+      return;
+    }
     if (!loading && target.current) {
       if (!locate(target.current)) notify('Исходное сообщение удалено');
       target.current = null;
@@ -395,498 +477,777 @@ export function Room({ u, back }: { u: Identity; back: () => void }) {
     if (!mentions && input.length <= 1995) edit('@nyx ' + input);
     focus();
   }
+  function attach(c: Card | null) {
+    nonce.current = '';
+    enclose(c);
+    choose(null);
+    browse(null);
+    fail('');
+    requestAnimationFrame(focus);
+  }
+  async function flip(
+    kind: 'save' | 'solve' | 'pin',
+    m: Message,
+    active: boolean,
+  ) {
+    pick(null);
+    try {
+      await api('room/' + kind, { username, id: m.id, active });
+      update();
+      notify(
+        kind === 'save'
+          ? active
+            ? 'В твоих закладках'
+            : 'Закладка убрана'
+          : kind === 'pin'
+            ? active
+              ? 'Закреплено для всех'
+              : 'Сообщение откреплено'
+            : active
+              ? 'Вопрос решён'
+              : 'Вопрос снова открыт',
+      );
+    } catch (e) {
+      notify((e as Error).message);
+    }
+  }
+  useEffect(() => {
+    if (!board) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) {
+        event.preventDefault();
+        browse(null);
+      }
+    };
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  }, [board]);
+  const parent = board?.parent
+    ? messages.find((m) => m.id === board.parent)
+    : null;
+  function saveTask(m: TaskSeed) {
+    pick(null);
+    if (!d) {
+      notify('Нет доступа к задачам. Проверь подключение.');
+      return;
+    }
+    plan(m);
+  }
   return (
-    <section ref={screen} class="room" aria-label="Общий чат">
-      <header class="room-head">
-        <span class="ny-light" aria-hidden="true" />
-        <svg
-          class="room-night"
-          aria-hidden="true"
-          viewBox="0 0 400 72"
-          preserveAspectRatio="xMidYMid slice"
-        >
-          <g stroke="#ffb5ce" fill="none" stroke-width=".58" opacity=".34">
-            <path d="M-20 62 47 49 90 14 112 27 139 5M240 -7 303 21 326 10 362 50 402 54" />
-            <path
-              d="M-6 69Q33 78 102 37T202 -12M198 94Q345 60 401 4"
-              opacity=".6"
-            />
-          </g>
-          <g fill="#ffd7d9">
-            {[
-              [47, 49],
-              [90, 14],
-              [112, 27],
-              [139, 5],
-              [303, 21],
-              [326, 10],
-              [362, 50],
-            ].map(([x, y]) => (
-              <circle cx={x} cy={y} r="1.18" />
-            ))}
-          </g>
-        </svg>
-        <button aria-label="Назад" onClick={back}>
-          <Icon name="caret-left" size={23} />
-        </button>
-        <div>
-          <h1>Общий чат</h1>
-          <small>
-            {offline
-              ? 'Нет связи · повторяем'
-              : messages.some((m) => m.waiting)
-                ? 'NYX печатает…'
-                : 'Все пользователи NYX'}
-          </small>
-        </div>
-        <button aria-label="О чате" onClick={() => explain(true)}>
-          <Icon name="info" size={23} />
-        </button>
-      </header>
-      <div
-        class="room-log"
-        ref={log}
-        onScroll={position}
-        role="log"
-        aria-label="Сообщения"
-        aria-live="polite"
-      >
-        {older && messages.length > 0 && (
+    <>
+      <section ref={screen} class="room" aria-label="Общий чат">
+        <header class="room-head">
           <button
-            class="room-page"
-            onClick={() => changePage([...pages, messages[0].id])}
+            aria-label="Назад"
+            onClick={() =>
+              board && board.section !== initialView?.section
+                ? browse(null)
+                : back()
+            }
           >
-            Предыдущие сообщения
+            <Icon name="caret-left" size={23} />
           </button>
-        )}
-        {loading ? (
-          <div class="room-empty">
-            {offline ? 'Ждём подключения…' : 'Загружаем беседу…'}
-          </div>
-        ) : !messages.length ? (
-          <div class="room-empty">
-            <div class="room-art">
+          <button
+            class="gr-about"
+            aria-label="О чате"
+            aria-haspopup="dialog"
+            onClick={() => explain(true)}
+          >
+            <i aria-hidden="true">
               <Bubbles />
-              <i>✦</i>
-            </div>
-            <h2>{cursor ? 'Сообщения удалены' : 'Кто начнёт?'}</h2>
-            {!cursor && (
-              <p>
-                Здесь можно писать всей группе.
-                <br />
-                Позови <b>@nyx</b>, чтобы подключить ИИ к разговору.
-              </p>
-            )}
-          </div>
-        ) : (
-          messages.map((m, i) => {
-            const stamp = new Date(m.posted),
-              day = calendar.format(stamp),
-              prev = messages[i - 1];
-            const newDay =
-              !prev || calendar.format(new Date(prev.posted)) !== day;
-            const start =
-              newDay ||
-              m.author !== prev.author ||
-              m.bot !== prev.bot ||
-              stamp.getTime() - Date.parse(prev.posted) > 300000;
-            return (
-              <div key={m.id}>
-                {newDay && (
-                  <div class="room-date">
-                    <span>{day}</span>
-                  </div>
-                )}
-                {m.id === firstUnread.current && (
-                  <div class="room-unread">Новые сообщения</div>
-                )}
-                <div
-                  class={
-                    'room-row' +
-                    (start ? ' first' : '') +
-                    (m.mine ? ' mine' : m.bot ? ' bot' : '')
-                  }
-                >
-                  {!m.mine &&
-                    (start ? (
-                      m.person ? (
-                        <button
-                          class="room-person"
-                          aria-label={'Профиль @' + m.author}
-                          onClick={() => view(m.person)}
-                        >
-                          <Avatar person={m.person} />
-                        </button>
-                      ) : (
-                        <span class="room-face" aria-hidden="true">
-                          ✦
-                        </span>
-                      )
-                    ) : (
-                      <span />
-                    ))}
-                  <div
-                    class="room-msg"
-                    data-msg={m.id}
-                    data-arrival={m.id === arrival.current}
-                    aria-busy={reaction === m.id}
-                    onPointerDown={(e) => {
-                      if (!e.isPrimary || e.button !== 0) return;
-                      swipe.current = {
-                        id: e.pointerId,
-                        x: e.clientX,
-                        y: e.clientY,
-                        dx: 0,
-                      };
-                    }}
-                    onPointerMove={(e) => {
-                      const start = swipe.current;
-                      if (!start || start.id !== e.pointerId) return;
-                      const dx = start.x - e.clientX,
-                        dy = Math.abs(start.y - e.clientY);
-                      const el = e.currentTarget;
-                      if (!start.dx) {
-                        if (dy > 9 || dx < -9) {
-                          swipe.current = null;
-                          return;
-                        }
-                        if (dx < 10 || dx < dy * 1.35) return;
-                        el.setPointerCapture(e.pointerId);
-                        el.classList.add('swiping');
-                      }
-                      start.dx = Math.max(0, dx);
-                      if (dx >= 54 && !el.classList.contains('ready')) haptic();
-                      el.classList.toggle('ready', dx >= 54);
-                      if (staticMotion(el)) return;
-                      el.style.transform =
-                        'translateX(-' + Math.min(78, start.dx) + 'px)';
-                    }}
-                    onLostPointerCapture={(e) => {
-                      if (e.target !== e.currentTarget) return;
-                      e.currentTarget.classList.remove('ready', 'swiping');
-                      e.currentTarget.style.transform = '';
-                      swipe.current = null;
-                    }}
-                    onPointerCancel={(e) => {
-                      e.currentTarget.classList.remove('ready', 'swiping');
-                      e.currentTarget.style.transform = '';
-                      swipe.current = null;
-                    }}
-                    onPointerUp={(e) => {
-                      const start = swipe.current;
-                      if (!start || start.id !== e.pointerId) return;
-                      swipe.current = null;
-                      if (start.dx >= 54) respond(m);
-                      e.currentTarget.classList.remove('ready', 'swiping');
-                      e.currentTarget.style.transform = '';
-                    }}
-                  >
-                    {start &&
-                      !m.mine &&
-                      (m.person ? (
-                        <button
-                          class="room-author"
-                          onClick={() => view(m.person)}
-                        >
-                          {name(m)}
-                        </button>
-                      ) : (
-                        <strong>
-                          NYX <em>ИИ</em>
-                        </strong>
-                      ))}
-                    {m.reply && (
-                      <button
-                        class="room-quote"
-                        aria-label={'Перейти к сообщению · ' + m.reply.author}
-                        onClick={() => visit(m.reply!.id)}
-                      >
-                        <b>{m.reply.author}</b>
-                        {m.reply.text}
-                      </button>
-                    )}
-                    <button
-                      class="room-content"
-                      aria-haspopup="dialog"
-                      onClick={() => {
-                        pick(m);
-                        ask(false);
-                      }}
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        pick(m);
-                        ask(false);
-                      }}
-                    >
-                      <span class="room-text" dir="auto">
-                        {m.text
-                          .split(/((?<![\p{L}\p{N}_@])@nyx(?![\p{L}\p{N}_]))/iu)
-                          .map((part, k) =>
-                            k % 2 ? <b key={k}>{part}</b> : part,
-                          )}
-                      </span>
-                      <time dateTime={m.posted}>
-                        {m.waiting ? 'NYX думает · ' : ''}
-                        {clock.format(stamp)}
-                        {m.mine && (
-                          <Icon name="check" size={14} label="Отправлено" />
-                        )}
-                      </time>
-                    </button>
-                    {m.mine && m.failed && (
-                      <button
-                        class="room-retry"
-                        disabled={busy || offline}
-                        onClick={() => retryMention(m.id)}
-                      >
-                        <span>{m.failure || 'NYX не ответила'}</span>
-                        <strong>Повторить</strong>
-                      </button>
-                    )}
-                    {!!m.reactions?.length && (
-                      <div class="room-votes">
-                        {m.reactions.map((r) => (
-                          <button
-                            key={r.emoji}
-                            disabled={reaction !== null}
-                            aria-pressed={r.mine}
-                            onClick={() => react(m, r.emoji)}
-                          >
-                            <span key={r.count}>
-                              {r.emoji} {r.count}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            );
-          })
-        )}
-        {cursor && (
+            </i>
+            <span>
+              <strong>Общий чат</strong>
+              <small>
+                {offline
+                  ? 'Нет связи · повторяем'
+                  : messages.some((m) => m.waiting)
+                    ? 'NYX печатает…'
+                    : 'Все участники NYX'}
+              </small>
+            </span>
+          </button>
           <button
-            class="room-page"
-            onClick={() => changePage(pages.slice(0, -1))}
+            aria-label="Поиск по чату"
+            aria-pressed={board?.section === 'all'}
+            onClick={() =>
+              browse(board?.section === 'all' ? null : { section: 'all' })
+            }
           >
-            Следующие сообщения
+            <SearchGlyph />
+          </button>
+          <button
+            aria-label="Закладки"
+            aria-pressed={board?.section === 'saved'}
+            onClick={() =>
+              browse(board?.section === 'saved' ? null : { section: 'saved' })
+            }
+          >
+            <Icon name="book-bookmark" size={22} />
+          </button>
+        </header>
+        <Tabs view={board} open={browse} />
+        {!board && pinned && (
+          <button class="gr-pin" onClick={() => visit(pinned.id)}>
+            <Icon name="flag" size={18} />
+            <span>
+              <b>Закреплено</b>
+              {pinned.text}
+            </span>
+            <Icon name="caret-right" size={15} />
           </button>
         )}
-      </div>
-      <div class="room-foot">
-        {(cursor || down) && (
-          <button
-            class="room-down"
-            onClick={() => (cursor ? changePage([]) : jump())}
-          >
-            {cursor ? 'К последним' : unread ? 'Новые · ' + unread : 'Вниз'}{' '}
-            <Icon name="caret-down" size={15} />
-          </button>
-        )}
-        {reply && (
-          <div class="room-context" key={reply.id}>
-            <Icon name="arrow-u-up-left" size={20} />
-            <button
-              type="button"
-              class="room-quote"
-              onClick={() => visit(reply.id)}
-              aria-label={'К сообщению · ' + name(reply)}
-            >
-              <b>{name(reply)}</b>
-              {reply.text}
-            </button>
-            <button
-              disabled={busy}
-              aria-label="Убрать цитату"
-              onClick={() => {
-                nonce.current = '';
-                quote(null);
-              }}
-            >
-              <Icon name="x" size={18} />
-            </button>
-          </div>
-        )}
-        {problem && <div role="alert">{problem}</div>}
-        <form
-          class="room-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void send();
-          }}
-        >
-          {u.permissions.ai && (
-            <button
-              type="button"
-              disabled={busy || (!mentions && input.length > 1995)}
-              class="room-tag"
-              aria-pressed={mentions}
-              aria-label="Позвать NYX"
-              onClick={tag}
-            >
-              @
-            </button>
-          )}
-          <textarea
-            ref={box}
-            rows={1}
-            readOnly={busy}
-            maxLength={2000}
-            aria-label="Сообщение в общий чат"
-            placeholder={reply ? 'Твой ответ' : 'Сообщение'}
-            value={input}
-            onInput={(e) => edit(e.currentTarget.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape' && reply && !busy && !e.isComposing) {
-                e.preventDefault();
-                nonce.current = '';
-                quote(null);
-              } else if (
-                e.key === 'Enter' &&
-                !e.shiftKey &&
-                !e.isComposing &&
-                matchMedia('(pointer:fine)').matches
-              ) {
-                e.preventDefault();
-                void send();
+        {board && (
+          <Collection
+            key={board.section + board.parent}
+            view={board}
+            user={username}
+            refresh={version}
+            hasTask={(id) => !!taskFor(id)}
+            task={({ id, text, day }) =>
+              saveTask({ id, text, card: { topic: 'assignment', day } })
+            }
+            calendar={calendarDay}
+            solved={parent?.card?.solved}
+            resolve={
+              parent?.mine
+                ? () => flip('solve', parent, !parent.card?.solved)
+                : undefined
+            }
+            visit={(id) => {
+              browse(null);
+              requestAnimationFrame(() => visit(id));
+            }}
+            compose={(topic) => {
+              if (topic === 'question') attach({ topic });
+              else choose(topic);
+            }}
+            close={() => browse(null)}
+            reply={() => {
+              browse(null);
+              if (!parent) {
+                if (board.parent)
+                  requestAnimationFrame(() => visit(board.parent!));
+                return;
               }
+              requestAnimationFrame(() => respond(parent));
             }}
           />
-          <button
-            class="room-send"
-            aria-busy={busy}
-            type="submit"
-            aria-label="Отправить в общий чат"
-            disabled={busy || !input.trim()}
-          >
-            {busy ? (
-              <Icon name="hourglass" size={20} />
-            ) : (
-              <Icon name="arrow-right" size={22} />
-            )}
-          </button>
-        </form>
-        <small class="room-privacy">
-          {input.length > 1800 ? input.length + ' / 2000 · ' : ''}
-          {mentions
-            ? 'NYX ответит всем с учётом беседы'
-            : 'Общая переписка доступна участникам и ИИ'}
-        </small>
-      </div>
-      {notice && (
-        <div class="room-note" role="status">
-          {notice}
-        </div>
-      )}
-      {person && (
-        <Sheet title="Профиль" close={() => view(null)}>
-          <ProfileCard person={person} />
-        </Sheet>
-      )}
-      {current && (
-        <Sheet
-          title={confirm ? 'Удалить для всех?' : 'Сообщение'}
-          close={() => pick(null)}
+        )}
+        <div
+          class="room-log"
+          hidden={!!board}
+          ref={log}
+          onScroll={position}
+          role="log"
+          aria-label="Сообщения"
+          aria-live="polite"
         >
-          <div class="room-menu">
-            {!confirm && (
-              <div class="room-emojis" aria-label="Реакции">
-                {emojis.map((emoji) => (
-                  <button
-                    key={emoji}
-                    disabled={reaction !== null}
-                    aria-pressed={
-                      !!current.reactions?.some(
-                        (r) => r.emoji === emoji && r.mine,
-                      )
-                    }
-                    onClick={() => react(current, emoji)}
-                  >
-                    {emoji}
-                  </button>
-                ))}
+          {older && messages.length > 0 && (
+            <button
+              class="room-page"
+              onClick={() => changePage([...pages, messages[0].id])}
+            >
+              Предыдущие сообщения
+            </button>
+          )}
+          {loading ? (
+            <div class="room-empty">
+              {offline ? 'Ждём подключения…' : 'Загружаем беседу…'}
+            </div>
+          ) : !messages.length ? (
+            <div class="room-empty">
+              <div class="room-art">
+                <Bubbles />
+                <i>✦</i>
               </div>
-            )}
-            <span class="room-quote">
-              <b>{name(current)}</b>
-              {current.text}
-            </span>
-            {!confirm && (
-              <>
-                <button onClick={() => respond(current)}>
-                  <Icon name="arrow-u-up-left" />
-                  Ответить
-                </button>
-                <button
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(current.text);
-                      notify('Текст скопирован');
-                    } catch {
-                      notify('Нет доступа к буферу обмена');
+              <h2>{cursor ? 'Сообщения удалены' : 'Кто начнёт?'}</h2>
+              {!cursor && (
+                <p>
+                  Задай вопрос, поделись заданием или обсуди пару.
+                  <br />
+                  Позови <b>@nyx</b>, чтобы подключить ИИ к разговору.
+                </p>
+              )}
+            </div>
+          ) : (
+            messages.map((m, i) => {
+              const stamp = new Date(m.posted),
+                day = calendar.format(stamp),
+                prev = messages[i - 1];
+              const newDay =
+                !prev || calendar.format(new Date(prev.posted)) !== day;
+              const start =
+                newDay ||
+                m.author !== prev.author ||
+                m.bot !== prev.bot ||
+                stamp.getTime() - Date.parse(prev.posted) > 300000;
+              return (
+                <div key={m.id}>
+                  {newDay && (
+                    <div class="room-date">
+                      <span>{day}</span>
+                    </div>
+                  )}
+                  {m.id === firstUnread.current && (
+                    <div class="room-unread">Новые сообщения</div>
+                  )}
+                  <div
+                    class={
+                      'room-row' +
+                      (start ? ' first' : '') +
+                      (m.mine ? ' mine' : m.bot ? ' bot' : '')
                     }
-                    pick(null);
-                  }}
-                >
-                  <Icon name="notepad" />
-                  Скопировать текст
-                </button>
-                {current.person && (
+                  >
+                    {!m.mine &&
+                      (start ? (
+                        m.person ? (
+                          <button
+                            class="room-person"
+                            aria-label={'Профиль @' + m.author}
+                            onClick={() => view(m.person)}
+                          >
+                            <Avatar person={m.person} />
+                          </button>
+                        ) : (
+                          <span class="room-face" aria-hidden="true">
+                            ✦
+                          </span>
+                        )
+                      ) : (
+                        <span />
+                      ))}
+                    <div
+                      class="room-msg"
+                      data-msg={m.id}
+                      data-arrival={m.id === arrival.current}
+                      aria-busy={reaction === m.id}
+                      onPointerDown={(e) => {
+                        if (!e.isPrimary || e.button !== 0) return;
+                        swipe.current = {
+                          id: e.pointerId,
+                          x: e.clientX,
+                          y: e.clientY,
+                          dx: 0,
+                        };
+                      }}
+                      onPointerMove={(e) => {
+                        const start = swipe.current;
+                        if (!start || start.id !== e.pointerId) return;
+                        const dx = start.x - e.clientX,
+                          dy = Math.abs(start.y - e.clientY);
+                        const el = e.currentTarget;
+                        if (!start.dx) {
+                          if (dy > 9 || dx < -9) {
+                            swipe.current = null;
+                            return;
+                          }
+                          if (dx < 10 || dx < dy * 1.35) return;
+                          el.setPointerCapture(e.pointerId);
+                          el.classList.add('swiping');
+                        }
+                        start.dx = Math.max(0, dx);
+                        if (dx >= 54 && !el.classList.contains('ready'))
+                          haptic();
+                        el.classList.toggle('ready', dx >= 54);
+                        if (staticMotion(el)) return;
+                        el.style.transform =
+                          'translateX(-' + Math.min(78, start.dx) + 'px)';
+                      }}
+                      onLostPointerCapture={(e) => {
+                        if (e.target !== e.currentTarget) return;
+                        e.currentTarget.classList.remove('ready', 'swiping');
+                        e.currentTarget.style.transform = '';
+                        swipe.current = null;
+                      }}
+                      onPointerCancel={(e) => {
+                        e.currentTarget.classList.remove('ready', 'swiping');
+                        e.currentTarget.style.transform = '';
+                        swipe.current = null;
+                      }}
+                      onPointerUp={(e) => {
+                        const start = swipe.current;
+                        if (!start || start.id !== e.pointerId) return;
+                        swipe.current = null;
+                        if (start.dx >= 54) respond(m);
+                        e.currentTarget.classList.remove('ready', 'swiping');
+                        e.currentTarget.style.transform = '';
+                      }}
+                    >
+                      {start &&
+                        !m.mine &&
+                        (m.person ? (
+                          <button
+                            class="room-author"
+                            onClick={() => view(m.person)}
+                          >
+                            {name(m)}
+                          </button>
+                        ) : (
+                          <strong>
+                            NYX <em>ИИ</em>
+                          </strong>
+                        ))}
+                      {m.card && (
+                        <div
+                          class="gr-post"
+                          data-topic={m.card.topic}
+                          data-solved={!!m.card.solved}
+                        >
+                          <Icon
+                            name={
+                              m.card.topic === 'lesson'
+                                ? 'calendar-dots'
+                                : m.card.topic === 'assignment'
+                                  ? 'notepad'
+                                  : m.card.solved
+                                    ? 'check-circle'
+                                    : 'users-three'
+                            }
+                            size={18}
+                          />
+                          <span>{describeCard(m.card)}</span>
+                        </div>
+                      )}
+                      {m.reply && (
+                        <button
+                          class="room-quote"
+                          aria-label={'Перейти к сообщению · ' + m.reply.author}
+                          onClick={() => visit(m.reply!.id)}
+                        >
+                          <b>{m.reply.author}</b>
+                          {m.reply.text}
+                        </button>
+                      )}
+                      <button
+                        class="room-content"
+                        aria-haspopup="dialog"
+                        onClick={() => {
+                          pick(m);
+                          ask(false);
+                        }}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          pick(m);
+                          ask(false);
+                        }}
+                      >
+                        <span class="room-text" dir="auto">
+                          {m.text
+                            .split(
+                              /((?<![\p{L}\p{N}_@])@nyx(?![\p{L}\p{N}_]))/iu,
+                            )
+                            .map((part, k) =>
+                              k % 2 ? <b key={k}>{part}</b> : part,
+                            )}
+                        </span>
+                        <time dateTime={m.posted}>
+                          {m.waiting ? 'NYX думает · ' : ''}
+                          {m.saved && (
+                            <Icon
+                              name="book-bookmark"
+                              size={15}
+                              label="В закладках"
+                            />
+                          )}
+                          {clock.format(stamp)}
+                          {m.mine && (
+                            <Icon name="check" size={14} label="Отправлено" />
+                          )}
+                        </time>
+                      </button>
+                      {m.card && (
+                        <div class="gr-actions">
+                          {m.card.topic === 'question' ? (
+                            <>
+                              <button onClick={() => respond(m)}>
+                                <Icon name="arrow-u-up-left" size={16} />
+                                Ответить
+                              </button>
+                              <button
+                                onClick={() =>
+                                  browse({
+                                    section: 'answers',
+                                    parent: m.id,
+                                    text: m.text,
+                                  })
+                                }
+                              >
+                                Ответы · {m.replies}
+                              </button>
+                            </>
+                          ) : m.card.topic === 'assignment' ? (
+                            <button onClick={() => saveTask(m)}>
+                              <Icon
+                                name={taskFor(m.id) ? 'check-circle' : 'plus'}
+                                size={16}
+                              />
+                              {taskFor(m.id)
+                                ? 'В моих задачах'
+                                : 'В мои задачи'}
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() =>
+                                calendarDay(m.card!.day!, m.card!.start!)
+                              }
+                            >
+                              <Icon name="calendar" size={16} />В журнал
+                            </button>
+                          )}
+                        </div>
+                      )}
+                      {m.mine && m.failed && (
+                        <button
+                          class="room-retry"
+                          disabled={busy || offline}
+                          onClick={() => retryMention(m.id)}
+                        >
+                          <span>{m.failure || 'NYX не ответила'}</span>
+                          <strong>Повторить</strong>
+                        </button>
+                      )}
+                      {!!m.reactions?.length && (
+                        <div class="room-votes">
+                          {m.reactions.map((r) => (
+                            <button
+                              key={r.emoji}
+                              disabled={reaction !== null}
+                              aria-pressed={r.mine}
+                              onClick={() => react(m, r.emoji)}
+                            >
+                              <span key={r.count}>
+                                {r.emoji} {r.count}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+          {cursor && (
+            <button
+              class="room-page"
+              onClick={() => changePage(pages.slice(0, -1))}
+            >
+              Следующие сообщения
+            </button>
+          )}
+        </div>
+        <div class="room-foot" hidden={!!board}>
+          {(cursor || down) && (
+            <button
+              class="room-down"
+              onClick={() => (cursor ? changePage([]) : jump())}
+            >
+              {cursor ? 'К последним' : unread ? 'Новые · ' + unread : 'Вниз'}{' '}
+              <Icon name="caret-down" size={15} />
+            </button>
+          )}
+          {reply && (
+            <div class="room-context" key={reply.id}>
+              <Icon name="arrow-u-up-left" size={20} />
+              <button
+                type="button"
+                class="room-quote"
+                onClick={() => visit(reply.id)}
+                aria-label={'К сообщению · ' + name(reply)}
+              >
+                <b>{name(reply)}</b>
+                {reply.text}
+              </button>
+              <button
+                disabled={busy}
+                aria-label="Убрать цитату"
+                onClick={() => {
+                  nonce.current = '';
+                  quote(null);
+                }}
+              >
+                <Icon name="x" size={18} />
+              </button>
+            </div>
+          )}
+          {card && (
+            <div class="gr-draft">
+              <button disabled={busy} onClick={() => choose('choose')}>
+                {describeCard(card)}
+              </button>
+              <button
+                disabled={busy}
+                aria-label="Убрать вложение"
+                onClick={() => attach(null)}
+              >
+                <Icon name="x" size={16} />
+              </button>
+            </div>
+          )}
+          {problem && <div role="alert">{problem}</div>}
+          <form
+            class="room-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void send();
+            }}
+          >
+            <button
+              type="button"
+              class="gr-add"
+              disabled={busy}
+              aria-label="Прикрепить к сообщению"
+              onClick={() => choose('choose')}
+            >
+              <Icon name="plus" size={23} />
+            </button>
+            {u.permissions.ai && (
+              <button
+                type="button"
+                disabled={busy || (!mentions && input.length > 1995)}
+                class="room-tag"
+                aria-pressed={mentions}
+                aria-label="Позвать NYX"
+                onClick={tag}
+              >
+                @
+              </button>
+            )}
+            <textarea
+              ref={box}
+              rows={1}
+              readOnly={busy}
+              maxLength={2000}
+              aria-label="Сообщение в общий чат"
+              placeholder={
+                reply
+                  ? 'Твой ответ'
+                  : card?.topic === 'question'
+                    ? 'Твой вопрос'
+                    : card?.topic === 'assignment'
+                      ? 'Что сдаём?'
+                      : 'Сообщение'
+              }
+              value={input}
+              onInput={(e) => edit(e.currentTarget.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && reply && !busy && !e.isComposing) {
+                  e.preventDefault();
+                  nonce.current = '';
+                  quote(null);
+                } else if (
+                  e.key === 'Enter' &&
+                  !e.shiftKey &&
+                  !e.isComposing &&
+                  matchMedia('(pointer:fine)').matches
+                ) {
+                  e.preventDefault();
+                  void send();
+                }
+              }}
+            />
+            <button
+              class="room-send"
+              aria-busy={busy}
+              type="submit"
+              aria-label="Отправить в общий чат"
+              disabled={busy || !input.trim()}
+            >
+              {busy ? (
+                <Icon name="hourglass" size={20} />
+              ) : (
+                <Icon name="arrow-right" size={22} />
+              )}
+            </button>
+          </form>
+          <small class="room-privacy">
+            {input.length > 1800 ? input.length + ' / 2000 · ' : ''}
+            {mentions
+              ? 'NYX ответит всем с учётом беседы'
+              : 'Общая переписка доступна участникам и ИИ'}
+          </small>
+        </div>
+        {notice && (
+          <div class="room-note" role="status">
+            {notice}
+          </div>
+        )}
+        {person && (
+          <Sheet title="Профиль" close={() => view(null)}>
+            <ProfileCard person={person} />
+          </Sheet>
+        )}
+        {current && (
+          <Sheet
+            title={confirm ? 'Удалить для всех?' : 'Сообщение'}
+            close={() => pick(null)}
+          >
+            <div class="room-menu">
+              {!confirm && (
+                <div class="room-emojis" aria-label="Реакции">
+                  {emojis.map((emoji) => (
+                    <button
+                      key={emoji}
+                      disabled={reaction !== null}
+                      aria-pressed={
+                        !!current.reactions?.some(
+                          (r) => r.emoji === emoji && r.mine,
+                        )
+                      }
+                      onClick={() => react(current, emoji)}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <span class="room-quote">
+                <b>{name(current)}</b>
+                {current.text}
+              </span>
+              {!confirm && (
+                <>
+                  <button onClick={() => respond(current)}>
+                    <Icon name="arrow-u-up-left" />
+                    Ответить
+                  </button>
+                  <button onClick={() => flip('save', current, !current.saved)}>
+                    <Icon name="book-bookmark" />
+                    {current.saved ? 'Убрать из закладок' : 'В закладки'}
+                  </button>
+                  <button onClick={() => saveTask(current)}>
+                    <Icon name="check-square" />
+                    {taskFor(current.id) ? 'Открыть задачу' : 'В мои задачи'}
+                  </button>
+                  {current.mine && current.card?.topic === 'question' && (
+                    <button
+                      onClick={() =>
+                        flip('solve', current, !current.card?.solved)
+                      }
+                    >
+                      <Icon name="check-circle" />
+                      {current.card.solved
+                        ? 'Открыть заново'
+                        : 'Отметить решённым'}
+                    </button>
+                  )}
+                  {u.role !== 'Member' && (
+                    <button
+                      onClick={() =>
+                        flip('pin', current, pinned?.id !== current.id)
+                      }
+                    >
+                      <Icon name="flag" />
+                      {pinned?.id === current.id
+                        ? 'Открепить'
+                        : 'Закрепить для всех'}
+                    </button>
+                  )}
                   <button
-                    onClick={() => {
-                      view(current.person);
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(current.text);
+                        notify('Текст скопирован');
+                      } catch {
+                        notify('Нет доступа к буферу обмена');
+                      }
                       pick(null);
                     }}
                   >
-                    <Icon name="user" />
-                    Профиль
+                    <Icon name="notepad" />
+                    Скопировать текст
                   </button>
-                )}
-              </>
-            )}
-            {(current.mine || u.role !== 'Member') && (
-              <button
-                class="room-delete"
-                onClick={() => (confirm ? void remove(current) : ask(true))}
-              >
-                <Icon name="trash" />
-                {confirm ? 'Удалить для всех' : 'Удалить'}
-              </button>
-            )}
-            {confirm && <button onClick={() => pick(null)}>Отмена</button>}
-          </div>
-        </Sheet>
+                  {current.person && (
+                    <button
+                      onClick={() => {
+                        view(current.person);
+                        pick(null);
+                      }}
+                    >
+                      <Icon name="user" />
+                      Профиль
+                    </button>
+                  )}
+                </>
+              )}
+              {(current.mine || u.role !== 'Member') && (
+                <button
+                  class="room-delete"
+                  onClick={() => (confirm ? void remove(current) : ask(true))}
+                >
+                  <Icon name="trash" />
+                  {confirm ? 'Удалить для всех' : 'Удалить'}
+                </button>
+              )}
+              {confirm && <button onClick={() => pick(null)}>Отмена</button>}
+            </div>
+          </Sheet>
+        )}
+        {info && (
+          <Sheet title="Общий чат" close={() => explain(false)}>
+            <div class="room-about">
+              <p>
+                Кнопка «+» добавляет к сообщению вопрос, задание со сроком или
+                пару. Для поиска используй лупу. Закладки и задачи видишь только
+                ты.{' '}
+              </p>
+              <p>
+                {' '}
+                Ты пишешь как <b>{username}</b>. Вся история доступна всем
+                пользователям NYX после входа, в том числе новым.
+              </p>
+              <p>
+                Упомяни <b>@nyx</b> или ответь на реплику ИИ. Провайдеру ИИ
+                передаётся контекст общего чата с именами участников,
+                прикреплёнными парами и сроками заданий. Длинные беседы частично
+                пересказываются. В вопросах о занятиях NYX сверяется с общим
+                расписанием на неделю. Провайдер получает время, предметы,
+                кабинеты и изменения расписания без имён преподавателей.
+              </p>
+              <p>
+                Личный чат и журнал остаются закрытыми. Для разбора посещаемости
+                или оценок в группе напиши только те цифры, которыми хочешь
+                поделиться со всеми.
+              </p>
+              <p>
+                Запрос расходует лимит того, кто позвал NYX. Проведи по
+                сообщению влево, чтобы ответить. Нажми на цитату для перехода к
+                оригиналу, на аватар для просмотра профиля или на текст для
+                реакций и других действий. Удаление вопроса убирает связанный
+                ответ NYX. Время московское.
+              </p>
+            </div>
+          </Sheet>
+        )}
+      </section>
+      {mode && (
+        <AddCard
+          user={username}
+          mode={mode}
+          initial={d?.date}
+          attach={attach}
+          close={() => choose(null)}
+        />
       )}
-      {info && (
-        <Sheet title="Общий чат" close={() => explain(false)}>
-          <div class="room-about">
-            <p>
-              Ты пишешь как <b>{username}</b>. Вся история доступна всем
-              пользователям NYX после входа, в том числе новым.
-            </p>
-            <p>
-              Упомяни <b>@nyx</b> или ответь на реплику ИИ. Провайдеру ИИ
-              передаётся контекст общего чата с именами участников. Длинные
-              беседы частично пересказываются. В вопросах о занятиях NYX
-              сверяется с общим расписанием на неделю. Провайдер получает время,
-              предметы, кабинеты и изменения расписания без имён преподавателей.
-            </p>
-            <p>
-              Личный чат и журнал остаются закрытыми. Для разбора посещаемости
-              или оценок в группе напиши только те цифры, которыми хочешь
-              поделиться со всеми.
-            </p>
-            <p>
-              Запрос расходует лимит того, кто позвал NYX. Проведи по сообщению
-              влево, чтобы ответить. Нажми на цитату для перехода к оригиналу,
-              на аватар для просмотра профиля или на текст для реакций и других
-              действий. Удаление вопроса убирает связанный ответ NYX. Время
-              московское.
-            </p>
-          </div>
-        </Sheet>
+      {task && d && (
+        <Editor
+          desk={d}
+          kind="task"
+          entry={taskFor(task.id)}
+          fixedId={'room-' + task.id}
+          initial={{
+            title: task.text.replace(/\s+/g, ' ').slice(0, 180),
+            due: task.card?.day || d.today,
+          }}
+          closed={() => plan(null)}
+          saved={async () => {
+            await reload();
+            notify('Задача сохранена');
+          }}
+        />
       )}
-    </section>
+    </>
   );
 }

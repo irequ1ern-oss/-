@@ -1,4 +1,4 @@
-import { ProfileSky } from './ProfileSky';
+import { Nightscape } from './Nightscape';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
@@ -7,7 +7,14 @@ import { Sheet } from './Sheet';
 import { Password } from './Password';
 import './profile.css';
 
+const covers = {
+  twilight: { label: 'Сумерки', light: 'dusk' },
+  aurora: { label: 'Сияние', light: 'night' },
+  dawn: { label: 'Рассвет', light: 'dawn' },
+} as const;
+type Cover = keyof typeof covers;
 export type Person = {
+  cover?: Cover;
   username: string;
   nickname: string;
   bio: string;
@@ -40,7 +47,7 @@ export function ProfileCard({
 }) {
   return (
     <div class="pf-card">
-      <ProfileSky />
+      <Nightscape light={covers[p.cover ?? 'twilight'].light} feature="cover" />
       <span class="ny-light" aria-hidden="true" />
       <div class="pf-orbit">
         <Avatar person={p} />
@@ -62,6 +69,7 @@ function EditProfile({
   done: (p: AccountProfile) => void;
   close: () => void;
 }) {
+  const [cover, pick] = useState<Cover>(profile.cover ?? 'twilight');
   const [nick, name] = useState(profile.nickname),
     [bio, describe] = useState(profile.bio);
   const [busy, work] = useState(false),
@@ -124,6 +132,7 @@ function EditProfile({
       const data = await api<AccountProfile>('profile', {
         username: profile.username,
         version: profile.version,
+        cover,
         nickname: nick.trim(),
         bio: bio.trim(),
         pixels,
@@ -223,6 +232,19 @@ function EditProfile({
             )}
           </div>
         </div>
+        <div class="v7-covers" role="group" aria-label="Обложка">
+          {(Object.keys(covers) as Cover[]).map((k) => (
+            <button
+              type="button"
+              key={k}
+              aria-pressed={cover === k}
+              onClick={() => pick(k)}
+            >
+              <Nightscape feature="cover" light={covers[k].light} mini />
+              {covers[k].label}
+            </button>
+          ))}
+        </div>
         <label>
           Ник
           <input
@@ -244,7 +266,8 @@ function EditProfile({
           />
         </label>
         <small>
-          Участники чата видят фото, ник, тег и описание. {bio.length}/160
+          Участники чата видят фото, обложку, ник, тег и описание. {bio.length}
+          /160
         </small>
         {error && <p role="alert">{error}</p>}
         <button type="submit" class="primary" disabled={busy}>
@@ -279,7 +302,9 @@ export function Profile({
   const [profile, set] = useState<AccountProfile | null>(null),
     [error, fail] = useState(''),
     [attempt, retry] = useState(0);
-  const [panel, open] = useState<'edit' | 'password' | 'logout' | null>(null);
+  const [panel, open] = useState<
+    'edit' | 'password' | 'logout' | 'data' | null
+  >(null);
   useEffect(() => {
     const controller = new AbortController();
     fail('');
@@ -327,6 +352,20 @@ export function Profile({
         ) : (
           <p>Загружаем профиль…</p>
         )}
+        <nav class="v7-personal" aria-label="Быстрый доступ">
+          <button onClick={() => navigate('tasks')}>
+            <Icon name="check-square" size={21} />
+            Задачи
+          </button>
+          <button onClick={() => navigate('room/saved')}>
+            <Icon name="book-bookmark" size={21} />
+            Закладки
+          </button>
+          <button onClick={() => navigate('oracle')}>
+            <Icon name="bell" size={21} />
+            Уведомления
+          </button>
+        </nav>
         {summary}
         {practice}
       </div>
@@ -350,14 +389,16 @@ export function Profile({
             Сменить пароль
             <Icon name="caret-right" />
           </button>
-          <details>
-            <summary>
-              <Icon name="tray" />
-              Мои данные
-              <Icon name="caret-down" />
-            </summary>
-            {children}
-          </details>
+          <button onClick={() => open('data')}>
+            <Icon name="tray" />
+            Мои данные
+            <Icon name="caret-right" />
+          </button>
+          {panel === 'data' && (
+            <Sheet title="Мои данные" close={() => open(null)}>
+              {children}
+            </Sheet>
+          )}
         </div>
         <button class="pf-out" onClick={() => open('logout')}>
           <Icon name="door-open" size={19} />

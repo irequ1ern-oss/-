@@ -1,3 +1,6 @@
+import { Icon } from '../ui/Icon';
+import { ToolArt } from './ToolArt';
+import { duration } from './HomeJourney';
 import { toMinutes } from '../core/time';
 import { useClock } from './useClock';
 import { RouteLine, PlacementTrip, stopsFor } from './RouteLine';
@@ -171,21 +174,56 @@ export function ArchiveList({
   );
 }
 export function Transit({
+  practice,
+  reminders,
   d,
   edit,
   run,
   reload,
 }: {
+  practice: () => void;
+  reminders: () => void;
   d: Desk;
   edit: Edit;
   run: Runner;
   reload: () => Promise<void>;
 }) {
   const route = commute(d);
+  const placement = d.semester?.status === 'practice';
   const setup = !route.scheduled && typeof route.outbound !== 'number';
   const [expanded, toggle] = useState(setup);
   return (
-    <div class="nt-panel">
+    <div class="nt-panel v7-transit">
+      <header class="v7-trip">
+        <ToolArt id="transit" prefix="trip" />
+        <small>
+          {placement
+            ? 'Практика'
+            : route.scheduled
+              ? 'Расписание транспорта'
+              : setup
+                ? 'Дорога домой'
+                : 'Время в пути'}
+        </small>
+        <strong>
+          {placement
+            ? d.semester?.plan.title || 'Маршрут'
+            : route.scheduled
+              ? d.date.split('-').reverse().join('.')
+              : typeof route.outbound === 'number'
+                ? duration(route.outbound)
+                : 'Твой маршрут'}
+        </strong>
+        <span>
+          {placement
+            ? 'Смена ' + (d.semester?.plan.shift || 'не выбрана')
+            : route.scheduled
+              ? 'Подбор рейсов к занятиям'
+              : typeof route.inbound === 'number'
+                ? 'До учёбы · ' + duration(route.inbound)
+                : 'Выбери способ расчёта'}
+        </span>
+      </header>
       {d.semester?.status === 'practice' ? (
         <PlacementTrip d={d} />
       ) : (
@@ -205,6 +243,18 @@ export function Transit({
           </details>
         </>
       )}
+      {placement && (
+        <button class="v7-cross" onClick={practice}>
+          <Icon name="factory" size={20} />
+          Настроить практику
+          <Icon name="caret-right" size={15} />
+        </button>
+      )}
+      <button class="v7-cross" onClick={reminders}>
+        <Icon name="bell" size={20} />
+        Напоминания о выходе
+        <Icon name="caret-right" size={15} />
+      </button>
     </div>
   );
 }

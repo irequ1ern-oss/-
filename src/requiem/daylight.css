@@ -13,15 +13,6 @@
 .ny-day[data-light=night] .ny-sky {background:radial-gradient(ellipse 66% 64% at 64% 48%,#4728538a,transparent 88%)}
 .ny-day[data-light=dawn] .ny-sky {background:radial-gradient(ellipse 66% 64% at 64% 48%,#a9474a73,transparent 88%)}
 .ny-day[data-light=day] .ny-sky {background:radial-gradient(ellipse 66% 64% at 64% 48%,#8d3c677c,transparent 88%)}
-.ny-day[data-light=night] .ny-horizon {filter:hue-rotate(-26deg) saturate(.72)}
-.ny-day[data-light=dawn] .ny-horizon {filter:hue-rotate(15deg) saturate(1.13)}
-.ny-day[data-season=break] .ny-sky::after{
-  content:'';position:absolute;inset:-5rem 0 0;
-  background:radial-gradient(1.3px 1.3px at 24px 18px,#fff6e8 50%,transparent),
-   radial-gradient(1px 1px at 9px 58px,#fffbfa 54%,transparent),
-   radial-gradient(1.1px 1.1px at 73px 43px,#fff8eb 48%,transparent);
-  background-size:97px 80px;opacity:.5;mask-image:linear-gradient(90deg,black,transparent 49%,black)
-}
 .sv-focus{grid-template-columns: minmax(0,1fr) auto;align-content:center;align-items:start;gap:.45rem}
 .rq-shell .rq-cover .sv-count{
   min-height:7.8rem;min-width:0;display:flex;flex-direction:column;justify-content:center;align-items:start;
@@ -95,11 +86,9 @@
   .sv-count .sv-dial[data-compact=true]{font-size:9.6vw}
 }
 @keyframes sv-rail {from{transform:translateX(-390px)}to{transform:translateX(255px)}}
-@keyframes sv-snow {from{transform:translateY(0)}to{transform:translateY(80px)}}
 @keyframes sv-rise {from{transform:translateY(9px);opacity:.2}}
 @media(prefers-reduced-motion:no-preference) and (update:fast){
  .rq-shell:not(.still,.quiet-motion) .sv-train{animation:sv-rail 24s -14s linear infinite}
- .rq-shell:not(.still,.quiet-motion) .ny-day[data-season=break] .ny-sky::after{animation:sv-snow 10s linear infinite}
  .rq-shell:not(.still,.quiet-motion) :is(.sv-focus,.sv-trip,.sv-form,.sv-report,.sv-month) {animation:sv-rise .3s var(--ease-ios)}
  .rq-shell:not(.still,.quiet-motion) :is(.sv-count,.sv-mark,.sv-month,.sv-form button) {transition:transform .19s var(--ease-ios),background-color .19s}
  .rq-shell:not(.still,.quiet-motion) :is(.sv-count,.sv-mark,.sv-month,.sv-form button):enabled:active{transform:scale(.975)}

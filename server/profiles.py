@@ -5,6 +5,7 @@ import secrets
 import struct
 import unicodedata
 import zlib
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import Field
@@ -21,6 +22,7 @@ class ProfileEdit(Actor):
     version: int = Field(ge=0)
     nickname: str = Field(max_length=32)
     bio: str = Field(max_length=160)
+    cover: Literal["twilight", "aurora", "dawn"] | None = None
     # null keeps the picture, an empty string removes it.
     pixels: str | None = Field(default=None, max_length=350000)
 
@@ -46,11 +48,13 @@ def encode_photo(data):
 
 
 def profile(db, user):
-    row = db.execute("""SELECT p.nickname,p.bio,p.version,a.token FROM profiles p
+    row = db.execute("""SELECT p.nickname,p.bio,p.version,a.token,c.cover FROM profiles p
+                        LEFT JOIN profile_covers c ON c.user_id=p.user_id
                         LEFT JOIN profile_photos a ON a.user_id=p.user_id WHERE p.user_id=?""",
                      (user["id"],)).fetchone()
     return dict(username=user["username"], nickname=row["nickname"] if row else "",
                 bio=row["bio"] if row else "", avatar=row["token"] if row else None,
+                cover=(row["cover"] if row else None) or "twilight",
                 version=row["version"] if row else 0)
 
 
@@ -85,6 +89,9 @@ def update(form: ProfileEdit, user=Depends(current)):
         db.execute("""INSERT INTO profiles VALUES(?,?,?,1)
                       ON CONFLICT(user_id) DO UPDATE SET nickname=excluded.nickname,
                       bio=excluded.bio,version=profiles.version+1""", (uid, nick, form.bio.strip()))
+        if form.cover is not None:
+            db.execute("""INSERT INTO profile_covers(user_id,cover) VALUES(?,?)
+                          ON CONFLICT(user_id) DO UPDATE SET cover=excluded.cover""", (uid, form.cover))
         if form.pixels is not None:
             db.execute("DELETE FROM profile_photos WHERE user_id=?", (uid,))
             if photo:

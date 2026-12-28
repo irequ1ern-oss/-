@@ -2,6 +2,7 @@
 
 import re
 import time
+from datetime import date
 
 from typing import Literal
 
@@ -12,6 +13,8 @@ from .ai_config import ai_unlimited
 from .auth import current, permissions, role, throttle
 from .room_ai import answer, FAILURES, TIMEOUT
 from .db import now, transaction
+from .calendar import lessons
+from .models import Clock
 
 router = APIRouter(prefix="/api/room")
 PAGE = 50
@@ -23,7 +26,46 @@ class Actor(BaseModel):
     username: str = Field(min_length=1, max_length=80)
 
 
+class Card(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    topic: Literal["lesson", "assignment", "question"]
+    day: date | None = None
+    start: Clock | None = None
+
+
+def public_slots(db, day):
+    if not date(2000, 1, 1) <= day <= date(2100, 12, 31):
+        raise HTTPException(422, "Проверь учебную дату")
+    # No personal subject overrides, attendance, commute or teacher profiles.
+    return [{key: slot.get(key) for key in ("start", "end", "title", "room")}
+            for slot in lessons(db, day)]
+
+
+@router.get("/lessons")
+def shared_day(day: date, user=Depends(current)):
+    with transaction() as db:
+        return dict(username=user["username"], slots=public_slots(db, day))
+
+
+def attach(db, mid, card):
+    slot = {}
+    if card.topic == "lesson" and card.day and card.start:
+        slot = next((s for s in public_slots(db, card.day) if s["start"] == card.start), None)
+        if not slot:
+            raise HTTPException(409, "Урока уже нет. Выбери пару ещё раз.")
+    elif card.topic == "assignment" and card.day and not card.start:
+        if not date(2000, 1, 1) <= card.day <= date(2100, 12, 31):
+            raise HTTPException(422, "Проверь срок")
+    elif card.topic != "question" or card.day or card.start:
+        raise HTTPException(422, "Проверь дату и тип сообщения")
+    db.execute("""INSERT INTO room_cards(message_id,topic,day,start,title,room)
+                  VALUES(?,?,?,?,?,?)""",
+               (mid, card.topic, str(card.day) if card.day else None, card.start,
+                slot.get("title"), slot.get("room")))
+
+
 class Post(Actor):
+    card: Card | None = None
     nonce: str = Field(pattern=r"^[a-zA-Z0-9_-]{16,64}$")
     text: str = Field(min_length=1, max_length=2000)
     reply: int | None = Field(default=None, gt=0, le=MAX_ID)
@@ -60,7 +102,7 @@ def status(user=Depends(current)):
 
 @router.get("")
 def history(before: int = Query(default=MAX_ID, gt=0, le=MAX_ID),
-            known: str = Query(default="", max_length=100), user=Depends(current)):
+            known: str = Query(default="", max_length=180), user=Depends(current)):
     with transaction() as db:
         # Immutable messages and non-recycled ids: a new message changes the
         # high-water mark, any removal without a new message changes the count.
@@ -69,20 +111,30 @@ def history(before: int = Query(default=MAX_ID, gt=0, le=MAX_ID),
         cutoff = int(time.time()) - TIMEOUT - 5
         pending = db.execute("SELECT COUNT(*) FROM room_messages WHERE ai_state>0 AND ai_state>?", (cutoff,)).fetchone()[0]
         revision = db.execute("SELECT version FROM room_revision").fetchone()[0]
-        version = f"{before}.{top}.{size}.{pending}.{revision}"
+        ns, last_save = db.execute("SELECT COUNT(*),COALESCE(MAX(seq),0) FROM room_saves WHERE user_id=?",
+                                   (user["id"],)).fetchone()
+        version = f"{before}.{top}.{size}.{pending}.{revision}.{ns}.{last_save}"
         result = dict(username=user["username"], version=version, **unread(db, user["id"]))
         if known == version:
             return result
+        pin = db.execute("""SELECT m.id, substr(m.body,1,160) AS text FROM room_pin r
+                            JOIN room_messages m ON m.id=r.message_id""").fetchone()
+        result["pin"] = dict(pin) if pin else None
         rows = db.execute(
-            """SELECT m.id, m.posted, m.body, m.user_id, m.bot_for, m.ai_state, u.username,
-                      pr.nickname, pr.bio, ph.token,
+            """SELECT c.topic, c.day, c.start, c.title, c.room, c.solved, sv.seq AS saved,
+                      (SELECT COUNT(*) FROM room_messages ans WHERE ans.reply=m.id) AS replies,
+                      m.id, m.posted, m.body, m.user_id, m.bot_for, m.ai_state, u.username,
+                      pr.nickname, pr.bio, ph.token, pc.cover,
                       p.id AS reply, CASE WHEN p.bot_for IS NULL THEN COALESCE(NULLIF(ap.nickname,''),a.username) ELSE 'NYX' END AS author, substr(p.body,1,120) AS quote
                FROM room_messages m JOIN users u ON u.id=m.user_id
                LEFT JOIN room_messages p ON p.id=m.reply LEFT JOIN users a ON a.id=p.user_id
                LEFT JOIN profiles pr ON pr.user_id=m.user_id
                LEFT JOIN profiles ap ON ap.user_id=p.user_id
+               LEFT JOIN profile_covers pc ON pc.user_id=m.user_id
                LEFT JOIN profile_photos ph ON ph.user_id=m.user_id
-               WHERE m.id<? ORDER BY m.id DESC LIMIT ?""", (before, PAGE + 1)
+               LEFT JOIN room_cards c ON c.message_id=m.id
+               LEFT JOIN room_saves sv ON sv.message_id=m.id AND sv.user_id=?
+               WHERE m.id<? ORDER BY m.id DESC LIMIT ?""", (user["id"], before, PAGE + 1)
         ).fetchall()
         result["older"] = len(rows) > PAGE
         reactions = {}
@@ -98,8 +150,11 @@ def history(before: int = Query(default=MAX_ID, gt=0, le=MAX_ID),
         result["messages"] = [
             dict(id=r["id"], posted=r["posted"], text=r["body"], author="NYX" if r["bot_for"] else r["username"],
                  person=None if r["bot_for"] else dict(username=r["username"], nickname=r["nickname"] or "",
-                                                       bio=r["bio"] or "", avatar=r["token"]),
-                 reactions=reactions.get(r["id"], []),
+                                                       bio=r["bio"] or "", avatar=r["token"],
+                                                       cover=r["cover"] or "twilight"),
+                 reactions=reactions.get(r["id"], []), saved=bool(r["saved"]), replies=r["replies"],
+                 card=dict(topic=r["topic"],day=r["day"],start=r["start"],title=r["title"],
+                           room=r["room"],solved=bool(r["solved"])) if r["topic"] else None,
                  bot=bool(r["bot_for"]), mine=not r["bot_for"] and r["user_id"] == user["id"],
                  waiting=r["ai_state"] > cutoff,
                  failed=bool(r["ai_state"] and r["ai_state"] <= cutoff and r["user_id"] == user["id"]),
@@ -139,6 +194,8 @@ def send(form: Post, jobs: BackgroundTasks, user=Depends(current)):
             "INSERT INTO room_messages(user_id,nonce,posted,body,reply,ai_state) VALUES(?,?,?,?,?,?)",
             (uid, form.nonce, now(), text, form.reply, int(time.time()) if mention else 0),
         )
+        if form.card:
+            attach(db, message.lastrowid, form.card)
         if mention:
             jobs.add_task(answer, uid, message.lastrowid)
         return {"id": message.lastrowid}
@@ -212,3 +269,100 @@ def react(form: React, user=Depends(current)):
             db.execute("DELETE FROM room_reactions WHERE message_id=? AND user_id=?", (form.id, user["id"]))
         db.execute("UPDATE room_revision SET version=version+1")
     return {"ok": True}
+
+
+class Toggle(Target):
+    active: bool
+
+
+@router.post("/save")
+def bookmark(form: Toggle, user=Depends(current)):
+    with transaction(True) as db:
+        guard(db, form, user)
+        if form.active:
+            if not db.execute("SELECT id FROM room_messages WHERE id=?", (form.id,)).fetchone():
+                raise HTTPException(404, "Сообщение удалено")
+            db.execute("INSERT OR IGNORE INTO room_saves(user_id,message_id) VALUES(?,?)", (user["id"], form.id))
+        else:
+            db.execute("DELETE FROM room_saves WHERE user_id=? AND message_id=?", (user["id"], form.id))
+    return {"ok": True}
+
+
+@router.post("/pin")
+def pin_message(form: Toggle, user=Depends(current)):
+    with transaction(True) as db:
+        guard(db, form, user)
+        if role(user) not in {"Admin", "Owner"}:
+            raise HTTPException(403, "Закрепить сообщение может администратор")
+        if form.active:
+            if not db.execute("SELECT id FROM room_messages WHERE id=?", (form.id,)).fetchone():
+                raise HTTPException(404, "Сообщение удалено")
+            db.execute("""INSERT INTO room_pin(single,message_id) VALUES(1,?)
+                          ON CONFLICT(single) DO UPDATE SET message_id=excluded.message_id""", (form.id,))
+        else:
+            db.execute("DELETE FROM room_pin WHERE message_id=?", (form.id,))
+        db.execute("UPDATE room_revision SET version=version+1")
+    return {"ok": True}
+
+
+@router.post("/solve")
+def solve(form: Toggle, user=Depends(current)):
+    with transaction(True) as db:
+        guard(db, form, user)
+        changed = db.execute("""UPDATE room_cards SET solved=? WHERE topic='question' AND message_id=?
+                            AND message_id IN (SELECT id FROM room_messages WHERE user_id=?)""",
+                             (int(form.active), form.id, user["id"])).rowcount
+        if not changed:
+            raise HTTPException(403, "Закрыть вопрос может только автор")
+        db.execute("UPDATE room_revision SET version=version+1")
+    return {"ok": True}
+
+
+class Find(Actor):
+    section: Literal["all", "question", "assignment", "lesson", "saved", "answers"] = "all"
+    text: str = Field(default="", max_length=120)
+    before: int = Field(default=MAX_ID, gt=0, le=MAX_ID)
+    parent: int | None = Field(default=None, gt=0, le=MAX_ID)
+    open_only: bool = False
+
+
+def fold(text):
+    return (text or "").casefold().replace("ё", "е")
+
+
+@router.post("/find")
+def find_messages(form: Find, user=Depends(current)):
+    # Only public messages and the caller's own saved flags. POST keeps queries out of URLs.
+    where = ["m.id < ?"]
+    args = [user["id"], form.before]
+    if form.section == "saved":
+        where.append("sv.seq IS NOT NULL")
+    elif form.section == "answers":
+        if not form.parent:
+            raise HTTPException(422, "Выбери вопрос")
+        where.append("m.reply=?")
+        args.append(form.parent)
+    elif form.section != "all":
+        where.append("c.topic=?")
+        args.append(form.section)
+    if form.open_only and form.section == "question":
+        where.append("c.solved=0")
+    if term := fold(form.text.strip()):
+        where.append("""instr(fold(m.body || ' ' || coalesce(c.title,'') || ' ' ||
+                        (CASE WHEN m.bot_for IS NULL THEN u.username || ' ' || coalesce(pr.nickname,'')
+                         ELSE 'NYX' END)), ?) > 0""")
+        args.append(term)
+    with transaction() as db:
+        guard(db, form, user)
+        db.create_function("fold", 1, fold)
+        rows = db.execute("""SELECT m.id, m.posted, m.body AS text,
+                        CASE WHEN m.bot_for IS NULL THEN coalesce(nullif(pr.nickname,''),u.username)
+                        ELSE 'NYX' END AS author, c.topic, c.day, c.start, c.title, c.room,
+                        c.solved, sv.seq IS NOT NULL AS saved,
+                        (SELECT COUNT(*) FROM room_messages a WHERE a.reply=m.id) AS replies
+                        FROM room_messages m JOIN users u ON u.id=m.user_id
+                        LEFT JOIN profiles pr ON pr.user_id=m.user_id
+                        LEFT JOIN room_cards c ON c.message_id=m.id
+                        LEFT JOIN room_saves sv ON sv.message_id=m.id AND sv.user_id=?
+                        WHERE """ + " AND ".join(where) + " ORDER BY m.id DESC LIMIT 31", args).fetchall()
+        return dict(username=user["username"], items=[dict(r) for r in rows[:30]], more=len(rows)>30)

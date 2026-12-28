@@ -43,6 +43,77 @@ class RoomTests(unittest.TestCase):
     def action(self, kind, message):
         return self.client.post("/api/room/" + kind, json=dict(username=self.name, id=message))
 
+    def test_search_topics_saves_pin_and_delete(self):
+        def flip(path, mid, active=True):
+            return self.client.post("/api/room/" + path, json=dict(username=self.name,id=mid,active=active))
+
+        def find(section="all", **kw):
+            return self.client.post("/api/room/find", json=dict(username=self.name,section=section,**kw)).json()["items"]
+
+        self.login("alpha")
+        q = self.post(text="Кто сдаёт ЛР?",card=dict(topic="question")).json()["id"]
+        self.assertEqual(self.post(card=dict(topic="assignment")).status_code,422)
+        self.assertEqual(self.post(card=dict(topic="question",day="2027-01-21")).status_code,422)
+        self.assertEqual(self.post(card=dict(topic="lesson",day="2026-11-26",start="23:59")).status_code,409)
+        self.assertEqual(len(find()),1)
+        self.assertEqual(flip("pin",q).status_code,403)
+        self.assertEqual(flip("save",q).status_code,200)
+        self.assertEqual(find("saved")[0]["id"],q)
+        self.assertEqual(find(text="СДАЕТ")[0]["id"],q)
+        self.assertEqual(find(text="%"),[])
+        self.login("beta")
+        self.assertEqual(find("saved"),[])
+        self.assertFalse(self.client.get("/api/room").json()["messages"][0]["saved"])
+        self.assertEqual(flip("solve",q).status_code,403)
+        child = self.post(text="Во вторник",reply=q,card=dict(topic="assignment",day="2027-01-12")).json()["id"]
+        self.assertEqual(find("assignment")[0]["day"],"2027-01-12")
+        self.assertEqual(find("answers",parent=q)[0]["id"],child)
+        self.login("mod")
+        self.assertEqual(flip("pin",q).status_code,200)
+        self.login("alpha")
+        self.assertEqual(flip("solve",q).status_code,200)
+        question = find("question")[0]
+        self.assertTrue(question["solved"])
+        self.assertEqual(find("question",open_only=True),[])
+        self.assertEqual(question["replies"],1)
+        self.assertEqual(self.client.get("/api/room").json()["pin"]["id"],q)
+        self.assertEqual(self.action("remove",q).status_code,200)
+        self.assertEqual(find("saved"),[])
+        self.assertIsNone(self.client.get("/api/room").json()["pin"])
+
+    def test_shared_slots_are_public_and_search_reaches_older_pages(self):
+        self.login("alpha")
+        day = "2026-11-26"
+        slot = self.client.get("/api/room/lessons?day="+day).json()["slots"][0]
+        self.assertEqual(set(slot),{"start","end","title","room"})
+        first = self.post(text="Встречаемся здесь",card=dict(topic="lesson",day=day,start=slot["start"])).json()["id"]
+        self.assertEqual(self.client.get("/api/room").json()["messages"][0]["card"]["title"],slot["title"])
+        with transaction(True) as db:
+            db.executemany("INSERT INTO room_messages(user_id,nonce,posted,body) VALUES(1,?,'2026-01-01','тест')",
+                           [(str(i),) for i in range(60)])
+        path = "/api/room/find"
+        rows = self.client.post(path,json=dict(username="alpha",text="встречаемся")).json()["items"]
+        self.assertEqual([r["id"] for r in rows],[first])
+        page = self.client.post(path,json=dict(username="alpha")).json()
+        self.assertTrue(page["more"])
+        nxt = self.client.post(path,json=dict(username="alpha",before=page["items"][-1]["id"])).json()
+        self.assertLess(nxt["items"][0]["id"],page["items"][-1]["id"])
+        self.assertEqual(self.client.post(path,json=dict(username="beta")).status_code,409)
+
+    def test_assistant_gets_deadline_but_no_private_state(self):
+        calls = []
+        self.login("alpha")
+        deadline = dict(topic="assignment", day="2027-01-12")
+        mid = self.post(text="Сдать работу", card=deadline).json()["id"]
+        self.client.post("/api/room/save", json=dict(username="alpha", id=mid, active=True))
+        self.login("beta")
+        with self.provider(calls):
+            self.post(text="@nyx до какого числа?", reply=mid)
+        lines = json.loads(calls[0]["messages"][1]["content"])["conversation"]
+        self.assertEqual(lines[-2]["attachment"], deadline)
+        self.assertEqual(lines[-1]["quoted_attachment"], deadline)
+        self.assertNotIn("saved", lines[-2])
+
     def test_isolation_validation_and_session(self):
         self.assertEqual(self.client.get("/api/room").status_code, 401)
         self.assertEqual(self.client.get("/api/room/status").status_code, 401)
@@ -223,10 +294,10 @@ class RoomTests(unittest.TestCase):
         version = self.client.get("/api/room").json()["version"]
         form = dict(username="alpha", nickname="Алекс", bio="Студент", version=0)
         for override, status in [({"username": "beta"}, 409), ({"nickname": "@NYX"}, 422),
-                                 ({"pixels": "abcd"}, 422), ({"bio": "a" * 161}, 422)]:
+                                 ({"pixels": "abcd"}, 422), ({"cover": "unknown"}, 422), ({"bio": "a" * 161}, 422)]:
             self.assertEqual(self.client.post(path, json={**form, **override}).status_code, status)
         pixels = base64.b64encode(bytes((7, 13, 22, 255)) * 256**2).decode()
-        result = self.client.post(path, json={**form, "pixels": pixels}).json()
+        result = self.client.post(path, json={**form, "pixels": pixels, "cover": "aurora"}).json()
         self.assertEqual(result["version"], 1)
         self.assertEqual(self.client.post(path, json=form).status_code, 409)
         photo = path + "/avatar/" + result["avatar"]
@@ -235,12 +306,13 @@ class RoomTests(unittest.TestCase):
         room = self.client.get("/api/room", params={"known": version}).json()
         self.assertNotEqual(room["version"], version)
         self.assertEqual(room["messages"][0]["person"], dict(
-            username="alpha", nickname="Алекс", bio="Студент", avatar=result["avatar"]))
+            username="alpha", nickname="Алекс", bio="Студент", cover="aurora", avatar=result["avatar"]))
         response = self.client.get(photo)
         self.assertEqual(response.headers["content-type"], "image/png")
         self.assertTrue(response.content.startswith(b"\x89PNG\r\n\x1a\n"))
         self.login("alpha")
         self.assertEqual(self.client.post(path, json={**form, "version": 1}).json()["avatar"], result["avatar"])
+        self.assertEqual(self.client.get(path).json()["cover"], "aurora")
         self.assertIsNone(self.client.post(path, json={**form, "version": 2, "pixels": ""}).json()["avatar"])
         self.assertEqual(self.client.get(photo).status_code, 404)
 

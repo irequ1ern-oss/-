@@ -20,6 +20,7 @@ export function Editor({
   desk,
   kind,
   entry,
+  fixedId,
   initial,
   closed,
   saved,
@@ -27,6 +28,7 @@ export function Editor({
   desk: Desk;
   kind: string;
   entry?: Entry;
+  fixedId?: string;
   initial?: Fields;
   closed: () => void;
   saved: () => Promise<void>;
@@ -41,7 +43,7 @@ export function Editor({
           .map((r) => [r.id, r.version]),
       ),
   );
-  const [newId] = useState(() => crypto.randomUUID());
+  const [newId] = useState(() => fixedId ?? crypto.randomUUID());
   const [committed, confirmSave] = useState(false);
   const schema = desk.schemas[kind];
   const models = kind === 'chat_settings' ? (desk.ai_models ?? []) : null;
@@ -265,6 +267,12 @@ export function Editor({
           void submit();
         }}
       >
+        {fixedId?.startsWith('room-') && (
+          <div class="v7-private">
+            <Icon name="shield-check" size={19} />
+            Задачу видишь только ты
+          </div>
+        )}
         <fieldset disabled={busy || committed} style={{ display: 'contents' }}>
           {models &&
             (models.length ? (

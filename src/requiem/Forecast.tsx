@@ -204,7 +204,15 @@ function DayForecast({ d }: { d: Desk }) {
   );
 }
 
-export function Forecast({ d, edit }: { d: Desk; edit: (id: string) => void }) {
+export function Forecast({
+  d,
+  edit,
+  standalone,
+}: {
+  d: Desk;
+  edit: (id: string) => void;
+  standalone?: () => void;
+}) {
   const [open, toggle] = useState(false);
   const [semester, set] = useState(false);
   const [picked, pick] = useState('');
@@ -220,21 +228,27 @@ export function Forecast({ d, edit }: { d: Desk; edit: (id: string) => void }) {
   if (!stat && !d.lessons.length) return null;
   return (
     <>
-      <button
-        class="nt-action nt-forecast"
-        aria-label="Прогноз посещаемости"
-        onClick={() => toggle(true)}
-        aria-haspopup="dialog"
-      >
-        <Icon name="trend-up" size={18} />
-        <span>
-          Прогноз посещаемости
-          {below > 0 && <small>Ниже личной цели · {below}</small>}
-        </span>
-        <Icon name="caret-right" size={14} />
-      </button>
-      {open && (
-        <Sheet title="Прогноз посещаемости" close={() => toggle(false)} back>
+      {!standalone && (
+        <button
+          class="nt-action nt-forecast"
+          aria-label="Прогноз посещаемости"
+          onClick={() => toggle(true)}
+          aria-haspopup="dialog"
+        >
+          <Icon name="trend-up" size={18} />
+          <span>
+            Прогноз посещаемости
+            {below > 0 && <small>Ниже личной цели · {below}</small>}
+          </span>
+          <Icon name="caret-right" size={14} />
+        </button>
+      )}
+      {(standalone || open) && (
+        <Sheet
+          title="Прогноз посещаемости"
+          close={standalone ?? (() => toggle(false))}
+          back
+        >
           <div class="nt-model">
             <div class="nt-tabs" role="group" aria-label="Горизонт прогноза">
               <button
@@ -275,6 +289,7 @@ export function Forecast({ d, edit }: { d: Desk; edit: (id: string) => void }) {
                   stat={stat}
                   edit={() => {
                     toggle(false);
+                    standalone?.();
                     edit(stat.subject);
                   }}
                 />

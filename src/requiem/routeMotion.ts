@@ -29,7 +29,9 @@ export function routeShift(a: string, b: string) {
 // Measure only the incoming viewport and the tapped title, never clone a page or a dialog.
 export function useRouteMotion(page: string) {
   const old = useRef(page);
-  const source = useRef<{ key: string; rect: DOMRect } | null>(null);
+  const source = useRef<{ key: string; rect: DOMRect; tile?: DOMRect } | null>(
+    null,
+  );
   const remember = (to: string) => {
     source.current = null;
     if (page !== 'tools' && to !== 'tools') return;
@@ -43,7 +45,11 @@ export function useRouteMotion(page: string) {
     if (!label || staticMotion(label)) return;
     const rect = label.getBoundingClientRect();
     if (rect.height && rect.bottom > 0 && rect.top < innerHeight)
-      source.current = { key, rect };
+      source.current = {
+        key,
+        rect,
+        tile: label.closest('.nt-tile')?.getBoundingClientRect(),
+      };
   };
   useLayoutEffect(() => {
     const direction = routeShift(old.current, page);
@@ -97,6 +103,38 @@ export function useRouteMotion(page: string) {
       if (rect.height === 0 || rect.top > innerHeight || rect.bottom < 0)
         continue;
       const into = mark && page !== 'tools';
+      // Expand the actual content from the tile. Cancel with the route, no cloned controls.
+      if (
+        into &&
+        mark.tile &&
+        !el.matches('aside') &&
+        rect.height > 100 &&
+        rect.width > 0
+      ) {
+        const src = mark.tile;
+        const w = Math.min(src.width * 0.5, rect.width * 0.31);
+        const h = Math.min(src.height * 0.5, rect.height * 0.42);
+        const x = Math.min(
+          rect.width - w,
+          Math.max(w, src.left + src.width / 2 - rect.left),
+        );
+        const y = Math.min(
+          rect.height - h,
+          Math.max(h, src.top + src.height / 2 - rect.top),
+        );
+        const inset = [y - h, rect.width - x - w, rect.height - y - h, x - w]
+          .map((n) => Math.max(0, n) + 'px')
+          .join(' ');
+        playing.push(
+          el.animate(
+            [
+              { clipPath: 'inset(' + inset + ' round 22px)' },
+              { clipPath: 'inset(0px round 0px)' },
+            ],
+            { duration: 320, easing: ease },
+          ),
+        );
+      }
       playing.push(
         el.animate(
           [

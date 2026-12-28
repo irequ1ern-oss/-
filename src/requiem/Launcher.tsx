@@ -81,11 +81,15 @@ function ToolProfile({
   );
 }
 export function Launcher({
+  edit,
+  actions,
   d,
   navigate,
 }: {
   d: Desk;
   navigate: (id: string) => void;
+  edit: (kind: string) => void;
+  actions: () => void;
 }) {
   const key = 'nyx.tools.v1.' + d.username;
   const [pins, save] = useState<ToolId[]>(() => readPins(key));
@@ -186,6 +190,22 @@ export function Launcher({
       </div>
       <ToolProfile d={d} navigate={navigate} />
 
+      {!arrange && (
+        <nav class="v7-quick" aria-label="Быстрые действия">
+          <button onClick={() => edit('task')}>
+            <Icon name="plus" size={16} />
+            Задача
+          </button>
+          <button onClick={() => edit('grade')}>
+            <Icon name="plus" size={16} />
+            Оценка
+          </button>
+          <button onClick={actions}>
+            <Icon name="list-bullets" size={17} />
+            Все действия
+          </button>
+        </nav>
+      )}
       {limited && (
         <p role="status">Браузер блокирует сохранение порядка на устройстве.</p>
       )}
