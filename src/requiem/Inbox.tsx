@@ -1,10 +1,9 @@
 import type { ComponentChildren } from 'preact';
 import { useState, useEffect } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
-import { addDays, toMinutes } from '../core/time';
+import { addDays } from '../core/time';
 import { api, hm, localStamp, type Desk } from './client';
-import { commute } from './Commute';
-import { nextConnection, duration, inboundLeave } from './HomeJourney';
+import { departures, duration } from './HomeJourney';
 import { type Edit } from './Desk';
 import { RulePreview, type Runner } from './Tools';
 import { ToolArt } from './ToolArt';
@@ -107,36 +106,7 @@ export function Inbox({
       detail: [selected, e.when || e.start, e.room].filter(Boolean).join(' · '),
       open: () => journal(d.date),
     });
-  const route = commute(d);
-  const last = d.lessons.at(-1),
-    first = d.lessons[0];
-  const practice = d.semester?.status === 'practice' ? d.semester.plan : null;
-  const outbound = last ? toMinutes(last.end) : null;
-  const train =
-    route.scheduled && outbound != null
-      ? nextConnection(
-          d,
-          Math.max(outbound, d.date === clock.date ? clock.minutes : 0),
-        )
-      : null;
-  const toCollege = !first
-    ? null
-    : route.scheduled
-      ? inboundLeave(d, toMinutes(first.start))
-      : typeof route.inbound === 'number'
-        ? toMinutes(first.start) - route.inbound
-        : null;
-  const toSite =
-    practice?.start && practice.to_site != null
-      ? toMinutes(practice.start) - practice.to_site
-      : null;
-  const home = practice?.end
-    ? toMinutes(practice.end)
-    : route.scheduled
-      ? train?.leave
-      : typeof route.outbound === 'number'
-        ? outbound
-        : null;
+  const { practice, toSite, toCollege, home } = departures(d, clock);
   const next = d.semester?.upcoming?.find((date) => date > d.date);
   if (next && d.semester?.status === 'break') {
     const plan = d.semester.plan;

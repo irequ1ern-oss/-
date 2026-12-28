@@ -1,3 +1,63 @@
+import type { Change, StudyEvent } from './client';
+
+export type Slot = { start: string; end: string; title: string; room: string };
+export type AssistantCard =
+  | {
+      kind: 'schedule';
+      day: string;
+      status: string;
+      slots: Slot[];
+      events: StudyEvent[];
+      reminder?: string;
+      changed: number[];
+      cancelled: number[];
+    }
+  | {
+      kind: 'tasks';
+      count: number;
+      rows: {
+        title: string;
+        due: string;
+        blocked: boolean;
+        minutes?: number;
+      }[];
+    }
+  | {
+      kind: 'stats';
+      rows: {
+        title: string;
+        percent: number;
+        target: number;
+        missed: number;
+        unit: string;
+      }[];
+    };
+
+export type Decision =
+  | 'awaiting_confirmation'
+  | 'applied'
+  | 'declined'
+  | 'expired';
+export interface Call {
+  name: string;
+  proposal?: string;
+  status?: Decision;
+  expires?: number;
+  change?: Change;
+  title?: string;
+  marks?: {
+    date: string;
+    start: string;
+    end: string;
+    title: string;
+    before: string | null;
+    status: string;
+  }[];
+  card?: AssistantCard;
+  plans?: Plan[];
+  shortcut?: boolean;
+}
+
 type Plan = {
   minutes: number;
   net: number | null;
@@ -13,12 +73,7 @@ type Event =
   | {
       type: 'complete';
       answer: string;
-      tools: {
-        name: string;
-        proposal?: string;
-        change?: unknown;
-        plans?: Plan[];
-      }[];
+      tools: Call[];
     };
 
 export async function* readEvents(

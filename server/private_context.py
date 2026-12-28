@@ -1,4 +1,5 @@
 """Small, read-only study brief for the signed-in student's private assistant."""
+import json
 import re
 from datetime import timedelta
 
@@ -10,7 +11,7 @@ from .substitutions import bulletin
 from .study_dates import WEEKDAYS, mentioned_days
 
 STUDY = re.compile(
-    r"\b(?:важн\w*|поеду|ч[её] (?:там )?(?:у нас |у меня )?(?:на )?(?:сегодня|завтра|послезавтра)|приоритет\w*|завод\w*|смен\w*|каникул\w*|семестр\w*|расписух\w*|контрольн\w*|зач[её]т\w*|"
+    r"\b(?:план на|важн\w*|поеду|ч[её] (?:там )?(?:у нас |у меня )?(?:на )?(?:сегодня|завтра|послезавтра)|приоритет\w*|завод\w*|смен\w*|каникул\w*|семестр\w*|расписух\w*|контрольн\w*|зач[её]т\w*|"
     r"скип\w*|проеб\w*|заби(?:ть|ва\w*)|прохлоп\w*|тащиться|пилить|обязательн\w*|"
     r"расписани\w*|пар(?:а|ы|у|е|ой|ам|ами|ах)?|урок\w*|экзамен\w*|практик\w*|"
     r"замен\w*|отмен\w*|кабинет\w*|колледж\w*|уч[её]б\w*|учимся|заняти\w*|звон[ко]\w*|"
@@ -119,3 +120,49 @@ def study_brief(db, uid, clock, question, history=()):
     brief["посещаемость"] = stats
     brief["ближайшие_задачи"] = [[t["due"], t["title"]] for t in due[:5]]
     return brief
+
+
+def _terms(text):
+    return {word[:5] for word in re.findall(r"[а-яёa-z0-9]{3,}", text.casefold())
+            if word not in {"что", "как", "мой", "моё", "моя", "меня", "мне", "это", "для",
+                            "почему", "когда", "можешь", "или", "чем", "про", "есть", "если"}}
+
+
+def personal_brief(db, uid, question, history, today, use_memory):
+    """Rank current private records only. No account data goes into privileged instructions."""
+    if history and 0 <= (today - history[0][1]).days <= 1 and FOLLOW_UP.search(question):
+        question += " " + history[0][0]
+    extra = {}
+    if use_memory:
+        words = _terms(question)
+        study = STUDY.search(question) or re.search(r"цел[ьи]|план|задач|готови|успеть", question, re.I)
+        about = re.search(r"помнишь|что.*знаешь обо мне|мои (цели|привычки|предпочтения)", question, re.I)
+        candidates = []
+        for row in db.execute("""SELECT body FROM entries WHERE user_id=? AND kind='memory'
+                              AND COALESCE(json_extract(body,'$.active'),1)
+                              ORDER BY updated DESC,id LIMIT 200""", (uid,)):
+            item = json.loads(row[0])
+            title, text = item["title"], item["text"]
+            personal = item["category"] == "personal"
+            matched = len(words & _terms(title + " " + text))
+            style = personal and re.search(r"обращайся|называй меня|отвечай|формат ответ|предпочитаю", text, re.I)
+            goal = personal and study and re.search(r"цел[ьи]|привычк|диплом|уч[её]б|готовлюсь|занимаюсь", title + " " + text, re.I)
+            if matched or style or goal or (about and personal):
+                candidates.append((matched * 4 + 2 * bool(style) + bool(goal),
+                                   {"тема": title[:80], "текст": text[:320], "тип": item["category"]}))
+        if candidates:
+            extra["память"] = [v for _, v in sorted(candidates, key=lambda pair: -pair[0])[:4]]
+    if re.search(r"\b(?:задач\w*|сдавать|сдать|успеть|долг(?:и|ов|ам)?|дедлайн\w*|план на|распланируй)\b", question, re.I):
+        rows = db.execute("""SELECT id,body FROM entries WHERE user_id=? AND kind='task'
+                           AND NOT json_extract(body,'$.done')
+                           ORDER BY json_extract(body,'$.due'),json_extract(body,'$.priority') DESC LIMIT 10""", (uid,))
+        tasks = []
+        for key, raw in rows:
+            t = json.loads(raw)
+            if t["category"] == "personal" and not re.search("личн|все задач", question, re.I):
+                continue
+            tasks.append(dict(id=key, title=t["title"], due=t["due"], minutes=t.get("minutes"),
+                              priority=t.get("priority"), depends=t.get("depends"), overdue=t["due"] < str(today)))
+        if tasks:
+            extra["открытые_задачи"] = tasks
+    return extra

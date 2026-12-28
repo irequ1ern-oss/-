@@ -84,6 +84,39 @@ function journeyTime(minutes: number) {
     </>
   );
 }
+export function departures(d: Desk, clock: { date: string; minutes: number }) {
+  const route = commute(d);
+  const last = d.lessons.at(-1),
+    first = d.lessons[0];
+  const practice = d.semester?.status === 'practice' ? d.semester.plan : null;
+  const outbound = last ? toMinutes(last.end) : null;
+  const train =
+    route.scheduled && outbound != null
+      ? nextConnection(
+          d,
+          Math.max(outbound, d.date === clock.date ? clock.minutes : 0),
+        )
+      : null;
+  const toCollege = !first
+    ? null
+    : route.scheduled
+      ? inboundLeave(d, toMinutes(first.start))
+      : typeof route.inbound === 'number'
+        ? toMinutes(first.start) - route.inbound
+        : null;
+  const toSite =
+    practice?.start && practice.to_site != null
+      ? toMinutes(practice.start) - practice.to_site
+      : null;
+  const home = practice?.end
+    ? toMinutes(practice.end)
+    : route.scheduled
+      ? train?.leave
+      : typeof route.outbound === 'number'
+        ? outbound
+        : null;
+  return { practice, toSite, toCollege, home };
+}
 export function duration(n: number) {
   const h = Math.floor(n / 60),
     m = n % 60;

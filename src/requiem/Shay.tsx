@@ -4,23 +4,34 @@ import { Silk } from './Silk';
 import { Icon } from '../ui/Icon';
 import { Sheet } from './Sheet';
 import { useLayoutEffect, useEffect, useRef, useState } from 'preact/hooks';
-import { api, apiResponse, hm, type Desk } from './client';
+import { api, apiResponse, type Desk } from './client';
 import { readEvents } from './stream';
 import { Core } from './Core';
 import type { Edit } from './Desk';
-interface Call {
-  name: string;
-  proposal?: string;
-  change?: unknown;
-  plans?: {
-    minutes: number;
-    net: number | null;
-    end: number | null;
-    blocked: string[];
-    unknown: string[];
-    reasons: string[];
-  }[];
+import type { Call } from './stream';
+import { Answer, Results, type OpenView } from './AssistantCards';
+import { AssistantHint } from './AssistantHint';
+
+function useContextOption(username: string, key: string) {
+  const pref = 'nyx.chat.' + key + '.' + username;
+  const [enabled, enable] = useState(() => {
+    try {
+      return localStorage.getItem(pref) !== 'off';
+    } catch {
+      return true;
+    }
+  });
+  function remember(on: boolean) {
+    enable(on);
+    try {
+      localStorage.setItem(pref, on ? 'on' : 'off');
+    } catch {
+      /* current chat only */
+    }
+  }
+  return [enabled, remember] as const;
 }
+
 interface Message {
   id: number;
   question: string;
@@ -28,33 +39,56 @@ interface Message {
   tools: Call[];
 }
 export function Shay({
-  initialQuestion, consumed,
+  initialQuestion,
+  consumed,
   d,
   close,
   navigate,
+  selectDay,
+  stale,
   edit,
   reload,
 }: {
-  initialQuestion?:string; consumed?:()=>void;
+  initialQuestion?: string;
+  consumed?: () => void;
   d: Desk;
   close?: () => void;
-  navigate?: (id: string) => void;
+  navigate: (id: string) => void;
+  selectDay: (day: string) => void;
+  stale: boolean;
   edit: Edit;
   reload: () => Promise<void>;
 }) {
   const [items, set] = useState<Message[]>([]),
-    [text, write] = useState(initialQuestion??''),
+    [text, write] = useState(initialQuestion ?? ''),
     [error, fail] = useState(''),
     [busy, work] = useState(false);
-  useEffect(()=>{if(initialQuestion)consumed?.()},[initialQuestion]);
+  useEffect(() => {
+    if (initialQuestion) consumed?.();
+  }, [initialQuestion]);
   const [partial, setPartial] = useState(''),
     [actions, setActions] = useState<string[]>([]);
-  const [useHistory, setHistory] = useState(true),
+  const [useHistory, setHistory] = useContextOption(d.username, 'history'),
+    [useMemory, setMemory] = useContextOption(d.username, 'memory'),
     [attachment, attach] = useState<{ name: string; text: string } | null>(
       null,
     );
-  const [applied, markApplied] = useState<string[]>([]);
-  const [dialog, open] = useState<'name' | 'more' | 'usage' | null>(null);
+  const visit: OpenView = (tab, day) => {
+    close?.();
+    navigate(tab);
+    if (day) selectDay(day);
+  };
+  const memories = d.records.filter((r) => r.kind === 'memory');
+  function suggest(q: string) {
+    if (text.trim()) return;
+    voice.clear();
+    write(q);
+    open(null);
+    requestAnimationFrame(() => field.current?.focus());
+  }
+  const [dialog, open] = useState<
+    'name' | 'more' | 'usage' | 'memory' | 'commands' | null
+  >(null);
   const [draft, rename] = useState('');
   const [saving, save] = useState(false);
   const [problem, report] = useState('');
@@ -114,9 +148,42 @@ export function Shay({
     scrolled(false);
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
   }
-  useLayoutEffect(() => {
-    if (pin.current) bottom();
-  }, [items, partial, busy, ready, error]);
+  // Keep the beginning of long replies in view and never take over manual scroll.
+  const following = useRef(false);
+  function followAnswer() {
+    const el = log.current;
+    const last = el?.lastElementChild;
+    if (
+      !pin.current ||
+      !el ||
+      !(last instanceof HTMLElement) ||
+      last.tagName !== 'ARTICLE'
+    )
+      return;
+    if (following.current && last.offsetHeight > el.clientHeight + 75) {
+      el.scrollTop +=
+        last.getBoundingClientRect().top - el.getBoundingClientRect().top;
+      pin.current = false;
+      scrolled(true);
+    } else bottom();
+  }
+  useLayoutEffect(followAnswer, [items, partial, busy, ready, error]);
+  useEffect(() => {
+    const el = log.current;
+    if (!el) return;
+    const watch = new ResizeObserver(() => {
+      if (
+        el.scrollHeight - el.scrollTop - el.clientHeight < 24 &&
+        el.lastElementChild?.matches('article')
+      ) {
+        pin.current = true;
+        scrolled(false);
+      }
+      followAnswer();
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
   const field = useRef<HTMLTextAreaElement>(null);
   const voice = useDictation(text, write);
   const speaking = !!voice.status;
@@ -145,7 +212,7 @@ export function Shay({
       if (view.scale !== 1) return;
       host.style.setProperty('--chat-height', view.height + 'px');
       host.classList.toggle('typing', window.innerHeight - view.height > 120);
-      if (pin.current) bottom();
+      followAnswer();
     };
     resize();
     view.addEventListener('resize', resize);
@@ -176,7 +243,9 @@ export function Shay({
   async function ask(question: string, retry = false) {
     if (speaking || !question.trim() || controller.current) return;
     voice.clear();
+    following.current = true;
     pin.current = true;
+    scrolled(false);
     send(question);
     if (!retry) write('');
     work(true);
@@ -191,6 +260,9 @@ export function Shay({
         {
           text: question,
           stream: true,
+          username: d.username,
+          interactive: true,
+          include_memory: useMemory,
           include_history: useHistory,
           attachment: retry ? '' : (attachment?.text ?? ''),
         },
@@ -256,9 +328,47 @@ export function Shay({
           disabled={speaking}
           onClick={changeName}
         >
-          <Core state={busy ? 'thinking' : 'idle'} />
+          <Core
+            state={
+              busy
+                ? partial
+                  ? 'generating'
+                  : actions.length
+                    ? 'tool'
+                    : 'thinking'
+                : 'idle'
+            }
+          />
           <span>{name}</span>
           <Icon name="pencil-simple" size={16} />
+        </button>
+        {away && (
+          <button
+            class="nc-jump"
+            aria-label="К последнему сообщению"
+            onClick={() => {
+              following.current = false;
+              bottom();
+            }}
+          >
+            <Icon name="caret-down" size={18} />
+          </button>
+        )}
+        <button
+          disabled={busy || speaking}
+          aria-label="Команды чата"
+          title="Команды чата"
+          onClick={() => open('commands')}
+        >
+          <Icon name="lightning" size={20} />
+        </button>
+        <button
+          disabled={speaking}
+          aria-label="Память ассистента"
+          title="Память ассистента"
+          onClick={() => open('memory')}
+        >
+          <Icon name="book-bookmark" size={20} />
         </button>
         <button
           aria-label="Параметры чата"
@@ -277,53 +387,71 @@ export function Shay({
           </button>
         )}
       </header>
+      {!stale && !speaking && ready && <AssistantHint d={d} visit={visit} />}
       <div
         class="nc-log"
         ref={log}
         onScroll={(e) => {
           const el = e.currentTarget;
-          pin.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+          pin.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+          if (pin.current && away) following.current = false;
           scrolled(!pin.current);
         }}
       >
         {!items.length && !busy && ready && (
           <div class="nc-welcome">
-            <div class="nc-art">
+            <div class="nc-art" aria-hidden="true">
               <Silk />
-              <svg viewBox="0 0 64 64" aria-hidden="true">
-                <path
-                  d="M32 1Q34 30 63 32Q34 34 32 63Q30 34 1 32Q30 30 32 1"
-                  fill="currentColor"
-                />
-              </svg>
+              <div class="nc-sigil">
+                <svg viewBox="0 0 220 140" fill="none">
+                  <g stroke="currentColor" stroke-width=".65">
+                    <ellipse
+                      cx="110"
+                      cy="70"
+                      rx="87"
+                      ry="25"
+                      transform="rotate(-20 110 70)"
+                    />
+                    <ellipse
+                      cx="110"
+                      cy="70"
+                      rx="70"
+                      ry="35"
+                      transform="rotate(32 110 70)"
+                      opacity=".42"
+                    />
+                    <circle cx="110" cy="70" r="52" stroke-dasharray="1 5" />
+                  </g>
+                  <g fill="currentColor">
+                    <circle cx="31" cy="95" r="2" />
+                    <circle cx="182" cy="33" r="1.6" />
+                    <path d="M75 26Q76 34 83 35Q76 36 75 44Q74 36 67 35Q74 34 75 26M158 89Q159 95 165 96Q159 97 158 103Q157 97 151 96Q157 95 158 89" />
+                  </g>
+                  <path
+                    class="nc-star"
+                    fill="currentColor"
+                    d="M110 33Q113 67 142 70Q113 73 110 107Q107 73 78 70Q107 67 110 33"
+                  />
+                </svg>
+              </div>
             </div>
             <h1>С чего начнём?</h1>
             <div class="ny-prompts">
-              {[
-                'Что у меня завтра?',
-                'Где больше пропусков?',
-                'Что сдавать первым?',
-              ].map((q, i) => (
+              {(
+                [
+                  ['calendar-dots', 'План на сегодня'],
+                  ['trend-up', 'Риски по посещаемости'],
+                  ['check-square', 'Что сдавать первым?'],
+                ] as const
+              ).map(([icon, q]) => (
                 <button
                   key={q}
-                  disabled={speaking}
-                  onClick={() => {
-                    voice.clear();
-                    write(q);
-                    field.current?.focus();
-                  }}
+                  disabled={speaking || !!text.trim()}
+                  onClick={() => suggest(q)}
                 >
-                  <Icon
-                    name={
-                      i === 0
-                        ? 'calendar'
-                        : i === 1
-                          ? 'trend-up'
-                          : 'check-square'
-                    }
-                    size={18}
-                  />
+                  <Icon name={icon} size={19} />
                   {q}
+                  <Icon name="arrow-right" size={16} />
                 </button>
               ))}
             </div>
@@ -339,56 +467,13 @@ export function Shay({
         {items.map((i) => (
           <article key={i.id}>
             <div class="nc-question">{i.question}</div>
-            <div class="nc-answer">{i.answer}</div>
-            {i.tools.map((c) => (
-              <details>
-                <summary>{c.name}</summary>
-                {c.plans?.map((plan) => (
-                  <div class="rq-scenario">
-                    <strong>
-                      {plan.blocked.length
-                        ? 'Ограничение стратегии'
-                        : 'Расчёт Chronos'}
-                    </strong>
-                    <p>
-                      Пропущено по сценарию {plan.minutes} мин · Окончание{' '}
-                      {hm(plan.end)} · Чистая экономия{' '}
-                      {plan.net === null
-                        ? 'пока неизвестна'
-                        : plan.net + ' мин'}
-                    </p>
-                    {[...plan.blocked, ...plan.unknown, ...plan.reasons]
-                      .slice(0, 4)
-                      .map((r) => (
-                        <small>{r}</small>
-                      ))}
-                  </div>
-                ))}
-                {c.proposal && (
-                  <>
-                    <pre>{JSON.stringify(c.change, null, 2)}</pre>
-                    <button
-                      disabled={applied.includes(c.proposal)}
-                      onClick={async () => {
-                        try {
-                          await api('ai/apply', { id: c.proposal });
-                          markApplied((s) => [...s, c.proposal!]);
-                          await reload();
-                          fail('Изменение применено');
-                        } catch (e) {
-                          fail((e as Error).message);
-                        }
-                      }}
-                    >
-                      {applied.includes(c.proposal)
-                        ? 'Применено'
-                        : 'Подтвердить изменение'}
-                    </button>
-                  </>
-                )}
-              </details>
-            ))}
-
+            <Answer text={i.answer} />
+            <Results
+              calls={i.tools}
+              visit={visit}
+              reload={reload}
+              memory={() => open('memory')}
+            />
             <div class="nc-actions">
               <button
                 aria-label="Копировать ответ"
@@ -424,6 +509,11 @@ export function Shay({
               >
                 <Icon name="arrows-clockwise" size={18} />
               </button>
+              {i.tools.some((c) => c.shortcut) && (
+                <small title="Ответ из данных приложения без вызова модели">
+                  Без токенов
+                </small>
+              )}
             </div>
           </article>
         ))}
@@ -435,27 +525,31 @@ export function Shay({
                 {actions.length ? 'Проверяю данные…' : 'Думаю…'}
               </small>
             )}
-            <div class="nc-answer">{partial}</div>
+            {partial && <Answer text={partial} />}
           </article>
         )}
       </div>
+      <div class="nc-live" aria-live="polite">
+        {busy
+          ? 'Ассистент отвечает'
+          : items.length
+            ? 'Последний ответ. ' + items.at(-1)?.answer.slice(0, 320)
+            : ''}
+      </div>
       <footer>
-        {away && (
-          <button
-            class="nc-jump"
-            aria-label="К последнему сообщению"
-            onClick={bottom}
-          >
-            <Icon name="caret-down" size={18} />
-          </button>
-        )}
         {error && <p role="status">{error}</p>}
         {voice.notice && <p role="status">{voice.notice}</p>}
         {speaking && (
-          <p role="status" class="nc-listening">
+          <p role="status" class="nc-listening" data-active={voice.active}>
             <span aria-hidden="true">
-              {[0, 1, 2, 3, 4, 5, 6].map((i) => (
-                <i key={i} style={{ animationDelay: -i * 0.18 + 's' }} />
+              {Array.from({ length: 17 }, (_, i) => (
+                <i
+                  key={i}
+                  style={{
+                    animationDelay: -i * 0.13 + 's',
+                    height: 7 + Math.sin((i * Math.PI) / 16) * 14 + 'px',
+                  }}
+                />
               ))}
             </span>
             {voice.status === 'starting'
@@ -630,6 +724,86 @@ export function Shay({
           </form>
         </Sheet>
       )}
+      {dialog === 'memory' && (
+        <Sheet title="Личная память" close={() => open(null)}>
+          <div class="nc-memory">
+            <label class="check">
+              <input
+                type="checkbox"
+                checked={useMemory}
+                onChange={(e) => setMemory(e.currentTarget.checked)}
+              />
+              Учитывать память
+            </label>
+            <p>
+              Подходящие активные записи могут попасть в запрос к модели в
+              личном чате. История переписки настраивается отдельно.
+            </p>
+            {memories.map((r) => (
+              <button
+                key={r.id}
+                onClick={() => {
+                  open(null);
+                  edit('memory', r.id);
+                }}
+              >
+                <span>
+                  {String(r.data.title)}
+                  {r.data.text !== r.data.title && (
+                    <small>{String(r.data.text)}</small>
+                  )}
+                  {r.data.active === false && <small>Отключено</small>}
+                </span>
+                <Icon name="pencil-simple" size={17} />
+              </button>
+            ))}
+            {!memories.length && (
+              <p>
+                Пока записей нет. Например, напиши «Запомни, что я готовлюсь к
+                экзаменам по вечерам».
+              </p>
+            )}
+            <button
+              onClick={() => {
+                open(null);
+                edit('memory');
+              }}
+            >
+              <Icon name="plus" size={18} />
+              Добавить запись
+            </button>
+          </div>
+        </Sheet>
+      )}
+      {dialog === 'commands' && (
+        <Sheet title="Команды чата" close={() => open(null)}>
+          <div class="nc-memory">
+            <p>
+              Выбери пример и отредактируй его перед отправкой. Записи в
+              журнале, задачах и памяти требуют подтверждения.
+            </p>
+            {[
+              'План на сегодня',
+              'Что у меня завтра?',
+              'Моя посещаемость',
+              'Что сдавать первым?',
+              'Создай задачу на завтра — ',
+              'Отметь сегодня присутствие на первую пару',
+              'Запомни, что я ',
+            ].map((q) => (
+              <button
+                key={q}
+                disabled={!!text.trim()}
+                onClick={() => suggest(q)}
+              >
+                {q}
+                <Icon name="arrow-right" size={16} />
+              </button>
+            ))}
+            {text.trim() && <p>Очисти черновик, чтобы вставить пример.</p>}
+          </div>
+        </Sheet>
+      )}
       {dialog === 'usage' && (
         <Sheet title="Использование ИИ" close={() => open(null)}>
           <AiUsage />
@@ -641,14 +815,30 @@ export function Shay({
             <h3>Быстрые переходы</h3>
             <div class="menu-links">
               <button onClick={() => open('usage')}>
-                <Icon name="trend-up" size={19} /><span>Использование ИИ</span><Icon name="caret-right" size={15} />
+                <Icon name="trend-up" size={19} />
+                <span>Использование ИИ</span>
+                <Icon name="caret-right" size={15} />
               </button>
-              {navigate && <button onClick={() => { open(null); navigate('stats'); }}>
-                <Icon name="check-square" size={19} /><span>Учебная аналитика</span><Icon name="caret-right" size={15} />
-              </button>}
-              {navigate && <button onClick={() => { open(null); navigate('desk'); }}>
-                <Icon name="calendar" size={19} /><span>Расписание</span><Icon name="caret-right" size={15} />
-              </button>}
+              <button
+                onClick={() => {
+                  open(null);
+                  visit('stats');
+                }}
+              >
+                <Icon name="check-square" size={19} />
+                <span>Учебная аналитика</span>
+                <Icon name="caret-right" size={15} />
+              </button>
+              <button
+                onClick={() => {
+                  open(null);
+                  visit('desk');
+                }}
+              >
+                <Icon name="calendar" size={19} />
+                <span>Расписание</span>
+                <Icon name="caret-right" size={15} />
+              </button>
             </div>
           </section>
           <label class="check">
@@ -657,8 +847,11 @@ export function Shay({
               checked={useHistory}
               onChange={(e) => setHistory(e.currentTarget.checked)}
             />
-            Учитывать три последних вопроса и ответа
+            Учитывать историю чата (до 12 вопросов и ответов)
           </label>
+          <button onClick={() => open('memory')}>
+            Личная память · {useMemory ? 'включена' : 'выключена'}
+          </button>
           <button
             onClick={() => {
               open(null);
@@ -669,15 +862,16 @@ export function Shay({
           </button>
           <details class="ny-ai-data">
             <summary>Какие данные передаются</summary>
-          <p>
-            Модель получает вопрос, выбранный контекст, вложение и результаты
-            инструментов. Можно прикрепить TXT, MD или CSV до 6000 символов.
-          </p>
-          <p>
-            При диктовке браузер может передавать звук своему сервису
-            распознавания. NYX не сохраняет аудио. Текст останется в черновике
-            до отправки.
-          </p>
+            <p>
+              Быстрые команды NYX выполняет без модели. Для остальных запросов
+              модель получает вопрос, выбранный контекст, вложение и результаты
+              инструментов. Можно прикрепить TXT, MD или CSV до 6000 символов.
+            </p>
+            <p>
+              При диктовке браузер может передавать звук своему сервису
+              распознавания. NYX не сохраняет аудио. Текст останется в черновике
+              до отправки.
+            </p>
           </details>
         </Sheet>
       )}

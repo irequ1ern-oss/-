@@ -6,6 +6,8 @@ interface Recognizer {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
+  onspeechstart?: (() => void) | null;
+  onspeechend?: (() => void) | null;
   onstart: (() => void) | null;
   onend: (() => void) | null;
   onresult: ((event: { results: SpeechRecognitionResultList }) => void) | null;
@@ -31,6 +33,7 @@ const errors: Record<string, string> = {
 export const messageLimit = 3500;
 
 function release(rec: Recognizer) {
+  rec.onspeechstart = rec.onspeechend = null;
   rec.onstart = rec.onresult = rec.onerror = rec.onend = null;
   try {
     rec.abort();
@@ -44,6 +47,7 @@ export function useDictation(text: string, write: (value: string) => void) {
   const [status, setStatus] = useState<
     'starting' | 'listening' | 'stopping' | null
   >(null);
+  const [active, speaking] = useState(false);
   const [notice, setNotice] = useState('');
   const [preview, show] = useState('');
   const timer = useRef(0);
@@ -54,6 +58,7 @@ export function useDictation(text: string, write: (value: string) => void) {
     recognizer.current = null;
     if (rec) release(rec);
     show('');
+    speaking(false);
     setStatus(null);
   }
 
@@ -104,6 +109,8 @@ export function useDictation(text: string, write: (value: string) => void) {
         setStatus('listening');
         timer.current = window.setTimeout(stop, 90000);
       };
+      rec.onspeechstart = () => speaking(true);
+      rec.onspeechend = () => speaking(false);
       rec.onresult = ({ results }) => {
         // Each event contains a fresh snapshot, including revised interim text.
         transcript = Array.from(results, (r) => r[0]?.transcript.trim() ?? '')
@@ -157,6 +164,7 @@ export function useDictation(text: string, write: (value: string) => void) {
   }
   return {
     status,
+    active,
     notice,
     clear: () => setNotice(''),
     preview,

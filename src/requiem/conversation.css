@@ -102,12 +102,17 @@
     linear-gradient(transparent, #000 40%, #000 70%, transparent);
   mask-composite: intersect;
 }
-.nc-art svg {
-  z-index: 1;
-  width: 46px;
-  color: #ffe9e8;
-  filter: drop-shadow(0 0 10px var(--rose));
+.nc-sigil {
+  position: absolute;
+  height: 100%;
+  width: min(100%, 17rem);
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse closest-side, #ea829743, #ad44682b 56%, transparent);
+  color: #ffcbdaaa;
 }
+.nc-sigil svg { height: 100%; width: 100%; position: absolute; }
+.nc-star {color:#fff3ef;filter:drop-shadow(0 0 8px #f398bd);transform-origin:center}
 .nc-provider {
   max-width: 35ch;
   margin-top: 1.2rem;
@@ -116,32 +121,31 @@
   text-align: center;
   color: var(--muted);
 }
-.nc-welcome h1 {
-  font:
-    600 clamp(2.2rem, 7vw, 3rem)/1.2 NYX,
-    serif;
+.ny-chat .nc-welcome h1 {
+  font: 600 clamp(2.15rem, 8vw, 3rem)/1.12 var(--display);
   text-align: center;
-  margin: 0 0 1.6rem;
+  margin: .55rem 0 1.65rem;
+  letter-spacing: -.025em;
 }
-.nc-welcome .ny-prompts {
-  margin: 0;
-  gap: 9px;
-  justify-items: center;
-}
+.nc-welcome .ny-prompts {width:min(100%,22rem);margin:0;gap:9px}
 .nc-welcome .ny-prompts button {
-  padding: 8px 18px;
-  min-height: 44px;
-  border-radius: 26px;
+  padding: .8rem 1rem;
+  min-height: 52px;
+  border-radius: 17px;
   border: 1px solid var(--line);
-  background: #f9ddff06;
-  color: #eadbe0;
-  font-size: 0.88rem;
+  background: linear-gradient(110deg,#ffb5ce0e,#ffb5ce03);
+  color: var(--ink);
+  font-size: .94rem;
+  font-weight: 450;
 }
-.nc-welcome .ny-prompts button svg {
-  margin: 0;
-  color: var(--rose);
-}
+.nc-welcome .ny-prompts button svg:last-child {transform:rotate(-36deg);opacity:.7}
+.nc-head {color:var(--muted)}
+.nc-head .nc-name {color:var(--ink)}
+.nc-head button:not(.nc-name) {border-radius:50%}
+.nc-log {min-height:0;overflow-x:hidden;overflow-anchor:none}
 .nc-log article {
+  max-width:41rem;
+  margin-inline:auto;
   padding: 1rem 0 0;
   overflow-wrap: anywhere;
   line-height: 1.58;
@@ -156,7 +160,7 @@
 .nc-question {
   width: fit-content;
   max-width: 85%;
-  margin: 0 0 1.4rem auto;
+  margin: 0 0 1rem auto;
   background:
     linear-gradient(125deg, #ffffff06, var(--ny-tint)), var(--ny-paper);
   padding: 10px 16px;
@@ -237,15 +241,7 @@
   overflow-wrap: anywhere;
   color: var(--rose);
 }
-.nc-jump {
-  position: absolute;
-  bottom: 100%;
-  left: calc(50% - 22px);
-  width: 44px;
-  border-radius: 50%;
-  background: var(--ny-paper);
-  box-shadow: 0 5px 20px #0007;
-}
+.ny-chat .nc-head .nc-jump {color:var(--rose);background:var(--ny-tint);animation:ny-rise .2s ease}
 .nc-identity {
   display: grid;
   gap: 10px;
@@ -409,3 +405,146 @@
   box-shadow: none;
 }
 .rq-shell .ny-ai-link button::after { content: '›'; padding-left: .35rem; }
+
+/* Private conversation. Keep returned facts separate from generated text. */
+.nc-live {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.nc-hint {
+  display:flex;
+  align-items:center;
+  gap:2px;
+  margin:0 var(--space) .45rem;
+  background:linear-gradient(110deg,#e77e9c19,#e77e9c06);
+  border:1px solid var(--line);
+  border-radius:18px;
+}
+.ny-chat .nc-hint button,.ny-chat .nc-card button {
+  display:flex;align-items:center;justify-content:center;gap:.55rem;
+  min-height:44px;min-width:44px;background:transparent;
+  box-shadow:none;border:0;padding:0;
+  color:var(--muted);font-size:.875rem;
+}
+.ny-chat .nc-hint button:first-child {
+  min-width:0;flex:1;text-align:left;justify-content:flex-start;
+  padding:.55rem 0 .55rem .95rem;gap:.75rem;
+}
+.nc-hint svg,.nc-memory svg,.nc-card svg {flex:none}
+.nc-hint button:first-child svg:first-child {color:var(--rose)}
+.nc-hint span {min-width:0;flex:1;display:grid;gap:.12rem}
+.nc-hint :is(b,small) {text-overflow:ellipsis;overflow:hidden;white-space:nowrap;line-height:1.32}
+.nc-hint b {color:var(--ink);font-weight:550;font-size:.86rem}
+.nc-hint small {font-size:.79rem}
+.nc-hint:has(+.nc-log article) button:first-child {padding-block:0}
+.nc-hint:has(+.nc-log article) span {display:flex;align-items:baseline;gap:.45rem}
+.nc-hint:has(+.nc-log article) b {flex:none;max-width:60%}
+.nc-hint:has(+.nc-log article) small {min-width:0}
+.rq-body.typing .nc-hint {display:none}
+.nc-answer {line-height:1.57;font-size:1rem}
+.nc-answer .nc-break {height:.62rem}
+.nc-answer strong {color:#ffd4e0;font-weight:650}
+.nc-answer h3 {font:600 1.42rem/1.26 var(--display);margin:.65rem 0 .35rem}
+.nc-answer code,.nc-answer pre {
+  border-radius:6px;padding:.1em .3em;background:#fbc2dc12;
+  font-size:.9em;white-space:pre-wrap;overflow-wrap:anywhere;
+}
+.nc-answer pre {padding:.75rem 1rem;border-radius:14px;max-height:36svh;overflow:auto}
+.nc-bullet {display:flex;gap:.55rem;padding:.14rem 0}
+.nc-bullet>span {color:var(--rose);font-weight:600;min-width:1em}
+.nc-actions small {font-size:.7rem;opacity:.82;margin-left:.45rem}
+.nc-listening span {height:24px;color:var(--rose);transition:transform .28s}
+.nc-listening i {transition:opacity .2s, background .2s;opacity:.67}
+.nc-listening[data-active=true] i {background:linear-gradient(0deg,#e36089,#ffdadf);opacity:1;animation-duration:.3s}
+.nc-listening[data-active=false] span {transform:scaleY(.62)}
+.nc-card {
+  position:relative;max-width:32rem;overflow-wrap:anywhere;
+  border-radius:22px;border:1px solid var(--line);
+  padding:1rem 1.05rem .3rem;margin-top:.85rem;
+  background:radial-gradient(ellipse 66% 8rem at 86% -10%,#a23b632c,transparent),linear-gradient(120deg,#ffccdf0c,#ffced103),var(--ny-paper);
+  font:450 .94rem/1.4 Onest,system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;color:var(--ink);
+}
+.nc-card summary {min-height:44px}
+.nc-card small,.nc-memory small {
+  display:block;color:var(--muted);font-size:.8rem;line-height:1.42;font-weight:400;
+  margin:.16rem 0 0;
+}
+.nc-card small[role=alert] {color:var(--rose);padding:.75rem 0}
+.nc-card .nc-eyebrow {
+  display:flex;align-items:center;gap:.58rem;margin-bottom:.6rem;
+  font-weight:550;font-size:.82rem;color:var(--rose);
+}
+.nc-slot,.nc-task,.nc-mark,.nc-stat,.nc-event {padding:.5rem 0}
+.nc-slot,.nc-task,.nc-mark {display:flex;align-items:center;gap:.8rem}
+.nc-slot {min-height:2.4rem}
+.nc-slot time {font-size:.83rem;color:var(--rose);flex:none;font-weight:550;min-width:5.7rem}
+.nc-slot time small {display:inline;margin:0;color:var(--muted)}
+.nc-slot span {flex:1}
+.nc-slot>small {max-width:33%;text-align:right;margin:0}
+.nc-slot+.nc-slot,.nc-task+.nc-task,.nc-mark+.nc-mark {border-top:1px solid var(--line)}
+.nc-event:first-letter {text-transform:uppercase}
+.nc-task>span {width:1.85rem;height:1.85rem;display:grid;place-items:center;flex:none;border-radius:50%;font-size:.8rem;background:#efb6ce0f;color:var(--rose)}
+.nc-stat {--progress:#efac87}
+.nc-stat[data-tone=ok] {--progress:#92d2b5}
+.nc-stat[data-tone=low] {--progress:#fa7385}
+.nc-stat div:first-child,.nc-mark {justify-content:space-between;display:flex;gap:.6rem}
+.nc-stat b {color:var(--progress);font-weight:550}
+.nc-bar {height:5px;border-radius:20px;position:relative;background:#ffeff024;margin:.55rem 0 .4rem}
+.nc-bar i {display:block;border-radius:inherit;height:100%;background:var(--progress);transform-origin:left}
+.nc-bar span {height:11px;width:2px;position:absolute;top:-3px;background:#ffe8ed;border-radius:2px}
+.ny-chat .nc-card .nc-visit,.nc-settled {
+  margin-top:.4rem;border-top:1px solid var(--line);border-radius:0;
+  color:var(--rose);width:100%;justify-content:space-between;
+}
+.nc-proposal-body {font-size:1.01rem;padding:.2rem 0 .55rem}
+.nc-proposal-body small {margin-top:.4rem}
+.nc-mark>span {display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-end;gap:.25rem;font-size:.8rem;color:var(--muted)}
+.nc-mark b {color:var(--ink);font-weight:550}
+.nc-decide {display:flex;gap:.5rem;margin:.5rem 0 .6rem}
+.ny-chat .nc-card .nc-decide button {flex:1;padding:0 .4rem;border-radius:15px;background:#ffe0e907;color:var(--ink)}
+.ny-chat .nc-card .nc-decide .nc-accept {
+  flex:1.35;background:linear-gradient(112deg,#ffdae2,#eaa3b9);color:#360e21;font-weight:600;
+}
+.nc-settled {display:flex;gap:.3rem;align-items:center;min-height:44px}
+.nc-settled span {display:flex;align-items:center;gap:.35rem;color:var(--muted);font-size:.83rem}
+.nc-card[data-state=applied] .nc-settled span {color:#9ed7bd}
+.ny-chat .nc-card .nc-settled button {color:var(--rose);gap:.35rem}
+.nc-memory {display:grid;gap:.55rem}
+.nc-memory p {color:var(--muted);font-size:.9rem;line-height:1.55;margin:.4rem 0}
+.rq-sheet .nc-memory button {
+  display:flex;align-items:center;justify-content:space-between;
+  text-align:left;padding:.88rem 0;gap:1rem;background:none;min-height:46px;
+  border:0;border-bottom:1px solid var(--line);border-radius:0;overflow-wrap:anywhere;
+}
+.nc-memory button span {min-width:0}
+.nc-memory svg {color:var(--rose)}
+@keyframes nc-appear {from {transform:translateY(9px) scale(.99);opacity:.2}}
+@keyframes nc-expand {from {transform:scaleX(0)}}
+@keyframes nc-aura {to{transform:scale(.88) rotate(9deg);opacity:.78}}
+@media (prefers-reduced-motion:no-preference) and (update:fast) {
+  .rq-shell:not(.still) .nc-star {animation:nc-aura 3.2s ease-in-out infinite alternate}
+  .rq-shell:not(.still) .nc-log article:last-child .nc-card,
+  .rq-shell:not(.still) .nc-settled,
+  .rq-shell:not(.still) .nc-welcome .ny-prompts button {animation:nc-appear .32s var(--ease-ios) backwards}
+  .rq-shell:not(.still) .nc-welcome .ny-prompts button:nth-child(2) {animation-delay:.045s}
+  .rq-shell:not(.still) .nc-welcome .ny-prompts button:nth-child(3) {animation-delay:.09s}
+  .rq-shell:not(.still) .nc-log article:last-child .nc-bar i {animation:nc-expand .55s var(--ease-ios)}
+}
+@media (max-width:360px) {
+  .nc-card {padding-inline:.8rem}
+  .ny-chat .nc-head {padding-inline:6px}
+  .ny-chat .nc-head .nc-name {gap:6px;font-size:.96rem;padding:0 3px!important}
+  .nc-name .rq-core {width:24px}
+  .nc-slot {font-size:.875rem;gap:.5rem}
+  .nc-slot time {min-width:5.2rem}
+  .nc-slot time,.nc-slot small {font-size:.75rem}
+}
+@media (max-height:610px){
+  .ny-chat .nc-hint {display:none}
+  .nc-art {height:74px}
+  .ny-chat .nc-welcome h1 {margin:.3rem 0 .75rem}
+  .nc-welcome .ny-prompts button {min-height:44px;padding:.6rem .8rem}
+  .nc-welcome {padding-bottom:.5rem}
+}
+@media (hover:hover) {
+  .ny-chat .nc-welcome button:hover,.ny-chat .nc-card button:hover,.ny-chat .nc-hint button:hover {color:#fff;background-color:#ecc3d612}
+  .ny-chat .nc-card .nc-decide .nc-accept:hover {color:#351521;filter:brightness(1.07)}
+}

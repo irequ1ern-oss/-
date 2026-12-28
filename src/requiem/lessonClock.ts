@@ -2,7 +2,7 @@ import bells from '../../data/bells.json';
 import { toMinutes, type Clock } from '../core/time';
 import type { Lesson } from './client';
 
-export function pairOf(l: Lesson) {
+export function pairOf(l: Pick<Lesson,'start'|'end'>) {
   return bells.find((b) => l.start >= b.start && l.end <= b.end);
 }
 export function pairsFor(lessons: Lesson[]) {

@@ -179,7 +179,7 @@ export default function Account({
   const up =
     typeof from === 'string' &&
     valid.includes(from) &&
-    ['tools', 'profile', 'workshop', 'oracle', 'desk'].includes(from)
+    ['tools', 'profile', 'workshop', 'oracle', 'desk', 'shay'].includes(from)
       ? from
       : 'tools';
   const upLabel = up === 'tools' ? 'К инструментам' : 'Назад · ' + sections[up];
@@ -769,6 +769,8 @@ export default function Account({
                   edit={edit}
                   reload={reload}
                   navigate={navigate}
+                  selectDay={date}
+                  stale={staleCalendar}
                 />
               ) : (
                 <section class="rq-card">
@@ -792,6 +794,9 @@ export default function Account({
             d={d}
             edit={edit}
             reload={reload}
+            navigate={navigate}
+            selectDay={date}
+            stale={staleCalendar}
             close={() => showAssistant(false)}
           />
         </aside>
