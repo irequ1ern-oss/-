@@ -77,8 +77,11 @@ def academic(g, subject, until, strategy, *, as_of=None):
     by_minute = profile.get("unit") == "minute"
     cutoff = str(until - timedelta(days=28))
     total = attended = recent_total = recent_attended = 0
+    last_loss = None
     for mark in logs:
         earned, possible = attendance_units(mark, profile)
+        if earned < possible:
+            last_loss = dict(date=mark["date"], start=mark["start"], status=mark["status"])
         attended += earned
         total += possible
         if mark["date"] >= cutoff:
@@ -98,6 +101,7 @@ def academic(g, subject, until, strategy, *, as_of=None):
         else None
     )
     return dict(
+        last_loss=last_loss,
         projected_full=projected,
         recent=round(100 * recent_attended / recent_total, 1) if recent_total else None,
         subject=subject,

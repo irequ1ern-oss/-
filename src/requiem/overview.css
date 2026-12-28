@@ -279,8 +279,6 @@
 .rq-shell .na-board .na-summary {
   background: radial-gradient(ellipse at 92% 23%,#78183d75, transparent 74%),var(--ny-panel);
 }
-.na-summary .na-gauge i { background: var(--meter-fill); box-shadow: none; }
-.na-summary .na-silk { opacity: .85; mask-image: linear-gradient(90deg, transparent 28%, black 77%); }
 .study-stats .na-facts button span { font-size: clamp(.75rem,3.1vw,.88rem); }
 .rq-shell .na-empty { padding-block: 2rem; }
 
@@ -360,7 +358,7 @@
   color: var(--ink); background: #211820ee; padding: .5rem .85rem;
   border: 1px solid var(--line); font-size: .86rem; border-radius: 1rem; width: max-content;
 }
-.ny-loading-rows, .rq-shell .cal-loading {
+.rq-shell .cal-loading {
   text-align: center; color: var(--muted); padding: 3rem 0; min-height: 18rem;
 }
 .rq-shell .study-calendar .ny-back-link {
@@ -556,7 +554,6 @@
   .na-chart .na-cursor { transition: transform .14s var(--ease-ios); }
   .na-chart .na-curve path { transition: d .25s var(--ease-ios); }
   .na-chart button i { transition: top .25s var(--ease-ios), box-shadow .15s, background-color .15s; }
-  .na-summary .na-gauge i { transition: width .36s var(--ease-ios); }
   .na-chart button[aria-pressed=true] small { transition: color .12s; }
   .calendar-body.month button::before {
     background: var(--ny-active); transform: scale(.75); opacity: 0;

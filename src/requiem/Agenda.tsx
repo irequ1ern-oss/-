@@ -22,7 +22,8 @@ export function Agenda({
   assignments: () => void;
   reload: () => Promise<void>;
 }) {
-  const [tab, change] = useState(0),
+  const tabs = ['Все', 'К сдаче', 'В дороге', 'Готово'] as const;
+  const [tab, change] = useState<(typeof tabs)[number]>('Все'),
     [filter, search] = useState('');
   const [pending, ask] = useState<Entry>(),
     [busy, lock] = useState(false),
@@ -35,9 +36,11 @@ export function Agenda({
   const shown = tasks
     .filter(({ id, data: t }) => {
       if (
-        tab === 2
+        tab === 'Готово'
           ? !t.done
-          : t.done || (tab === 1 && (!t.portable || open.get(id)?.blocked))
+          : t.done ||
+            (tab === 'К сдаче' && String(t.due) > d.today) ||
+            (tab === 'В дороге' && (!t.portable || open.get(id)?.blocked))
       )
         return false;
       return [t.title, d.subjects[String(t.subject)]?.short]
@@ -46,7 +49,7 @@ export function Agenda({
         .includes(filter.trim().toLowerCase());
     })
     .sort((a, b) =>
-      tab === 2
+      tab === 'Готово'
         ? b.updated.localeCompare(a.updated)
         : (open.get(a.id)?.i ?? 0) - (open.get(b.id)?.i ?? 0),
     );
@@ -106,8 +109,8 @@ export function Agenda({
           <strong>{d.tasks.length}</strong>
         </div>
         <div>
-          <small>На сегодня</small>
-          <strong>{d.tasks.filter((t) => t.due === d.today).length}</strong>
+          <small>К сдаче</small>
+          <strong>{d.tasks.filter((t) => t.due <= d.today).length}</strong>
         </div>
         <button class="nt-primary" onClick={() => edit('task')}>
           <Icon name="plus" size={18} />
@@ -127,12 +130,12 @@ export function Agenda({
       )}
       <div
         class="nt-tabs nx-segment"
-        style={{ '--pick': tab }}
+        style={{ '--pick': tabs.indexOf(tab) }}
         role="group"
         aria-label="Список задач"
       >
-        {['Все', 'В дороге', 'Готово'].map((l, i) => (
-          <button key={i} aria-pressed={tab === i} onClick={() => change(i)}>
+        {tabs.map((l, i) => (
+          <button key={i} aria-pressed={tab === l} onClick={() => change(l)}>
             {l}
           </button>
         ))}
@@ -222,19 +225,21 @@ export function Agenda({
           <strong>
             {filter
               ? 'Ничего не нашлось'
-              : tab === 0
+              : tab === 'Все'
                 ? tasks.length
                   ? 'Все дела закрыты'
                   : 'Пока нет задач'
-                : tab === 1
+                : tab === 'В дороге'
                   ? 'В дорогу пока нечего взять'
-                  : 'Здесь появятся готовые работы'}
+                  : tab === 'К сдаче'
+                    ? 'На сегодня всё сдано'
+                    : 'Здесь появятся готовые работы'}
           </strong>
           {filter ? (
             <button onClick={() => search('')}>Сбросить поиск</button>
-          ) : tab === 1 ? (
+          ) : tab === 'В дороге' ? (
             <p>Отметь «Можно сделать в дороге» в задаче без зависимостей.</p>
-          ) : tab === 0 ? (
+          ) : tab === 'Все' ? (
             <button onClick={() => edit('task')}>Добавить задачу</button>
           ) : null}
         </div>

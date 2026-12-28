@@ -48,3 +48,20 @@ export function currentMargin(
     untilGoal,
   } as const;
 }
+
+type Goal = { attended: number; total: number; target: number };
+const distance = (s: Goal) => 100 * s.attended - s.target * s.total;
+export function belowGoal(s: Goal) {
+  return s.total > 0 && distance(s) < 0;
+}
+
+/** Rank against each personal goal before rounding, keeping empty journals last. */
+export function rankGoals<T extends Goal>(stats: T[]) {
+  return stats
+    .map((stat) => ({
+      stat,
+      gap: stat.total ? distance(stat) / stat.total : null,
+      below: belowGoal(stat),
+    }))
+    .sort((a, b) => (a.gap ?? 101) - (b.gap ?? 101));
+}

@@ -20,6 +20,8 @@ import { SwipeRow } from '../ui/SwipeRow';
 import { Fragment, type ComponentChildren } from 'preact';
 import { DaySky, TermPanel, untilBreakEnds } from './DaySky';
 import { focusFor, lightAt } from './daily';
+import { priorities } from './priorities';
+import { Priorities } from './TodayPanel';
 import { Focus } from './Focus';
 import { RailSky } from './RailSky';
 import { Sheet } from './Sheet';
@@ -110,7 +112,7 @@ export function Dashboard({
   const sky = precipitation(
     forecast ? outlook(forecast, clock)?.now.code : undefined,
   );
-  const due = d.tasks.filter((t) => t.due <= d.date);
+  const items = priorities(d, clock, !hidden.includes('travel'));
   const first = d.lessons[0],
     last = d.lessons.at(-1);
   const ended = !!last && onDate && clock.minutes >= toMinutes(last.end);
@@ -245,14 +247,16 @@ export function Dashboard({
         today={clock.date}
         select={select}
       />
-      {onDate && due.length > 0 && (
-        <button class="v7-due" inert={changing} onClick={tasks}>
-          <Icon name="check-square" size={19} />
-          <strong>К сдаче · {due.length}</strong>
-          <span>{due[0].title}</span>
-          <Icon name="caret-right" size={15} />
-        </button>
-      )}
+      <Priorities
+        key={d.date}
+        d={d}
+        items={items}
+        tasks={tasks}
+        select={select}
+        travel={travel}
+        edit={edit}
+        changing={changing}
+      />
       <section
         key={d.date}
         data-panel="bells"

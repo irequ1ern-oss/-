@@ -2,6 +2,7 @@ import { ProfileSummary } from './ProfileSky';
 import type { DirectoryView } from './Directory';
 import { useFeedback } from './motion';
 import { Practice, Advice, Plan } from './Semester';
+import type { SettingsDraft } from './Appearance';
 import type { Feature } from './Navigation';
 import { CommuteSettings } from './Commute';
 import { DayPreview } from './DayPreview';
@@ -46,6 +47,7 @@ import './polish.css';
 import './daylight.css';
 import type { Card } from './Group';
 import './unified.css';
+import './integration.css';
 import { ShiftLog } from './ShiftLog';
 import { useRouteMotion } from './routeMotion';
 import { refreshClock } from './useClock';
@@ -138,6 +140,7 @@ export default function Account({
     day: string;
     start: string;
   } | null>(null);
+  const preferences = useRef<SettingsDraft | null>(null);
   const settings = snapshot?.records.find((r) => r.kind === 'workshop');
   const config = settings?.data;
   const defaultDays = Number(config?.stats_days ?? 28);
@@ -673,6 +676,8 @@ export default function Account({
             u={u}
             d={d}
             entry={settings}
+            draft={preferences}
+            feature={panel}
             reload={reload}
             navigate={navigate}
             back={back}
@@ -694,9 +699,7 @@ export default function Account({
               back={fromStats ? () => history.back() : undefined}
             />
             {!d && !error && (
-              <div class="ny-loading-rows" role="status">
-                Загружаю уроки…
-              </div>
+              <Pending />
             )}
             {d &&
               d.date === day &&

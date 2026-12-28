@@ -1,3 +1,5 @@
+import { DatePicker } from '../ui/DatePicker';
+import { TimeField } from './TimeField';
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
 import { api, type Desk, type Placement } from './client';
@@ -114,8 +116,7 @@ export function Plan({
         {(['start', 'end'] as const).map((k) => (
           <label>
             {k === 'start' ? 'Начало' : 'Конец'}
-            <input
-              type="time"
+            <TimeField
               disabled={!p.shift}
               value={p[k] ?? ''}
               onInput={(e) => set({ ...p, [k]: e.currentTarget.value || null })}
@@ -145,22 +146,17 @@ export function Plan({
       {p.days.length > 0 && (
         <div class="ny-times">
           {(['since', 'until'] as const).map((k) => (
-            <label>
-              {k === 'since' ? 'С даты' : 'По дату'}
-              <input
-                type="date"
-                min={d.semester?.first}
-                value={p[k] ?? (k === 'since' ? d.semester?.first : '')}
-                onInput={(e) =>
-                  set({
-                    ...p,
-                    [k]:
-                      e.currentTarget.value ||
-                      (k === 'since' ? d.semester?.first : null),
-                  })
-                }
+            <div class="practice-date" key={k}>
+              <span>{k === 'since' ? 'С даты' : 'По дату'}</span>
+              <DatePicker
+                label={k === 'since' ? 'Первый день практики' : 'Последний день практики'}
+                min={k === 'until' ? p.since || d.semester?.first : d.semester?.first}
+                max={k === 'since' ? p.until || undefined : undefined}
+                clearable={k === 'until'}
+                value={p[k] ?? (k === 'since' ? d.semester?.first ?? '' : '')}
+                onChange={(v)=>set({...p,[k]:v || (k === 'since' ? d.semester?.first : null)})}
               />
-            </label>
+            </div>
           ))}
         </div>
       )}

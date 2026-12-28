@@ -1,3 +1,4 @@
+import { TimeField } from './TimeField';
 import { Sheet } from './Sheet';
 import { addDays } from '../core/time';
 import { Icon } from '../ui/Icon';
@@ -208,6 +209,14 @@ export function Editor({
               )}
             </div>
           );
+        if (spec.pattern?.includes('2[0-3]'))
+          return (
+            <label key={k}>
+              {label}
+              <TimeField value={String(val ?? '')} required={required}
+                onInput={e=>setField(k,e.currentTarget.value)}/>
+            </label>
+          );
         const numeric = ['integer', 'number'].includes(spec.type ?? '');
         if (['text', 'prompt', 'note'].includes(k))
           return (
@@ -225,13 +234,7 @@ export function Editor({
           <label key={k}>
             {label}
             <input
-              type={
-                numeric
-                  ? 'number'
-                  : spec.pattern?.includes('2[0-3]')
-                    ? 'time'
-                    : 'text'
-              }
+              type={numeric ? 'number' : 'text'}
               placeholder={
                 kind === 'task' && k === 'title'
                   ? 'Что нужно сделать?'

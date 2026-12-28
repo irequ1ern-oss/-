@@ -138,8 +138,6 @@
  .rq-shell:not(.still,.quiet-motion) .sv-sim:not(:active) b {transition:left .2s var(--ease-ios),height .2s var(--ease-ios)}
  .rq-shell:not(.still,.quiet-motion) .sv-quick button{transition:background .22s}
 }
-.rq-shell .nt-forecast span {text-align:left}
-.rq-shell .nt-forecast span small {display:block;font-size:.8rem;font-weight:430;color:var(--muted);margin-top:.2rem}
 
 .rq-shell .ny-pending{padding:.75rem 0;gap:1.04rem;min-height:16rem}
 .rq-shell .ny-pending i {overflow:hidden;position:relative;background:linear-gradient(110deg,#fbd7ee0d,#ffd1e809);height:3.58rem}

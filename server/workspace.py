@@ -260,6 +260,15 @@ def standings(user=Depends(current)):
         return dict(username=user["username"], **leaderboard(db, school_now().date()))
 
 
+def next_exam(db, today):
+    # Today's event already has its own live cover. Respect calendar overrides.
+    return next((
+        dict(event, date=str(day))
+        for day in day_range(today + timedelta(days=1), 3)
+        for event in day_events(db, day) if event["kind"] == "exam"
+    ), None)
+
+
 @router.get("/workspace")
 def workspace(day: date | None = None, user=Depends(current), schema_revision: str | None = None):
     today = school_now().date()
@@ -295,6 +304,7 @@ def workspace(day: date | None = None, user=Depends(current), schema_revision: s
             semester=term,
             model_hints_default=semester.is_personal_owner(user),
             events=semester.personal_events(term, day_events(db, day)),
+            next_exam=next_exam(db, today) if day == today else None,
             substitutions=bulletin(db, day),
             changed_days=changed_week(db, day),
             tomorrow=lessons(db, day + timedelta(days=1)),

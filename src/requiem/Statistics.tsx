@@ -1,4 +1,4 @@
-import { Forecast } from './Forecast';
+import { SubjectGoals } from './SubjectGoals';
 import { useMemo, useState } from 'preact/hooks';
 import {
   counted,
@@ -43,52 +43,101 @@ const days = [
   'Воскресенье',
 ];
 
-function SilkSummary() {
+function Orbit({ rate }: { rate: number | null }) {
+  const turn = (p: number) => 'rotate(' + (p * 3.6 - 90) + ' 80 80)';
   return (
-    <svg
-      class="na-silk"
-      viewBox="0 0 360 134"
-      preserveAspectRatio="none"
-      aria-hidden="true"
-    >
+    <svg class="na-orbit" viewBox="0 0 160 160" aria-hidden="true">
       <defs>
-        <linearGradient id="na-strand" x1="0" x2="1" y1="0" y2="0">
-          <stop stop-color="var(--user-accent)" stop-opacity="0" />
-          <stop offset=".34" stop-color="var(--rose)" stop-opacity=".28" />
-          <stop offset=".7" stop-color="#ffe2ce" />
-          <stop offset="1" stop-color="var(--user-accent)" stop-opacity=".28" />
+        <radialGradient id="na-eclipse" cx=".35" cy=".29" r=".7">
+          <stop stop-color="#f8a695" />
+          <stop offset=".42" stop-color="#ca5f85" />
+          <stop offset=".78" stop-color="#632446" />
+          <stop offset="1" stop-color="#36192f" />
+        </radialGradient>
+        <linearGradient id="na-rim" x1="0" x2="1" y1="0" y2="1">
+          <stop stop-color="var(--meter-start)" />
+          <stop offset=".78" stop-color="var(--meter-end)" />
+          <stop offset="1" stop-color="#fff5df" />
         </linearGradient>
+        <radialGradient id="na-halo">
+          <stop stop-color="#ff719a" stop-opacity=".48" />
+          <stop offset="1" stop-color="#ff709a" stop-opacity="0" />
+        </radialGradient>
       </defs>
-      {[0, 1].map((layer) => (
-        <g key={layer} fill="none" stroke="url(#na-strand)" stroke-width=".72">
-          {Array.from({ length: 36 }, (_, i) => (
-            <path
-              key={i}
-              opacity={0.56 - i * 0.013}
-              d={
-                layer === 0
-                  ? 'M75 132 C163 ' +
-                    (139 - i * 2) +
-                    ' 197 ' +
-                    (110 + i * 1.6) +
-                    ' 253 ' +
-                    (44 + i * 0.9) +
-                    ' S340 ' +
-                    (20 + i * 2.7) +
-                    ' 390 88'
-                  : 'M110 100 C200 ' +
-                    (32 + i * 2.2) +
-                    ' 239 ' +
-                    (115 + i * 0.7) +
-                    ' 290 ' +
-                    (76 - i * 0.55) +
-                    ' S350 ' +
-                    (30 - i * 2) +
-                    ' 398 46'
-              }
-            />
-          ))}
+      <circle cx="80" cy="80" r="80" fill="url(#na-halo)" />
+      <g class="na-saturn">
+        <g transform="rotate(-27 80 80)" stroke="#ffdfc5" fill="none">
+          <ellipse cx="80" cy="80" rx="76" ry="15" opacity=".32" />
+          <ellipse cx="80" cy="80" rx="45" ry="9" opacity=".64" />
+          <circle
+            cx="80"
+            cy="80"
+            r="27"
+            stroke="none"
+            fill="url(#na-eclipse)"
+          />
+          <path d="M4 80a76 15 0 0 0 152 0" opacity=".55" />
+          <path d="M35 80a45 9 0 0 0 90 0" stroke-width="1.6" />
+          <circle cx="141" cy="89" r="1.5" fill="#fffada" />
         </g>
+      </g>
+      <circle
+        cx="80"
+        cy="80"
+        r="62"
+        pathLength="100"
+        stroke-dasharray=".22 1.78"
+        stroke-width="4"
+        stroke="#ffe0ec55"
+        fill="none"
+      />
+      <circle
+        cx="80"
+        cy="80"
+        r="54"
+        stroke="#ffe3ec29"
+        stroke-width="5"
+        fill="none"
+      />
+      {rate !== null && (
+        <>
+          <circle
+            class="na-arc"
+            cx="80"
+            cy="80"
+            r="54"
+            pathLength="100"
+            stroke="url(#na-rim)"
+            stroke-width="5"
+            stroke-dasharray="100"
+            stroke-dashoffset={100 - rate}
+            stroke-linecap={rate ? 'round' : 'butt'}
+            fill="none"
+            transform={turn(0)}
+          />
+          <g transform={turn(defaultTarget)}>
+            <path d="M126 80h16" stroke="#fff6e2" stroke-width="2" />
+          </g>
+          <g
+            class="na-star"
+            style={{ transform: 'rotate(' + (rate * 3.6 - 90) + 'deg)' }}
+          >
+            <path
+              d="M134 69 Q135 79 142 80 Q135 81 134 91 Q133 81 126 80 Q133 79 134 69"
+              fill="#fff9e4"
+            />
+          </g>
+        </>
+      )}
+      {Array.from({ length: 34 }, (_, i) => (
+        <circle
+          key={i}
+          cx={(i * 73 + 21) % 160}
+          cy={(i * 41 + 12) % 160}
+          r={i % 4 ? 0.6 : 1.15}
+          fill="#fff4e1"
+          opacity=".56"
+        />
       ))}
     </svg>
   );
@@ -192,7 +241,12 @@ function Trend({
   return (
     <section class="na-trend" data-missed={missed}>
       <header>
-        <h2>Динамика</h2>
+        <div>
+          <h2>Динамика</h2>
+          {!missed && (
+            <span class="na-baseline">Ориентир {defaultTarget}%</span>
+          )}
+        </div>
         <div class="na-metric" role="group" aria-label="Показатель графика">
           <button
             aria-pressed={!missed}
@@ -233,15 +287,20 @@ function Trend({
               selectAt(e.currentTarget, e.clientX);
           }}
           onKeyDown={(e) => {
-            if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+            if (['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) {
               e.preventDefault();
-              const next = Math.max(
-                0,
-                Math.min(
-                  series.length - 1,
-                  active + (e.key === 'ArrowRight' ? 1 : -1),
-                ),
-              );
+              const next =
+                e.key === 'Home'
+                  ? 0
+                  : e.key === 'End'
+                    ? series.length - 1
+                    : Math.max(
+                        0,
+                        Math.min(
+                          series.length - 1,
+                          active + (e.key === 'ArrowRight' ? 1 : -1),
+                        ),
+                      );
               e.currentTarget.querySelectorAll('button')[next].focus();
               pick(next);
             }
@@ -289,22 +348,31 @@ function Trend({
                 stroke-dasharray="3 5"
               />
             ))}
-            {paths.map(({ line, start }, i) => (
-              <g key={i} class="na-curve">
-                <path
-                  d={line + ' V112 H' + start + ' Z'}
-                  fill="url(#na-fill)"
-                />
-                <path
-                  d={line}
-                  fill="none"
-                  pathLength="1"
-                  stroke="url(#na-trace)"
-                  stroke-width="2.3"
-                  stroke-linecap="round"
-                />
-              </g>
-            ))}
+            {!missed && (
+              <path
+                d={'M0 ' + y(defaultTarget) + 'h320'}
+                stroke="#a3e6c6"
+                stroke-dasharray="5 5"
+                opacity=".59"
+              />
+            )}
+            {!missed &&
+              paths.map(({ line, start }, i) => (
+                <g key={i} class="na-curve">
+                  <path
+                    d={line + ' V112 H' + start + ' Z'}
+                    fill="url(#na-fill)"
+                  />
+                  <path
+                    d={line}
+                    fill="none"
+                    pathLength="1"
+                    stroke="url(#na-trace)"
+                    stroke-width="2.3"
+                    stroke-linecap="round"
+                  />
+                </g>
+              ))}
             <path
               class="na-cursor"
               d="M0 2V122"
@@ -332,6 +400,12 @@ function Trend({
                 onClick={() => pick(i)}
                 onFocus={() => pick(i)}
               >
+                {missed && n != null && n > 0 && (
+                  <span
+                    class="na-bar"
+                    style={{ height: ((112 - y(n)) / 124) * 100 + '%' }}
+                  />
+                )}
                 {n !== null && <i style={{ top: (y(n) / 124) * 100 + '%' }} />}
                 <small>{Number(b.from.slice(-2))}</small>
               </button>
@@ -553,6 +627,7 @@ export type Review = {
   picked: number | null;
   missed: boolean;
   filter: Filter | null;
+  goals?: 'all' | 'below' | null;
   selected?: string | null;
   top?: number;
 };
@@ -577,6 +652,7 @@ export function Statistics({
   const [picked, pick] = useState<number | null>(initial?.picked ?? null);
   const [missed, setMissed] = useState(initial?.missed ?? false);
   const [filter, show] = useState<Filter | null>(initial?.filter ?? null);
+  const [goals, showGoals] = useState<Review['goals']>(initial?.goals ?? null);
   const journal = (
     when?: string,
     start?: string,
@@ -589,6 +665,7 @@ export function Statistics({
       grades,
       picked,
       missed,
+      goals,
       filter,
       selected,
       top,
@@ -661,6 +738,16 @@ export function Statistics({
       : null;
   }
   const detail = filter && resolve(filter);
+  const goalLinks = (
+    <SubjectGoals
+      d={d}
+      edit={editSubject}
+      open={goals ?? null}
+      show={showGoals}
+      scroll={initial?.goals ? initial.top : undefined}
+      journal={(date, start, top) => journal(date, start, null, top)}
+    />
+  );
   function breakdown(
     key: string,
     title: string,
@@ -699,7 +786,7 @@ export function Statistics({
     );
   }
   return (
-    <section class="rq-card study-stats">
+    <section class="study-stats">
       <header class="ny-section-head">
         <h1>Аналитика</h1>
         <button
@@ -739,33 +826,24 @@ export function Statistics({
           ? ' ' + start.slice(0, 4)
           : ''} — {dateLabel(end)} {end.slice(0, 4)}
       </div>
-      {!grades&&<Forecast d={d} edit={editSubject}/>}
-      {d.semester && !grades && (
+      {d.semester && !grades && end >= d.semester.first && (
         <div class="ny-semester">
-          {end >= d.semester.first ? (
-            <button onClick={() => journal(d.semester?.last)}>
-              Журнал за декабрь
-            </button>
-          ) : (
-            end > d.semester.last && (
-              <span>
-                Занятия до{' '}
-                {new Date(d.semester.last + 'T12:00Z').toLocaleDateString(
-                  'ru-RU',
-                  { day: 'numeric', month: 'long', timeZone: 'UTC' },
-                )}
-              </span>
-            )
-          )}
+          <button onClick={() => journal(d.semester?.last)}>
+            Журнал за декабрь
+          </button>
         </div>
       )}
       {grades ? (
         <Grades entries={entries} subjects={d.subjects} />
       ) : !current.days ? (
-        <div class="na-empty">
-          <p>Нет отметок за выбранный период</p>
-          <button onClick={() => journal()}>Открыть журнал</button>
-        </div>
+        <>
+          {' '}
+          {goalLinks}{' '}
+          <div class="na-empty">
+            <p>Нет отметок за выбранный период</p>
+            <button onClick={() => journal()}>Открыть журнал</button>
+          </div>
+        </>
       ) : (
         <div class="na-board">
           <div>
@@ -783,7 +861,7 @@ export function Statistics({
               }
               onClick={() => explain(true)}
             >
-              <SilkSummary />
+              <Orbit rate={rate} />
               <span class="na-headline">
                 <strong>{pct(rate)}</strong>
                 {delta !== null && (
@@ -804,10 +882,6 @@ export function Statistics({
               </span>
               {rate !== null && (
                 <>
-                  <span class="na-gauge" aria-hidden="true">
-                    <i style={{ width: rate + '%' }} />
-                    <b style={{ left: defaultTarget + '%' }} />
-                  </span>
                   <span class="na-guide">
                     <span>Ориентир {defaultTarget}%</span>
                     <span>
@@ -836,6 +910,7 @@ export function Statistics({
                 </button>
               ))}
             </div>
+            {goalLinks}
           </div>
           <div>
             {rate !== null && (
@@ -941,6 +1016,11 @@ export function Statistics({
                 counted(previous.total) +
                 ' ур.)'}
           </p>
+          {d.semester && end > d.semester.last && end < d.semester.first && (
+            <p>
+              Перед каникулами занятия закончились {dateLabel(d.semester.last)}
+            </p>
+          )}
           <div class="na-ledger">
             {Object.entries(statuses).map(([k, label]) => (
               <div>

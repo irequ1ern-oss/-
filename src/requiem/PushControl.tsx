@@ -1,3 +1,4 @@
+import { TimeField } from './TimeField';
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
 import { haptic } from '../ui/haptics';
@@ -417,8 +418,7 @@ export function PushControl({ d }: { d: Desk }) {
           >
             <label>
               С
-              <input
-                type="time"
+              <TimeField
                 required
                 value={edit.start}
                 onInput={(e) => show({ ...edit, start: e.currentTarget.value })}
@@ -426,8 +426,7 @@ export function PushControl({ d }: { d: Desk }) {
             </label>
             <label>
               До
-              <input
-                type="time"
+              <TimeField
                 required
                 value={edit.end}
                 onInput={(e) => show({ ...edit, end: e.currentTarget.value })}

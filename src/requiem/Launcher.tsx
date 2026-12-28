@@ -179,14 +179,25 @@ export function Launcher({
     >
       <div class="nt-title">
         <h1 id="ny-tools-title">{arrange ? 'Закрепить' : 'Инструменты'}</h1>
-        <button
-          class="nt-edit"
-          aria-label={arrange ? 'Готово' : 'Настроить избранное'}
-          aria-pressed={arrange}
-          onClick={change}
-        >
-          {arrange ? 'Готово' : <Icon name="pencil-simple" size={19} />}
-        </button>
+        <div class="tools-options">
+          {!arrange && (
+            <button
+              class="nt-edit"
+              aria-label="Настройки приложения"
+              onClick={() => navigate('workshop')}
+            >
+              <Icon name="gear" size={22} />
+            </button>
+          )}
+          <button
+            class="nt-edit"
+            aria-label={arrange ? 'Готово' : 'Настроить избранное'}
+            aria-pressed={arrange}
+            onClick={change}
+          >
+            {arrange ? 'Готово' : <Icon name="pencil-simple" size={19} />}
+          </button>
+        </div>
       </div>
       <ToolProfile d={d} navigate={navigate} />
 

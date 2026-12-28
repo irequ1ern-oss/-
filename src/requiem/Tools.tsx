@@ -1,3 +1,4 @@
+import { TimeField } from './TimeField';
 import { Icon } from '../ui/Icon';
 import { ToolArt } from './ToolArt';
 import { duration } from './HomeJourney';
@@ -323,8 +324,7 @@ function ScheduledTransit({
     <>
       <label class="nt-time">
         Выйти не раньше
-        <input
-          type="time"
+        <TimeField
           aria-label="Выход с учёбы"
           value={release}
           onChange={(e) => set(e.currentTarget.value || undefined)}
@@ -506,8 +506,7 @@ export function RulePreview({ d, run }: { d: Desk; run: Runner }) {
         />
         <label>
           Время МСК
-          <input
-            type="time"
+          <TimeField
             aria-label="Тестовое время МСК"
             value={at.slice(11)}
             onChange={(e) =>

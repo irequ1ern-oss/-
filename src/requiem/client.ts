@@ -75,6 +75,7 @@ export interface Plan {
   impacts: { subject: string; before: number | null; after: number; full?:number; target?:number; meets?:boolean }[];
 }
 export interface Stat {
+  last_loss?: { date: string; start: string; status: string } | null;
   subject: string;
   attended: number;
   total: number;
@@ -122,6 +123,7 @@ export interface Desk {
   model_hints_default?:boolean;
   semester?: {first:string; last:string; status:'pending'|'break'|'practice'|'off'|'scheduled'; plan:Placement; upcoming?:string[]}|null;
   events?: StudyEvent[];
+  next_exam?: (StudyEvent & { date: string }) | null;
   changed_days?: string[];
   substitutions?: { changes: Substitution[]; url: string | null; updated: string; reminder?: string } | null;
   achievements?: Record<string, {value:number; goal:number; earned:string | null; subject:string|null}>;

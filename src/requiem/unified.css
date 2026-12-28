@@ -21,9 +21,9 @@
 .v7-personal{grid-template-columns:.85fr 1fr 1.2fr}
 .v7-covers{grid-template-columns:repeat(3,minmax(0,1fr));margin:1rem 0}
 .v7-pair{grid-template-columns:repeat(2,minmax(0,1fr));margin:1rem 0 .45rem}
-.rq-shell :is(.v7-quick,.v7-personal,.v7-pair,.v7-covers) button,.rq-shell button.v7-due{display:flex;align-items:center;justify-content:center;font-size:.87rem;font-weight:500;min-height:45px;padding:.3rem;gap:.38rem;background:var(--v7-tint);border:var(--v7-line);color:#f9eaf1;border-radius:1rem}
+.rq-shell :is(.v7-quick,.v7-personal,.v7-pair,.v7-covers) button{display:flex;align-items:center;justify-content:center;font-size:.87rem;font-weight:500;min-height:45px;padding:.3rem;gap:.38rem;background:var(--v7-tint);border:var(--v7-line);color:#f9eaf1;border-radius:1rem}
 .rq-shell .v7-quick button:last-child,.rq-shell .v7-pair button:first-child{background:linear-gradient(135deg,#932e55a6,#72395c63);color:#ffe3eb}
-.v7-quick svg,.v7-personal svg,.v7-pair svg,.v7-due svg,.v7-event svg{color:#ffb6cd;flex:none}
+.v7-quick svg,.v7-personal svg,.v7-pair svg,.v7-event svg{color:#ffb6cd;flex:none}
 .rq-shell .v7-personal button{flex-direction:column;min-height:69px;gap:.42rem;font-size:.81rem}
 .rq-shell .v7-personal button:nth-child(2) svg{color:#d1b3ff}
 .rq-shell .v7-personal button:last-child svg{color:#ffc49c}
@@ -36,9 +36,6 @@
 .rq-shell .v7-action-list button:nth-child(3n+3) svg:first-child{color:#ffcea4}
 .rq-shell .nt-list .nt-row:has(.v7-source){display:grid;grid-template-columns:44px minmax(0,1fr) 44px}
 .rq-shell .nt-row button.v7-source{display:flex;width:auto;gap:.4rem;padding:0;justify-self:start;grid-column:2/4;font-size:.84rem;color:var(--rose)}
-.rq-shell .ny-day button.v7-due{margin:-.56rem 0 1rem;text-align:left;width:100%;min-width:0;justify-content:flex-start;gap:.65rem;min-height:49px;padding:.55rem .85rem;grid-column:1/-1}
-.v7-due strong{white-space:nowrap;font-weight:560}
-.v7-due span{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
 .rq-shell .ny-day .v7-preview{width:44px;height:44px;border-radius:50%;border:var(--v7-line);background:#20132270;display:grid;place-items:center;position:absolute;z-index:2;right:0;top:1.18rem;min-height:44px;padding:0;color:#ffe5ef}
 .v7-neva{display:block;width:100%;pointer-events:none}
 .ny-sky .v7-neva{position:absolute;height:100%;inset:0;mask-image:linear-gradient(transparent 6%,black 37%,black 63%,transparent 100%)}
@@ -74,7 +71,6 @@
  .rq-shell dialog.rq-sheet.rq-modal{border-radius:1.65rem}
  .rq-shell .ny-personal .v7-personal{grid-area:4/1;margin:0}
  .rq-shell .ny-personal .ny-placement{grid-area:5/1}
- .rq-shell .ny-day[data-running=true] .v7-due{grid-column:1}
  .ny-sky .v7-neva{max-width:45rem;left:50%;translate:-50%;mask-image:linear-gradient(transparent,black 30%,black 65%,transparent),linear-gradient(90deg,transparent,black 25%,black 74%,transparent);mask-composite:intersect}
  .v7-quick{max-width:39rem;margin-inline:auto}
 }

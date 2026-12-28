@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from 'preact/hooks';
-import { Icon } from '../ui/Icon';
 import { Sheet } from './Sheet';
 import { LastPair } from './LastPair';
 import { AttendanceForecast } from './AttendanceForecast';
@@ -208,98 +207,75 @@ export function Forecast({
   d,
   edit,
   standalone,
+  initialSubject,
 }: {
   d: Desk;
   edit: (id: string) => void;
-  standalone?: () => void;
+  standalone: () => void;
+  initialSubject?: string;
 }) {
-  const [open, toggle] = useState(false);
-  const [semester, set] = useState(false);
-  const [picked, pick] = useState('');
+  const [semester, set] = useState(!!initialSubject);
+  const [picked, pick] = useState(initialSubject ?? '');
   const stat =
     d.stats.find((s) => s.subject === picked) ??
     d.stats.find((s) => s.total) ??
     d.stats[0];
-  const below = d.stats.filter(
-    (s) => s.total && 100 * s.attended < s.target * s.total,
-  ).length;
   const day = d.date.split('-').reverse().join('.');
   const bySubject = semester || !d.lessons.length;
-  if (!stat && !d.lessons.length) return null;
   return (
-    <>
-      {!standalone && (
-        <button
-          class="nt-action nt-forecast"
-          aria-label="Прогноз посещаемости"
-          onClick={() => toggle(true)}
-          aria-haspopup="dialog"
-        >
-          <Icon name="trend-up" size={18} />
-          <span>
-            Прогноз посещаемости
-            {below > 0 && <small>Ниже личной цели · {below}</small>}
-          </span>
-          <Icon name="caret-right" size={14} />
-        </button>
-      )}
-      {(standalone || open) && (
-        <Sheet
-          title="Прогноз посещаемости"
-          close={standalone ?? (() => toggle(false))}
-          back
-        >
-          <div class="nt-model">
-            <div class="nt-tabs" role="group" aria-label="Горизонт прогноза">
-              <button
-                aria-pressed={!bySubject}
-                disabled={!d.lessons.length}
-                onClick={() => set(false)}
-              >
-                {day}
+    <Sheet title="Прогноз посещаемости" close={standalone} back>
+      {!stat && !d.lessons.length ? (
+        <p>Пока нет дисциплин или уроков для прогноза.</p>
+      ) : (
+        <div class="nt-model">
+          <div class="nt-tabs" role="group" aria-label="Горизонт прогноза">
+            <button
+              aria-pressed={!bySubject}
+              disabled={!d.lessons.length}
+              onClick={() => set(false)}
+            >
+              {day}
+            </button>
+            {stat && (
+              <button aria-pressed={bySubject} onClick={() => set(true)}>
+                Семестр
               </button>
-              {stat && (
-                <button aria-pressed={bySubject} onClick={() => set(true)}>
-                  Семестр
-                </button>
-              )}
-            </div>
-            {!d.lessons.length && (
-              <p class="nt-hint">
-                На выбранную дату уроков нет. Доступен прогноз по предметам.
-              </p>
-            )}
-            {bySubject && stat ? (
-              <>
-                <label>
-                  Дисциплина
-                  <select
-                    value={stat.subject}
-                    onChange={(e) => pick(e.currentTarget.value)}
-                  >
-                    {d.stats.map((s) => (
-                      <option key={s.subject} value={s.subject}>
-                        {d.subjects[s.subject]?.short ?? s.subject}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <AttendanceForecast
-                  key={stat.subject}
-                  stat={stat}
-                  edit={() => {
-                    toggle(false);
-                    standalone?.();
-                    edit(stat.subject);
-                  }}
-                />
-              </>
-            ) : (
-              <DayForecast key={d.date} d={d} />
             )}
           </div>
-        </Sheet>
+          {!d.lessons.length && (
+            <p class="nt-hint">
+              На выбранную дату уроков нет. Доступен прогноз по предметам.
+            </p>
+          )}
+          {bySubject && stat ? (
+            <>
+              <label>
+                Дисциплина
+                <select
+                  value={stat.subject}
+                  onChange={(e) => pick(e.currentTarget.value)}
+                >
+                  {d.stats.map((s) => (
+                    <option key={s.subject} value={s.subject}>
+                      {d.subjects[s.subject]?.short ?? s.subject}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <AttendanceForecast
+                key={stat.subject}
+                stat={stat}
+                edit={() => {
+                  standalone();
+                  edit(stat.subject);
+                }}
+              />
+            </>
+          ) : (
+            <DayForecast key={d.date} d={d} />
+          )}
+        </div>
       )}
-    </>
+    </Sheet>
   );
 }

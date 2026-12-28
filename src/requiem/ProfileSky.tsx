@@ -1,3 +1,4 @@
+import { belowGoal } from './attendanceProjection';
 import { useMemo } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
 import type { Desk } from './client';
@@ -93,10 +94,7 @@ export function ProfileSummary({
           <b>{d.stats.length}</b>
           <small>
             Ниже цели ·{' '}
-            {
-              d.stats.filter((s) => s.percent != null && s.percent < s.target)
-                .length
-            }
+            {d.stats.filter(belowGoal).length}
           </small>
         </button>
       </div>

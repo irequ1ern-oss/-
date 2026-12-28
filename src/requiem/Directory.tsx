@@ -4,7 +4,9 @@ import { ICONS, type IconName } from '../ui/iconData';
 import type { Edit } from './Desk';
 import { words, type Desk, type Stat } from './client';
 import { Sheet } from './Sheet';
-import { AttendanceForecast } from './AttendanceForecast';
+import { belowGoal, currentMargin } from './attendanceProjection';
+import { staticMotion } from './motion';
+import { AttendanceForecast, units } from './AttendanceForecast';
 import { attendanceTone } from './studyInsights';
 import { clean, directoryData } from './directoryData';
 import './directory.css';
@@ -22,7 +24,39 @@ const pct = (value: number | null) =>
   value === null ? '—' : value.toLocaleString('ru-RU') + '%';
 const shortDate = (value: unknown) =>
   String(value).split('-').reverse().join('.');
-const risk = (s: Stat) => s.percent !== null && s.percent < s.target;
+function GoalSummary({ s }: { s: Stat }) {
+  const m = currentMargin(s.attended, s.total, s.target, s.safety ?? 0);
+  const known = s.remaining != null;
+  const recovery =
+    m.kind === 'recovery' && (!known || m.needed <= s.remaining!);
+  const usable = s.reserve ?? (m.kind === 'reserve' ? m.available : null);
+  return (
+    <div>
+      <small>
+        {recovery ? 'До цели' : s.attainable === false ? 'Максимум' : 'Запас'}
+      </small>
+      <b>
+        {recovery
+          ? units(m.needed, s)
+          : s.attainable === false
+            ? pct(s.projected_full)
+            : usable == null
+              ? '—'
+              : units(usable, s)}
+      </b>
+      <small>
+        {recovery
+          ? 'Подряд'
+          : known
+            ? 'За семестр'
+            : usable === null
+              ? 'По журналу'
+              : 'Сейчас'}
+      </small>
+    </div>
+  );
+}
+
 function subjectIcon(subject: Desk['subjects'][string]) {
   const name = (subject as { icon?: string }).icon;
   return name && Object.hasOwn(ICONS, name) ? (name as IconName) : 'book-open';
@@ -63,7 +97,7 @@ export function Directory({
     : teacher
       ? records.filter((r) => owner(r) === id)
       : [];
-  const below = d.stats.filter(risk);
+  const below = d.stats.filter(belowGoal);
   const q = clean(query);
   function open(p: Page) {
     position.current = 0;
@@ -89,7 +123,7 @@ export function Directory({
       names.get(s.subject),
     ].join(' ');
   const courses = d.stats.filter(
-    (s) => (!filter || risk(s)) && clean(fields(s)).includes(q),
+    (s) => (!filter || belowGoal(s)) && clean(fields(s)).includes(q),
   );
   const linked = (key: string) =>
     d.stats.filter((s) => clean(names.get(s.subject)) === key);
@@ -287,33 +321,28 @@ export function Directory({
                     <strong>{pct(subject.percent)}</strong>
                     <small>Цель {subject.target}%</small>
                   </div>
-                  <div>
-                    <small>Резерв</small>
-                    <b>
-                      {subject.reserve == null
-                        ? '—'
-                        : subject.reserve + ' ' + subject.unit}
-                    </b>
-                    <small>
-                      {subject.makeups
-                        ? 'Отработок · ' + subject.makeups
-                        : subject.reserve == null
-                          ? 'Уточни план'
-                          : 'До порога'}
-                    </small>
-                  </div>
+                  <GoalSummary s={subject} />
                 </div>
-                {subject.projected_full !== null && (
-                  <p>
-                    Максимум к концу семестра {pct(subject.projected_full)}
-                    {subject.required !== null
-                      ? ' · нужно посетить ' +
-                        subject.required +
-                        ' ' +
-                        subject.unit
-                      : ''}
-                  </p>
-                )}
+                <button
+                  class="dir-link dir-predict"
+                  onClick={() => {
+                    const box =
+                      details.current?.querySelector<HTMLElement>(
+                        '.attendance-budget',
+                      );
+                    if (!box) return;
+                    box.focus({ preventScroll: true });
+                    box.scrollIntoView({
+                      block: 'start',
+                      behavior: staticMotion(box) ? 'instant' : 'smooth',
+                    });
+                  }}
+                >
+                  <Icon name="trend-up" size={18} />
+                  Прогноз и личная цель
+                  <Icon name="caret-down" size={15} />
+                </button>
+                {subject.makeups ? <p>Отработок · {subject.makeups}</p> : null}
                 <div class="dir-heading">
                   <h3>Оценки</h3>
                   <button

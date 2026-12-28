@@ -1,3 +1,4 @@
+import { TimeField } from './TimeField';
 import { useEffect, useState } from 'preact/hooks';
 import { ScheduleMove, type Slot } from './ScheduleMove';
 import { DatePicker } from '../ui/DatePicker';
@@ -121,16 +122,14 @@ export function ScheduleEditor({
               <div class="inline">
                 <label>
                   Начало
-                  <input
-                    type="time"
+                  <TimeField
                     value={slot.start}
                     onInput={(e) => edit(i, { start: e.currentTarget.value })}
                   />
                 </label>
                 <label>
                   Конец
-                  <input
-                    type="time"
+                  <TimeField
                     value={slot.end}
                     onInput={(e) => edit(i, { end: e.currentTarget.value })}
                   />

@@ -181,8 +181,6 @@
 .nt-history li::before{content:'';position:absolute;left:-4px;top:.62rem;width:7px;height:7px;border-radius:50%;background:var(--rose)}
 .nt-history time{font-size:.78rem;color:var(--muted)}
 .nt-history li:last-child{border-color:transparent}
-.rq-shell .study-stats .nt-forecast{margin:.55rem 0;font-size:.9rem;background:none;border:none;padding:.2rem 0;display:flex;width:100%;justify-content:start;gap:.5rem}
-.nt-forecast svg:last-child{margin-left:auto}
 .nt-projection{margin:1rem 0}
 .nt-outcome>small,.nt-impact>small{display:block;color:var(--muted);margin-top:.35rem;line-height:1.4}
 .nt-impact{padding:1rem;background:var(--ny-panel);border:1px solid var(--line);border-radius:1.25rem;margin-bottom:.6rem}

@@ -5,7 +5,7 @@ import { attendanceProjection, currentMargin } from './attendanceProjection';
 const percent = (n: number | null) =>
   n === null ? '—' : n.toLocaleString('ru-RU') + '%';
 const forms = new Intl.PluralRules('ru');
-function units(n: number, stat: Stat) {
+export function units(n: number, stat: Stat) {
   const minute = stat.unit === 'мин';
   const unit = forms.select(n);
   return (
@@ -167,7 +167,7 @@ export function AttendanceForecast({
     setMissed(0);
   }
   return (
-    <div class="attendance-budget">
+    <div class="attendance-budget" tabIndex={-1}>
       <Margin stat={stat} />
       <button class="sv-rules" onClick={edit}>
         Правила и цель по предмету

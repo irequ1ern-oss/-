@@ -10,7 +10,7 @@ export function staticMotion(el: Element) {
 }
 
 const sources =
-  '.nt-action,.dir-card,.ny-change-shift,.pf-edit,.ny-placement,.room-content,.room-person,.ny-lesson,.cal-score,.ny-pulse,.dir-person';
+  '.goals-trigger,.goals-sim,.goal-open,.now-action,.settings-links button,.nt-action,.dir-card,.ny-change-shift,.pf-edit,.ny-placement,.room-content,.room-person,.ny-lesson,.cal-score,.ny-pulse,.dir-person';
 let tapped: HTMLElement | null = null;
 
 // Keep a pointer trigger for just this dispatch on browsers that don't focus tapped buttons.

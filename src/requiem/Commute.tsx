@@ -1,3 +1,4 @@
+import { TimeField } from './TimeField';
 import { useClock } from './useClock';
 import { RouteLine } from './RouteLine';
 import { useState } from 'preact/hooks';
@@ -143,8 +144,7 @@ export function DirectJourney({ d }: { d: Desk }) {
     <>
       <label class="nt-time">
         Время выхода домой
-        <input
-          type="time"
+        <TimeField
           value={release}
           onInput={(e) => setRelease(e.currentTarget.value)}
         />

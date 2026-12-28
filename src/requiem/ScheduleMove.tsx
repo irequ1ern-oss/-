@@ -1,3 +1,4 @@
+import { TimeField } from './TimeField';
 import { useEffect, useState } from 'preact/hooks';
 import { addDays } from '../core/time';
 import { DatePicker } from '../ui/DatePicker';
@@ -142,8 +143,7 @@ export function ScheduleMove({
         ) : (
           <label>
             Новое начало
-            <input
-              type="time"
+            <TimeField
               required
               value={start}
               onInput={(e) => time(e.currentTarget.value)}

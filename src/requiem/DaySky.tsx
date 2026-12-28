@@ -1,7 +1,8 @@
 import { ShiftBoard } from './ShiftBoard';
 import { ShiftLog } from './ShiftLog';
 import { Nightscape, type Light, type Sky } from './Nightscape';
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { staticMotion } from './motion';
 import { addDays } from '../core/time';
 import { Icon } from '../ui/Icon';
 import type { Desk } from './client';
@@ -19,6 +20,82 @@ function dayName(day: string) {
 export const untilBreakEnds = (first: string) =>
   'До ' + dayName(addDays(first, -1)) + ' включительно';
 
+// Move only the sky layers. The timetable and its swipe target stay fixed.
+function useSkyDepth() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const sky = ref.current,
+      hero = sky?.parentElement;
+    if (!sky || !hero) return;
+    const reduce = matchMedia(
+      '(prefers-reduced-motion: reduce), (update: slow)',
+    );
+    let frame = 0,
+      x = 0,
+      y = 0,
+      visible = true;
+    function draw() {
+      frame = 0;
+      if (!sky || !hero) return;
+      if (staticMotion(hero)) {
+        sky.style.removeProperty('--sky-x');
+        sky.style.removeProperty('--sky-y');
+        return;
+      }
+      const top = hero.getBoundingClientRect().top;
+      sky.style.setProperty('--sky-x', x.toFixed(1) + 'px');
+      sky.style.setProperty(
+        '--sky-y',
+        (y + Math.min(16, Math.max(0, -top) * 0.085)).toFixed(1) + 'px',
+      );
+    }
+    function refresh() {
+      if (!frame && visible && !document.hidden)
+        frame = requestAnimationFrame(draw);
+    }
+    function move(e: PointerEvent) {
+      if (
+        !e.isPrimary ||
+        e.pointerType === 'touch' ||
+        e.buttons ||
+        reduce.matches
+      )
+        return;
+      const b = hero!.getBoundingClientRect();
+      x = 10 * ((e.clientX - b.left) / b.width - 0.5);
+      y = 6 * ((e.clientY - b.top) / b.height - 0.5);
+      refresh();
+    }
+    function reset() {
+      x = y = 0;
+      refresh();
+    }
+    const observer =
+      typeof IntersectionObserver === 'undefined'
+        ? null
+        : new IntersectionObserver((entries) => {
+            visible = entries[0].isIntersecting;
+            sky.toggleAttribute('data-paused', !visible);
+            if (visible) refresh();
+          });
+    observer?.observe(hero);
+    hero.addEventListener('pointermove', move, { passive: true });
+    hero.addEventListener('pointerleave', reset);
+    window.addEventListener('scroll', refresh, { passive: true });
+    reduce.addEventListener('change', reset);
+    refresh();
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+      hero.removeEventListener('pointermove', move);
+      hero.removeEventListener('pointerleave', reset);
+      window.removeEventListener('scroll', refresh);
+      reduce.removeEventListener('change', reset);
+    };
+  }, []);
+  return ref;
+}
+
 export function DaySky({
   light,
   sky,
@@ -28,8 +105,9 @@ export function DaySky({
   sky: Sky;
   live: boolean;
 }) {
+  const depth = useSkyDepth();
   return (
-    <div class="ny-sky" aria-hidden="true">
+    <div ref={depth} class="ny-sky" aria-hidden="true">
       <Nightscape feature={live ? 'live' : 'day'} light={light} sky={sky} />
       {!live && <span class="ny-comet" />}
     </div>

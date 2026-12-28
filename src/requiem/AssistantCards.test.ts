@@ -83,6 +83,8 @@ describe('Карточки личного чата', () => {
           subject: 'history',
           target: 80,
           percent: 61,
+          total: 100,
+          attended: 61,
         } as Desk['stats'][number],
       ],
     });

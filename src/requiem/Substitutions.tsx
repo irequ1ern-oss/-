@@ -50,11 +50,6 @@ export function Substitutions({
   ]
     .filter(Boolean)
     .join(' · ');
-  const date = new Date(d.date + 'T12:00Z').toLocaleDateString('ru-RU', {
-    day: 'numeric',
-    month: 'long',
-    timeZone: 'Europe/Moscow',
-  });
   return (
     <>
       <button
@@ -70,70 +65,84 @@ export function Substitutions({
         <aside class="ptk-reminder">
           <Icon name="bell" size={18} />
           <div>
-            <strong>После занятий{d.lessons.length > 0 && ' · ' + d.lessons.at(-1)?.end}</strong>
+            <strong>
+              После занятий
+              {d.lessons.length > 0 && ' · ' + d.lessons.at(-1)?.end}
+            </strong>
             <div>{data.reminder}</div>
           </div>
         </aside>
       )}
-      {open && (
-        <Sheet title={'Замены · ' + date} close={() => toggle(false)}>
-          <div class="ptk-sheet">
-            {data.changes.map((change) => {
-              const lesson = d.lessons.find((l) => l.start === change.start);
-              const old = change.previous && d.subjects[change.previous]?.short;
-              return (
-                <div key={change.start} class="ptk-row">
-                  <time>
-                    {change.start}
-                    <small>{change.number}-й урок</small>
-                  </time>
-                  <div>
-                    <div class="ptk-diff">
-                      {old && change.previous !== change.subject && (
-                        <>
-                          <span>{old}</span>
-                          <Icon name="arrow-right" size={15} />
-                        </>
-                      )}
-                      <strong>{lesson?.title ?? 'Отмена'}</strong>
-                      {(!old || change.previous === change.subject) && (
-                        <em>{changeLabel(change)}</em>
-                      )}
-                    </div>
-                    {lesson && (
-                      <small>
-                        {[lesson.teacher, roomLabel(lesson.room)]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </small>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-            <footer>
-              {data.url ? (
-                <a href={data.url} target="_blank" rel="noopener noreferrer">
-                  Лист ПТК <Icon name="arrow-square-out" size={15} />
-                </a>
-              ) : (
-                <small>Лист замен от куратора</small>
-              )}
-              <small>
-                Обновлено{' '}
-                {new Date(data.updated).toLocaleString('ru-RU', {
-                  day: '2-digit',
-                  month: '2-digit',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                  timeZone: 'Europe/Moscow',
-                })}{' '}
-                мск
-              </small>
-            </footer>
-          </div>
-        </Sheet>
-      )}
+      {open && <ChangesSheet d={d} close={() => toggle(false)} />}
     </>
+  );
+}
+
+export function ChangesSheet({ d, close }: { d: Desk; close: () => void }) {
+  const data = d.substitutions;
+  if (!data?.changes.length) return null;
+  const date = new Date(d.date + 'T12:00Z').toLocaleDateString('ru-RU', {
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'Europe/Moscow',
+  });
+  return (
+    <Sheet title={'Замены · ' + date} close={close}>
+      <div class="ptk-sheet">
+        {data.changes.map((change) => {
+          const lesson = d.lessons.find((l) => l.start === change.start);
+          const old = change.previous && d.subjects[change.previous]?.short;
+          return (
+            <div key={change.start} class="ptk-row">
+              <time>
+                {change.start}
+                <small>{change.number}-й урок</small>
+              </time>
+              <div>
+                <div class="ptk-diff">
+                  {old && change.previous !== change.subject && (
+                    <>
+                      <span>{old}</span>
+                      <Icon name="arrow-right" size={15} />
+                    </>
+                  )}
+                  <strong>{lesson?.title ?? 'Отмена'}</strong>
+                  {(!old || change.previous === change.subject) && (
+                    <em>{changeLabel(change)}</em>
+                  )}
+                </div>
+                {lesson && (
+                  <small>
+                    {[lesson.teacher, roomLabel(lesson.room)]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </small>
+                )}
+              </div>
+            </div>
+          );
+        })}
+        <footer>
+          {data.url ? (
+            <a href={data.url} target="_blank" rel="noopener noreferrer">
+              Лист ПТК <Icon name="arrow-square-out" size={15} />
+            </a>
+          ) : (
+            <small>Лист замен от куратора</small>
+          )}
+          <small>
+            Обновлено{' '}
+            {new Date(data.updated).toLocaleString('ru-RU', {
+              day: '2-digit',
+              month: '2-digit',
+              hour: '2-digit',
+              minute: '2-digit',
+              timeZone: 'Europe/Moscow',
+            })}{' '}
+            мск
+          </small>
+        </footer>
+      </div>
+    </Sheet>
   );
 }

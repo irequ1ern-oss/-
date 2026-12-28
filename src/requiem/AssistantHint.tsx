@@ -1,3 +1,4 @@
+import { belowGoal } from './attendanceProjection';
 import { useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
 import { toMinutes, type Clock } from '../core/time';
@@ -59,7 +60,7 @@ export function hintFor(d: Desk, clock: Clock) {
   for (const l of d.lessons) {
     if (toMinutes(l.end) <= clock.minutes) continue;
     const s = d.stats.find((stat) => stat.subject === l.subject);
-    if (s && s.percent !== null && s.percent < s.target)
+    if (s && belowGoal(s))
       return {
         key: 'risk' + l.subject,
         icon: 'trend-up',

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { attendanceProjection, currentMargin } from './attendanceProjection';
+import {
+  attendanceProjection,
+  currentMargin,
+  rankGoals,
+} from './attendanceProjection';
 describe('Моделирование резерва посещаемости', () => {
   it('отделяет запас на болезнь от допуска по цели', () => {
     expect(attendanceProjection(8, 10, 10, 2, 80, 1)).toMatchObject({
@@ -70,4 +74,22 @@ describe('Личная цель без заданного остатка', () =>
       available: 0,
     });
   });
+});
+
+it('сравнивает дисциплины по точному отклонению от личной цели и не считает пустой журнал нулём', () => {
+  const entries = [
+    { attended: 0, total: 0, target: 100 },
+    { attended: 5, total: 10, target: 50 },
+    { attended: 1599, total: 2000, target: 80 },
+    { attended: 30, total: 45, target: 90 },
+  ];
+  const order = rankGoals(entries);
+  expect(order.map((x) => x.stat)).toEqual([
+    entries[3],
+    entries[2],
+    entries[1],
+    entries[0],
+  ]);
+  expect(order.map((x) => x.below)).toEqual([true, true, false, false]);
+  expect(order[3].gap).toBeNull();
 });

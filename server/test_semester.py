@@ -12,7 +12,7 @@ from .calendar import MSK, lessons
 from .calendar_view import calendar_period
 from .db import migrate, transaction, records
 from .engine import group, academic, PRESETS, simulate
-from .workspace import Change, save_change
+from .workspace import Change, save_change, next_exam
 from .rankings import board
 from .semester import placement
 
@@ -41,6 +41,16 @@ class SemesterTests(unittest.TestCase):
                 self.assertEqual(len(lessons(db,day)),7)
                 self.assertFalse(lessons(db,date(2027,1,14)))
 
+    def test_home_exam_respects_horizon_group_and_replaced_days(self):
+        with transaction(True) as db:
+            self.assertIsNone(next_exam(db, date(2026, 12, 18)))
+            self.assertEqual(next_exam(db, date(2026, 12, 19))["date"], "2026-12-22")
+            self.assertEqual(next_exam(db, date(2026, 12, 22))["date"], "2026-12-24")
+            db.execute("INSERT INTO public_calendar VALUES('2026-12-22',1,'[]','now')")
+            self.assertIsNone(next_exam(db, date(2026, 12, 19)))
+            with patch.dict(os.environ, NYX_PTK_GROUP=""):
+                self.assertIsNone(next_exam(db, date(2026, 12, 22)))
+
     def test_calendar_boundaries(self):
         close_days(1, date(2027,1,18))
         with transaction() as db:
@@ -52,6 +62,23 @@ class SemesterTests(unittest.TestCase):
             self.assertEqual(placement(db,2)["shift"], "")
             self.assertIn("каникулы",facts(db,1,datetime(2026,12,26,tzinfo=MSK))[0])
             self.assertIn("уточняется",facts(db,1,datetime(2027,1,12,tzinfo=MSK))[0])
+
+    def test_goal_shortcut_uses_only_valid_losses_under_personal_rules(self):
+        base = dict(date="2026-12-23", subject="math", start="09:00", end="09:45")
+        g = group([
+            dict(kind="attendance", id=str(i), schedule_conflict=i == 3,
+                 data=dict(base, start=f"09:0{i}", status=status, minutes_present=12))
+            for i, status in enumerate(["partial", "late", "excused", "absent"])
+        ])
+        profile = dict(subject="math", unit="minute")
+        g["subject"].append(profile)
+        def loss():
+            return academic(g, "math", date(2026, 12, 24), PRESETS["Balance"])["last_loss"]
+        self.assertEqual(loss(), dict(date="2026-12-23", start="09:00", status="partial"))
+        profile["late_rule"] = "miss"
+        self.assertEqual(loss()["start"], "09:01")
+        profile.update(unit="lesson", late_rule="omit")
+        self.assertIsNone(loss())
 
     def test_stale_auto_marks_and_new_stats(self):
         close_days(1,date(2027,1,12))
@@ -68,6 +95,7 @@ class SemesterTests(unittest.TestCase):
             g = group(rows)
             st = PRESETS["Balance"]
             self.assertEqual(academic(g,s,date(2027,1,13),st)["percent"],100)
+            self.assertIsNone(academic(g,s,date(2027,1,13),st)["last_loss"])
             self.assertEqual(academic(g,s,date(2026,12,25),st)["percent"],0)
             day = date(2027,1,12)
             self.assertIsNone(simulate(g,day,lessons(db,day),["10:00"],st)["impacts"][0]["before"])
