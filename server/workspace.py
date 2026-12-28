@@ -1,4 +1,4 @@
-from . import semester
+from . import semester, diary, shift_routes
 import hashlib
 import json
 from collections import Counter
@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from typing import Any, Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import Field, ValidationError
 
 from .substitutions import bulletin, changed_week
@@ -46,6 +46,7 @@ class Change(Model):
     version: int = Field(ge=0)
     data: dict[str, Any] | None
     restore_auto: bool = False
+    photo: str | None = Field(default=None, max_length=640000)
 
 
 class Batch(Model):
@@ -61,6 +62,8 @@ def reject(msg):
 
 def save_change(db, uid, change, *, restore_history=False):
     kind, key, version = change.kind, change.id, change.version
+    if change.photo is not None and (kind != "shift_log" or not change.data):
+        reject("Фото доступно только внутри дневника")
     cls = MODELS.get(kind)
     if not cls:
         reject("Неизвестный тип записи")
@@ -107,6 +110,16 @@ def save_change(db, uid, change, *, restore_history=False):
         reject("Неизвестный предмет")
     if kind == "subject" and data["subject"] != key:
         reject("Предмету соответствует одна карточка")
+    if kind == "shift_ride":
+        if key != data["date"] + "." + data["direction"]:
+            reject("Проверь дату поездки")
+        if not restore_history:
+            day = date.fromisoformat(data["date"])
+            plan = semester.placement(db, uid, with_route=True)
+            choices = shift_routes.routes(group(records(db, uid)), day, plan)[data["direction"]]
+            if not any(t["id"] == data["trip"] and (data["after"] is None or t["latest"] >= data["after"])
+                       for t in choices):
+                raise HTTPException(409, "Рейс изменился. Обнови расписание.")
     if kind == "shift_log":
         shift_day = date.fromisoformat(data["date"])
         instant = school_now()
@@ -212,6 +225,8 @@ def save_change(db, uid, change, *, restore_history=False):
         (uid, kind, key, version + 1, json.dumps(data, ensure_ascii=False), now(),
          kind == "attendance" and change.restore_auto and data["status"] == "absent"),
     )
+    if change.photo is not None:
+        diary.photo(db, uid, key, change.photo)
     detail = dict(kind=kind, id=key, version=version + 1)
     if kind == "attendance":
         detail.update(before=prior["status"] if prior else None, after=data["status"])
@@ -317,6 +332,17 @@ def workspace(day: date | None = None, user=Depends(current), schema_revision: s
         g = group(rows)
         ls = lessons(db, day)
         term = semester.describe(db, user["id"], day, ls, schedule_from=today)
+        if term:
+            plan = term["plan"]
+            term["planned"] = semester.planned_days(db, plan)
+            term["routes"] = {}
+            dates = set(term["upcoming"][:1])
+            if term["status"] == "practice":
+                dates.add(str(day))
+            for when in dates:
+                choices = shift_routes.routes(g, date.fromisoformat(when), plan)
+                leave, back = shift_routes.timing(plan, choices)
+                term["routes"][when] = dict(choices, leave=leave, back=back)
         selected = (g["layout"] or [{}])[0].get("strategy", "Balance")
         strategy = strategy_for(g, selected)
         catalog = subjects(db)
@@ -338,6 +364,7 @@ def workspace(day: date | None = None, user=Depends(current), schema_revision: s
             date=str(day),
             today=str(today),
             records=rows,
+            photo_days=[r[0] for r in db.execute("SELECT day FROM shift_photos WHERE user_id=?", (user["id"],))],
             subjects=catalog,
             lessons=ls,
             semester=term,
@@ -682,3 +709,28 @@ def update_subject(form: PublicSubject, user=Depends(catalog_editor)):
         )
         audit(db, user["id"], "catalog", dict(id=form.id, previous=before))
     return {"saved": True}
+
+
+@router.get("/diary/photo/{day}")
+def diary_photo(day: date, username: str, user=Depends(current)):
+    with transaction() as db:
+        row = db.execute("SELECT jpeg FROM shift_photos WHERE user_id=? AND day=?",
+                         (user["id"], str(day))).fetchone()
+        if not row or user["username"] != username:
+            raise HTTPException(404, "Фото не найдено.")
+        return Response(content=row[0], media_type="image/jpeg",
+                        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+
+
+class DiaryExport(Model):
+    username: str
+
+
+@router.post("/diary/export")
+def diary_export(form: DiaryExport, user=Depends(current)):
+    if form.username != user["username"]:
+        raise HTTPException(409, "Аккаунт изменился. Обнови страницу.")
+    with transaction() as db:
+        content = diary.document(db, user["id"], user["username"])
+    return Response(content, media_type="application/octet-stream", headers={
+        "Content-Disposition": 'attachment; filename="NYX-Practice.html"', "Cache-Control": "private, no-store"})

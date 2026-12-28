@@ -36,7 +36,8 @@ def placement(db, uid, *, with_route=False):
     if row:
         plan = json.loads(row[0])
         if not with_route:
-            for key in ("to_site", "from_site", "route_note"):
+            for key in ("to_site", "from_site", "route_note", "rail", "ready_minutes", "site_minutes",
+                        "home_minutes", "margin", "boarding"):
                 plan.pop(key, None)
         return plan
     # A preference belongs only to the configured owner, never to the group.
@@ -111,3 +112,23 @@ def personal_events(info, events):
                  **({"start": start} if start else {}),
                  note=label + (". По личному графику." if start else ". Время уточняется.") +
                       " До публикации уроков пропуски не начисляются.")]
+
+
+def planned_days(db, plan):
+    """Count only known shifts. Open-ended calendars have no invented denominator."""
+    if not plan.get("until") or not plan.get("days"):
+        return None
+    from .calendar import base_day
+    start = date.fromisoformat(plan.get("since") or FIRST)
+    end = date.fromisoformat(plan["until"])
+    span = (end - start).days
+    if not 0 <= span <= 366:
+        return None
+    published = {r[0] for r in db.execute(
+        "SELECT date FROM public_calendar WHERE date BETWEEN ? AND ?", (str(start), str(end)))}
+    result = []
+    for i in range(span + 1):
+        day = start + timedelta(days=i)
+        if str(day) not in published and status(day, base_day(day), None, plan) == "practice":
+            result.append(str(day))
+    return result

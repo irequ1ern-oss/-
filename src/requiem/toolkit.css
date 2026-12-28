@@ -148,17 +148,9 @@
 .nt-route-top{padding-bottom:.86rem;border-bottom:1px solid var(--line);font-size:.95rem}
 .nt-route-top b{margin-left:auto;text-align:right;font-size:1.13rem;letter-spacing:-.04em;font-weight:550}
 .nt-route-top svg,.nt-route-top b{color:var(--rose)}
-.nt-route ol,.nt-history{padding:0;margin:1.35rem 0 0;list-style:none}
-.nt-route li{position:relative;display:grid;grid-template-columns:4.7rem 12px minmax(0,1fr);align-items:start;gap:.76rem;min-height:3.58rem;font-size:.96rem;line-height:1.45;overflow-wrap:anywhere}
+.nt-history{padding:0;margin:1.35rem 0 0;list-style:none}
 .nt-route time,.nt-slots time,.nt-picker time,.nt-history time{font-variant-numeric:tabular-nums;color:#e5c4d2}
-.nt-route li>span{padding-bottom:1.15rem}
-.nt-route li:last-child{min-height:0}
-.nt-route li:last-child>span{padding-bottom:.35rem}
 .nt-route small{display:block;font-size:.82rem;margin-top:.17rem}
-.nt-route li>i{position:relative;width:10px;height:10px;border:2px solid #996477;background:#29131e;border-radius:50%;margin-top:6px}
-.nt-route li:not(:last-child)::before{position:absolute;content:"";top:11px;bottom:-11px;width:1px;left:calc(5.46rem + 4px);background:#bb829755}
-.nt-route li[data-next=true] time{color:var(--rose);font-weight:630}
-.nt-route li[data-next=true]>i{background:#ffcbda;border-color:#ffe3e8;box-shadow:0 0 0 5px #f563922b,0 0 14px #ff6a92ac}
 .nt-route p{border-top:1px solid var(--line);padding-top:.78rem;margin-top:.9rem}
 .nt-route p b{color:var(--ink)}
 /* Selection and history sheets */
@@ -205,8 +197,6 @@
 @media(max-width:359px){
  .rq-shell .nt-day-actions button.nt-action{font-size:.83rem;padding-inline:.46rem}
  .rq-shell .nt-summary button.nt-primary{padding-inline:.6rem}
- .nt-route li{gap:.52rem;grid-template-columns:4.15rem 12px minmax(0,1fr)}
- .nt-route li:not(:last-child)::before{left:calc(4.67rem + 4px)}
  .nt-summary{gap:.75rem}
 }
 @media(prefers-reduced-motion:no-preference) and (update:fast) {
@@ -242,10 +232,5 @@
   .rq-shell:not(.still) .nt-tile:nth-child(3) .nt-etching{animation-delay:65ms}
   .rq-shell:not(.still) .nt-tile:nth-child(4) .nt-etching{animation-delay:95ms}
   .rq-shell:not(.still) .nt-pin[data-on=true]{animation:ny-pick .2s var(--ease-ios)}
-  .rq-shell:not(.still) .nt-route li{animation:ny-reveal .22s var(--ease-ios) backwards}
-  .rq-shell:not(.still) .nt-route li:nth-child(2){animation-delay:40ms}
-  .rq-shell:not(.still) .nt-route li:nth-child(3){animation-delay:80ms}
-  .rq-shell:not(.still) .nt-route li:nth-child(4){animation-delay:120ms}
-  .rq-shell:not(.still) .nt-route li:nth-child(5){animation-delay:160ms}
 }
 @keyframes nt-appear{from{transform:translateY(6px) scale(.93);opacity:0}}

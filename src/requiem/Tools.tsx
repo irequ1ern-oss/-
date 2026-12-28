@@ -1,10 +1,12 @@
 import { TimeField } from './TimeField';
 import { Icon } from '../ui/Icon';
-import { ToolArt } from './ToolArt';
+import { departures } from './HomeJourney';
+import { timeLabel } from './daily';
+import { Panorama, ShiftJourney } from './Journey';
 import { duration } from './HomeJourney';
 import { toMinutes } from '../core/time';
 import { useClock } from './useClock';
-import { RouteLine, PlacementTrip, stopsFor } from './RouteLine';
+import { RouteLine, stopsFor } from './RouteLine';
 import { CommuteSettings, DirectJourney, commute } from './Commute';
 import { DatePicker } from '../ui/DatePicker';
 import { useEffect, useState } from 'preact/hooks';
@@ -175,6 +177,7 @@ export function ArchiveList({
   );
 }
 export function Transit({
+  select,
   practice,
   reminders,
   d,
@@ -182,6 +185,7 @@ export function Transit({
   run,
   reload,
 }: {
+  select: (date: string) => void;
   practice: () => void;
   reminders: () => void;
   d: Desk;
@@ -190,45 +194,61 @@ export function Transit({
   reload: () => Promise<void>;
 }) {
   const route = commute(d);
+  const clock = useClock();
+  const { toCollege, home } = departures(d, clock);
+  const leaving =
+    toCollege != null && toCollege >= clock.minutes ? toCollege : home;
   const placement = d.semester?.status === 'practice';
   const setup = !route.scheduled && typeof route.outbound !== 'number';
   const [expanded, toggle] = useState(setup);
   return (
     <div class="nt-panel v7-transit">
-      <header class="v7-trip">
-        <ToolArt id="transit" prefix="trip" />
-        <small>
-          {placement
-            ? 'Практика'
-            : route.scheduled
-              ? 'Расписание транспорта'
-              : setup
-                ? 'Дорога домой'
-                : 'Время в пути'}
-        </small>
-        <strong>
-          {placement
-            ? d.semester?.plan.title || 'Маршрут'
-            : route.scheduled
-              ? d.date.split('-').reverse().join('.')
-              : typeof route.outbound === 'number'
-                ? duration(route.outbound)
-                : 'Твой маршрут'}
-        </strong>
-        <span>
-          {placement
-            ? 'Смена ' + (d.semester?.plan.shift || 'не выбрана')
-            : route.scheduled
-              ? 'Подбор рейсов к занятиям'
-              : typeof route.inbound === 'number'
-                ? 'До учёбы · ' + duration(route.inbound)
-                : 'Выбери способ расчёта'}
-        </span>
-      </header>
-      {d.semester?.status === 'practice' ? (
-        <PlacementTrip d={d} />
+      {placement ? (
+        <ShiftJourney
+          d={d}
+          reload={reload}
+          configure={practice}
+          add={(way) =>
+            edit('trip', undefined, { date: d.date, direction: way })
+          }
+        />
       ) : (
         <>
+          <Panorama
+            day={d.date}
+            leave={leaving}
+            title={route.scheduled ? 'Расписание транспорта' : 'Дорога домой'}
+            value={
+              route.scheduled
+                ? d.date.slice(5).split('-').reverse().join('.')
+                : typeof route.outbound === 'number'
+                  ? duration(route.outbound)
+                  : 'Твой маршрут'
+            }
+            detail={
+              leaving != null &&
+              d.date === clock.date &&
+              leaving >= clock.minutes
+                ? (leaving === toCollege ? 'Из дома в ' : 'Домой в ') +
+                  timeLabel(d.date, leaving)
+                : route.scheduled
+                  ? 'Подбор рейсов к занятиям'
+                  : typeof route.inbound === 'number'
+                    ? 'До учёбы · ' + duration(route.inbound)
+                    : 'Выбери способ расчёта'
+            }
+          />
+          {d.semester?.upcoming?.[0] && (
+            <button
+              class="v7-cross sp-next"
+              onClick={() => select(d.semester!.upcoming![0])}
+            >
+              <Icon name="factory" size={20} />
+              На практику ·{' '}
+              {d.semester.upcoming[0].slice(5).split('-').reverse().join('.')}
+              <Icon name="caret-right" size={15} />
+            </button>
+          )}
           {route.scheduled ? (
             <ScheduledTransit d={d} edit={edit} run={run} reload={reload} />
           ) : (
@@ -243,6 +263,9 @@ export function Transit({
             <CommuteSettings d={d} reload={reload} />
           </details>
         </>
+      )}
+      {placement && d.semester?.plan.rail && (
+        <TripLibrary d={d} edit={edit} run={run} reload={reload} />
       )}
       {placement && (
         <button class="v7-cross" onClick={practice}>
@@ -278,13 +301,6 @@ function ScheduledTransit({
     (d.date === now.date
       ? hm(Math.max(end ? toMinutes(end) : 0, now.minutes))
       : (end ?? '00:00'));
-  const [source, setSource] = useState<{
-    enabled: boolean;
-    updated: string | null;
-  } | null>(null);
-  useEffect(() => {
-    run(async () => setSource(await api('transit/source')));
-  }, [d]);
   const [failed, fail] = useState(false),
     [retry, again] = useState(0);
   const [result, show] = useState<{
@@ -340,13 +356,13 @@ function ScheduledTransit({
       ) : train ? (
         <RouteLine day={d.date} stops={stopsFor(d, train, toMinutes(release))}>
           <p>
-            Выйти не позднее <b>{hm(train.latest)}</b>
+            Выйти не позднее <b>{timeLabel(d.date, train.latest)}</b>
             {train.tight ? ' · запас до посадки минимальный' : ''}
           </p>
           {result.fallback ? (
             <small>
-              Следующий рейс в {hm(result.fallback.dep)}, прибытие в{' '}
-              {hm(result.fallback.arr)}.
+              Следующий рейс в {timeLabel(d.date, result.fallback.dep)},
+              прибытие в {timeLabel(d.date, result.fallback.arr)}.
             </small>
           ) : (
             <small>Это последний подходящий рейс в расписании.</small>
@@ -361,7 +377,14 @@ function ScheduledTransit({
           <p>
             {result.inbound.leave === null
               ? 'Укажи время до посадки, чтобы узнать время выхода.'
-              : 'Из дома в ' + hm(result.inbound.leave) + '.'}{' '}
+              : 'Из дома в ' +
+                timeLabel(d.date, result.inbound.leave) +
+                '.' +
+                (commute(d).ready
+                  ? ' Подъём в ' +
+                    timeLabel(d.date, result.inbound.leave - commute(d).ready) +
+                    '.'
+                  : '')}{' '}
             Рейс № {result.inbound.number}, прибытие в {hm(result.inbound.arr)}.
             На учёбе в {hm(result.inbound.college)}.
           </p>
@@ -382,85 +405,7 @@ function ScheduledTransit({
       >
         Настроить пересадки
       </button>
-      <details class="nt-disclosure">
-        <summary>Рейсы и импорт</summary>
-        <section class="rq-card">
-          <h2>Импорт рейсов</h2>
-          {source?.enabled && (
-            <button
-              onClick={() =>
-                run(async () => {
-                  await api('transit/refresh', {});
-                  await reload();
-                })
-              }
-            >
-              Обновить из источника
-            </button>
-          )}
-          <small>
-            {source?.updated
-              ? 'Последнее обновление источника · ' + source.updated
-              : 'Подключено ручное расписание'}
-          </small>
-          <p>
-            Файл JSON с массивом рейсов. Дата и направление указываются для
-            каждого рейса.
-          </p>
-          <div class="inline">
-            <button
-              onClick={() =>
-                download(
-                  'trips.json',
-                  JSON.stringify(
-                    d.records
-                      .filter((r) => r.kind === 'trip')
-                      .map((r) => r.data),
-                    null,
-                    2,
-                  ),
-                )
-              }
-            >
-              Экспорт рейсов
-            </button>
-            <label class="file">
-              Выбрать JSON
-              <input
-                type="file"
-                accept=".json"
-                onChange={(e) => {
-                  const f = e.currentTarget.files?.[0];
-                  if (f)
-                    run(async () => {
-                      if (f.size > 500000) throw Error('Слишком большой файл');
-                      const data = JSON.parse(await f.text());
-                      const batch = Array.isArray(data)
-                        ? { trips: data }
-                        : data;
-                      if (!Array.isArray(batch?.trips) || !batch.trips.length)
-                        throw Error('Нужен непустой список рейсов');
-                      await api('trips/import', batch);
-                      await reload();
-                    });
-                }}
-              />
-            </label>
-          </div>
-          <small>
-            Поля: date, direction (out / in), number, departure, arrival,
-            overnight. Импорт обновляет совпадающий номер на ту же дату и
-            направление.
-          </small>
-        </section>
-        <ArchiveList
-          d={d}
-          kinds={['trip']}
-          edit={edit}
-          run={run}
-          reload={reload}
-        />
-      </details>
+      <TripLibrary d={d} edit={edit} run={run} reload={reload} />
     </>
   );
 }
@@ -627,5 +572,102 @@ export function AdminCatalog({
       </form>
       {msg && <p>{msg}</p>}
     </section>
+  );
+}
+
+function TripLibrary({
+  d,
+  edit,
+  run,
+  reload,
+}: {
+  d: Desk;
+  edit: Edit;
+  run: Runner;
+  reload: () => Promise<void>;
+}) {
+  const [source, setSource] = useState<{
+    enabled: boolean;
+    updated: string | null;
+  } | null>(null);
+  useEffect(() => {
+    run(async () => setSource(await api('transit/source')));
+  }, [d]);
+  return (
+    <details class="nt-disclosure">
+      <summary>Рейсы и импорт</summary>
+      <section class="rq-card">
+        <h2>Импорт рейсов</h2>
+        {source?.enabled && (
+          <button
+            onClick={() =>
+              run(async () => {
+                await api('transit/refresh', {});
+                await reload();
+              })
+            }
+          >
+            Обновить из источника
+          </button>
+        )}
+        <small>
+          {source?.updated
+            ? 'Последнее обновление источника · ' + source.updated
+            : 'Подключено ручное расписание'}
+        </small>
+        <p>
+          Файл JSON с массивом рейсов. Дата и направление указываются для
+          каждого рейса.
+        </p>
+        <div class="inline">
+          <button
+            onClick={() =>
+              download(
+                'trips.json',
+                JSON.stringify(
+                  d.records.filter((r) => r.kind === 'trip').map((r) => r.data),
+                  null,
+                  2,
+                ),
+              )
+            }
+          >
+            Экспорт рейсов
+          </button>
+          <label class="file">
+            Выбрать JSON
+            <input
+              type="file"
+              accept=".json"
+              onChange={(e) => {
+                const f = e.currentTarget.files?.[0];
+                if (f)
+                  run(async () => {
+                    if (f.size > 500000) throw Error('Слишком большой файл');
+                    const data = JSON.parse(await f.text());
+                    const batch = Array.isArray(data) ? { trips: data } : data;
+                    if (!Array.isArray(batch?.trips) || !batch.trips.length)
+                      throw Error('Нужен непустой список рейсов');
+                    await api('trips/import', batch);
+                    await reload();
+                  });
+              }}
+            />
+          </label>
+        </div>
+        <small>
+          Поля файла — date, direction (out / in), number, departure, arrival,
+          overnight. Импорт обновляет совпадающий номер на ту же дату и
+          направление.
+        </small>
+      </section>
+      <ArchiveList
+        d={d}
+        kinds={['trip']}
+        edit={edit}
+        run={run}
+        reload={reload}
+      />
+    </details>
   );
 }

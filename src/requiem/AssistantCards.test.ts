@@ -67,6 +67,8 @@ describe('Карточки личного чата', () => {
       title: 'На практику · 13:00',
       target: 'desk',
     });
+    d.semester!.plan.rail = true;
+    expect(hintFor(d, clockAt(date, '12:42'))?.target).toBe('transit');
     d.semester!.plan.start = null;
     expect(hintFor(d, clockAt(date, '12:42'))).toBeNull();
   });

@@ -30,17 +30,20 @@ function readData(raw: Blob) {
     reader.readAsDataURL(raw);
   });
 }
-export async function uploadFor(file: File): Promise<Upload> {
+export async function uploadFor(file: File, diary = false): Promise<Upload> {
   if (!file.size) throw Error('Файл пуст.');
   let name = file.name;
   let content: Blob = file;
-  if (/\.(png|jpe?g|webp)$/i.test(name)) {
+  if (diary || /\.(png|jpe?g|webp)$/i.test(name)) {
     if (file.size > 20 * mb) throw Error('Выбери фото до 20 МБ.');
     const image = await createImageBitmap(file).catch(() => {
       throw Error('Не удалось открыть фото. Выбери другое.');
     });
     try {
-      const scale = Math.min(1, 2400 / Math.max(image.width, image.height));
+      const scale = Math.min(
+        1,
+        (diary ? 1280 : 2400) / Math.max(image.width, image.height),
+      );
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(image.width * scale));
       canvas.height = Math.max(1, Math.round(image.height * scale));
@@ -57,8 +60,11 @@ export async function uploadFor(file: File): Promise<Upload> {
             q,
           ),
         );
-      content = await jpeg(0.89);
-      if (content.size > 3 * mb) content = await jpeg(0.68);
+      content = await jpeg(diary ? 0.82 : 0.89);
+      if (content.size > (diary ? 480000 : 3 * mb)) content = await jpeg(0.68);
+      if (diary && content.size > 480000) content = await jpeg(0.48);
+      if (diary && content.size > 480000)
+        throw Error('Снимок слишком большой. Выбери другое фото.');
       name = name.replace(/\.[^.]+$/, '.jpg');
     } finally {
       image.close();

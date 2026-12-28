@@ -173,7 +173,7 @@ export function Inbox({
       title: title + ' · выход в ' + point.label,
       detail:
         point.offset === 0 ? note : point.day.split('-').reverse().join('.'),
-      open: practice ? () => journal(d.date) : travel,
+      open: travel,
       elapsed: d.date === clock.date && ahead < 0,
     });
   }

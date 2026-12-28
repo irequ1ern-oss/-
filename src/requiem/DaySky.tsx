@@ -1,5 +1,5 @@
 import { ShiftBoard } from './ShiftBoard';
-import { ShiftLog } from './ShiftLog';
+import { ShiftLog, ShiftDiary } from './ShiftLog';
 import { Nightscape, type Light, type Sky } from './Nightscape';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { staticMotion } from './motion';
@@ -115,6 +115,7 @@ export function DaySky({
 }
 
 export function TermPanel({
+  travel,
   d,
   term,
   reload,
@@ -123,6 +124,7 @@ export function TermPanel({
 }: {
   d: Desk;
   term: NonNullable<Desk['semester']>;
+  travel?: () => void;
   reload: () => Promise<void>;
   summary: boolean;
   select: (date: string) => void;
@@ -143,10 +145,10 @@ export function TermPanel({
     >
       {!summary && <h2>{holiday ? 'Каникулы' : dayName(d.date)}</h2>}
       {!summary && holiday && <p>{untilBreakEnds(first)}</p>}
-      {practice && <ShiftLog d={d} reload={reload} />}
       {upcoming ? (
         <ShiftBoard
           d={d}
+          travel={travel}
           term={term}
           select={select}
           summary={summary}
@@ -154,6 +156,10 @@ export function TermPanel({
         />
       ) : (
         <p>Пока расписание не опубликовано, пропуски не начисляются.</p>
+      )}
+      {practice && <ShiftLog d={d} reload={reload} />}
+      {(practice || d.records.some((r) => r.kind === 'shift_log')) && (
+        <ShiftDiary d={d} reload={reload} />
       )}
       {!practice && (
         <button

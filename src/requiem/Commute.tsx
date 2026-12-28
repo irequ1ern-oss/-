@@ -1,4 +1,5 @@
 import { TimeField } from './TimeField';
+import { timeLabel } from './daily';
 import { useClock } from './useClock';
 import { RouteLine } from './RouteLine';
 import { useState } from 'preact/hooks';
@@ -23,6 +24,7 @@ export function commute(d: Pick<Desk, 'records'>) {
     : d.records.some((r) => r.kind === 'trip' || r.kind === 'travel');
   return {
     entry,
+    ready: Number(entry?.data.ready_minutes ?? 0),
     scheduled,
     inbound: entry?.data.inbound_minutes,
     outbound: entry?.data.outbound_minutes,
@@ -39,6 +41,7 @@ export function CommuteSettings({
   const route = commute(d);
   const [version, advance] = useState(route.entry?.version ?? 0);
   const [mode, setMode] = useState(route.scheduled ? 'scheduled' : 'duration');
+  const [ready, setReady] = useState(String(route.ready || ''));
   const [incoming, setIncoming] = useState(String(route.inbound ?? ''));
   const [outgoing, setOutgoing] = useState(String(route.outbound ?? ''));
   const [busy, setBusy] = useState(false),
@@ -60,6 +63,7 @@ export function CommuteSettings({
                 version,
                 data: {
                   mode,
+                  ready_minutes: Number(ready),
                   inbound_minutes: incoming === '' ? null : Number(incoming),
                   outbound_minutes: outgoing === '' ? null : Number(outgoing),
                 },
@@ -119,6 +123,19 @@ export function CommuteSettings({
       ) : (
         <p>После сохранения можно добавить отправления и время до остановки.</p>
       )}
+      <label>
+        На сборы перед учёбой, мин
+        <input
+          type="number"
+          step={1}
+          min={0}
+          max={240}
+          inputMode="numeric"
+          placeholder="Например, 40"
+          value={ready}
+          onInput={(e) => setReady(e.currentTarget.value)}
+        />
+      </label>
       <button class="primary" disabled={busy}>
         Сохранить маршрут
       </button>
@@ -127,7 +144,7 @@ export function CommuteSettings({
   );
 }
 export function DirectJourney({ d }: { d: Desk }) {
-  const { inbound, outbound } = commute(d);
+  const { inbound, outbound, ready } = commute(d);
   const now = useClock();
   const [picked, setRelease] = useState<string>();
   const last = d.lessons.at(-1)?.end;
@@ -170,7 +187,11 @@ export function DirectJourney({ d }: { d: Desk }) {
       {start && (
         <p>
           {exam ? 'На экзамен' : 'На учёбу'} · выйти в{' '}
-          {hm(toMinutes(start) - inbound)} к началу в {start}.
+          {timeLabel(d.date, toMinutes(start) - inbound)} к началу в {start}.
+          {ready > 0 &&
+            ' Подъём в ' +
+              timeLabel(d.date, toMinutes(start) - inbound - ready) +
+              '.'}
         </p>
       )}
     </>

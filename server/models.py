@@ -107,6 +107,7 @@ class Task(Model):
 
 class Commute(Model):
     mode: Literal["duration", "scheduled"]
+    ready_minutes: int = Field(default=0, ge=0, le=240)
     inbound_minutes: Minute | None = None
     outbound_minutes: Minute | None = None
 
@@ -357,9 +358,19 @@ class Placement(Model):
     to_site: Annotated[int, Field(ge=0, le=720)] | None = None
     from_site: Annotated[int, Field(ge=0, le=720)] | None = None
     route_note: str = Field(default="", max_length=160)
+    rail: bool = False
+    ready_minutes: int = Field(default=0, ge=0, le=240)
+    home_minutes: int | None = Field(default=None, ge=0, le=300)
+    site_minutes: int | None = Field(default=None, ge=0, le=300)
+    margin: int = Field(default=20, ge=0, le=180)
+    boarding: int = Field(default=15, ge=0, le=180)
 
     @model_validator(mode="after")
     def check_plan(self):
+        if self.rail and (self.home_minutes is None or self.site_minutes is None):
+            raise ValueError("Укажи оба участка пути до станции")
+        if self.rail and self.boarding > self.margin:
+            raise ValueError("Запас должен покрывать время посадки")
         if self.end and (not self.start or self.start >= self.end):
             raise ValueError("Проверь время начала и окончания смены")
         if self.since < date(2027, 1, 12) or self.until and self.until < self.since:
@@ -377,12 +388,27 @@ class ShiftLog(Model):
     date: date
     status: Literal["present", "absent", "excused"]
     commute_minutes: Minute | None = None
+    worked_minutes: int | None = Field(default=None, ge=1, le=1440)
+    work: str = Field(default="", max_length=2000)
 
     @model_validator(mode="after")
     def check_route(self):
+        if self.status != "present" and self.worked_minutes is not None:
+            raise ValueError("Часы можно указать только для посещённой смены")
         if self.status != "present" and self.commute_minutes is not None:
             raise ValueError("Время в пути можно записать для посещённой смены")
         return self
 
 
 MODELS["shift_log"] = ShiftLog
+
+
+class ShiftRide(Model):
+    """Override for one date and direction only. Never changes the timetable."""
+    date: date
+    direction: Literal["in", "out"]
+    trip: str = Field(pattern=r"^[A-Za-z0-9_.:-]{1,100}$")
+    after: int | None = Field(default=None, ge=-1440, le=2160)
+
+
+MODELS["shift_ride"] = ShiftRide

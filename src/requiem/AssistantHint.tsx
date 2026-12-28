@@ -27,7 +27,7 @@ export function hintFor(d: Desk, clock: Clock) {
     return {
       key: label + minute,
       icon: 'clock',
-      target: practice ? 'desk' : 'transit',
+      target: practice && !practice.rail ? 'desk' : 'transit',
       title: label + ' · ' + hm(minute),
       detail:
         minute === clock.minutes

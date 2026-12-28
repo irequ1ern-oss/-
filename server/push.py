@@ -13,7 +13,7 @@ from pydantic import Field, model_validator
 from .auth import current, cookie_name, digest, origin, throttle
 from .db import transaction
 from .models import Model, Title
-from .alerts import Options, silent
+from .alerts import Options, silent, reminder_text, routes_for, moments
 from .calendar import MSK
 
 router = APIRouter(prefix="/api/push")
@@ -178,6 +178,8 @@ def payload(row):
               "departures": "Скоро выходить", "test": "Проверка уведомлений"}
     parts = row["event"].split(":")
     label = labels.get(parts[1]) if len(parts) > 1 and parts[0] == "nyx" else None
+    if len(parts) == 5 and parts[:2] == ["nyx", "departures"]:
+        label = reminder_text(parts[1], parts[3])
     return json.dumps({"id": row["notice"], "title": "NYX", "body": label or "Новое напоминание",
                        "expires": row["deadline"]})
 
@@ -194,7 +196,7 @@ def claim():
                       (SELECT id FROM notices WHERE seen=1 OR coalesce(valid_until,unixepoch(at)+600)<=?)""", (ts,))
         at = datetime.fromtimestamp(ts, MSK)
         # A retry may fall inside a newly started quiet period.
-        rows = db.execute("""SELECT q.*,p.subscription,n.event,s.body AS prefs,
+        rows = db.execute("""SELECT q.*,p.subscription,n.event,n.user_id,n.target_day,s.body AS prefs,
                      coalesce(n.valid_until,unixepoch(n.at)+600) AS deadline
                      FROM push_queue q JOIN push_devices p USING(endpoint)
                      JOIN notices n ON n.id=q.notice AND p.user_id=n.user_id JOIN users u ON n.user_id=u.id
@@ -206,6 +208,16 @@ def claim():
                     and silent(Options.model_validate_json(row["prefs"]), at.hour * 60 + at.minute)):
                 db.execute("DELETE FROM push_queue WHERE notice=? AND endpoint=?", (row["notice"], row["endpoint"]))
                 continue
+            if row["event"].startswith("nyx:departures:") and row["target_day"]:
+                # Revalidate a queued retry after cancellations or a changed train selection.
+                uid = row["user_id"]
+                day = datetime.fromisoformat(row["target_day"]).date()
+                prefs = Options.model_validate_json(row["prefs"]) if row["prefs"] else Options()
+                active = moments(db, uid, day, prefs, routes_for(db, uid, day, 1))
+                if not any(row["event"] == f"nyx:{kind}:{day}:{slot}:{minute}"
+                           for kind, minute, _, slot in active):
+                    db.execute("DELETE FROM push_queue WHERE notice=?", (row["notice"],))
+                    continue
             db.execute("UPDATE push_queue SET attempts=attempts+1,available=? WHERE notice=? AND endpoint=?",
                        (ts + min(600, 30 * 2 ** row["attempts"]), row["notice"], row["endpoint"]))
             return row

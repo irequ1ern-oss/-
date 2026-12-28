@@ -50,6 +50,7 @@ import './unified.css';
 import './integration.css';
 import './study.css';
 import './commons.css';
+import './journey.css';
 import { ShiftLog } from './ShiftLog';
 import { useRouteMotion } from './routeMotion';
 import { lightAt } from './daily';
@@ -720,6 +721,7 @@ export default function Account({
             {target?.day===day && d?.date===day && !d.lessons.some(l=>matches(l,target))&&<p class="pw-gone" role="status">Расписание изменилось. Исходного урока на это время больше нет.</p>}
             {props && d?.date === day && (
               <Attendance
+                travel={()=>navigate('transit')}
                 discuss={discuss}
                 key={day}
                 {...props}
@@ -840,6 +842,7 @@ export default function Account({
             )}
             {selected === 'transit' && (
               <Transit
+                select={date}
                 practice={() => panel('practice')}
                 reminders={() => navigate('oracle/rules')}
                 key={d.date}

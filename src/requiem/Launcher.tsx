@@ -147,17 +147,26 @@ export function Launcher({
     d.date === clock.date ? clock.minutes : 0,
   );
   const train = route.scheduled ? nextConnection(d, ready) : null;
-  const commuteHint = shift
-    ? shift.start
-      ? 'Смена · ' + shift.start
-      : 'Практика'
-    : train
-      ? 'Рейс · ' + hm(train.dep)
-      : route.scheduled
-        ? 'Расписание'
-        : typeof route.outbound === 'number'
-          ? 'Домой · ' + duration(route.outbound)
-          : 'Мой маршрут';
+  const practiceRoutes = d.semester?.routes?.[d.date];
+  const trainForShift =
+    shift?.start &&
+    clock.date === d.date &&
+    clock.minutes >= toMinutes(shift.start)
+      ? practiceRoutes?.out[0]
+      : practiceRoutes?.in[0];
+  const commuteHint = trainForShift
+    ? 'Рейс · ' + hm(trainForShift.dep % 1440)
+    : shift
+      ? shift.start
+        ? 'Смена · ' + shift.start
+        : 'Практика'
+      : train
+        ? 'Рейс · ' + hm(train.dep)
+        : route.scheduled
+          ? 'Расписание'
+          : typeof route.outbound === 'number'
+            ? 'Домой · ' + duration(route.outbound)
+            : 'Мой маршрут';
   const changes = d.substitutions?.changes.length || 0;
   const captions: Record<ToolId, string> = {
     subjects: 'Преподаватели',

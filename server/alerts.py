@@ -6,7 +6,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field
 
-from . import semester
+from . import semester, shift_routes
 from .auth import current
 from .calendar import BELLS, MSK, day_events, lessons, minute, school_now
 from .db import transaction
@@ -161,9 +161,11 @@ def moments(db, uid, day, opts, routes):
     outbound = inbound = None
     direct = next((p for p in routes["commute"] if p["mode"] == "duration"), None)
     if practice:
-        if first is not None and plan.get("to_site") is not None:
-            inbound = first - plan["to_site"]
-        outbound = end
+        rides = shift_routes.routes(routes, day, plan)
+        inbound, outbound = shift_routes.timing(plan, rides)
+        for way in ("in", "out"):
+            if rides[way]:
+                yield "departures", rides[way][0]["dep"], "Электричка", "rail-" + way
     elif direct:
         if first is not None and direct.get("inbound_minutes") is not None:
             inbound = first - direct["inbound_minutes"]
@@ -171,12 +173,20 @@ def moments(db, uid, day, opts, routes):
             outbound = end
     else:
         if first is not None:
-            inbound = (train_before(routes, day, first) or {}).get("leave")
+            arrival = train_before(routes, day, first)
+            if arrival:
+                inbound = arrival.get("leave")
+                yield "departures", arrival["dep"], "Электричка", "rail-in"
         if end is not None:
             train = train_after(routes, day, end)
             if train:
                 outbound = max(end, train["leave"])
+                yield "departures", train["dep"], "Электричка", "rail-out"
     if inbound is not None:
+        schedule = plan if practice else (routes["commute"] or [{}])[0]
+        ready = schedule.get("ready_minutes", 0)
+        if ready > opts.lead:
+            yield "departures", inbound - ready, "Пора собираться", "ready"
         yield "departures", inbound, "Выход на практику" if practice else "Выход на занятия", "in"
     if outbound is not None:
         yield "departures", outbound, "Выход домой", "out"
@@ -184,10 +194,24 @@ def moments(db, uid, day, opts, routes):
 
 def routes_for(db, uid, start, days):
     rows = db.execute("""SELECT kind,id,body FROM entries
-                         WHERE user_id=? AND kind IN ('trip','travel','commute')
-                         AND (kind!='trip' OR json_extract(body,'$.date') BETWEEN ? AND ?)""",
-                      (uid, str(start), str(start + timedelta(days=days - 1))))
+                         WHERE user_id=? AND kind IN ('trip','travel','commute','shift_ride')
+                         AND (kind NOT IN ('trip','shift_ride') OR json_extract(body,'$.date') BETWEEN ? AND ?)""",
+                      (uid, str(max(start, date.min + timedelta(days=1)) - timedelta(days=1)), str(start + timedelta(days=days))))
     return group([dict(kind=kind, id=key, data=json.loads(body)) for kind, key, body in rows])
+
+
+def alarm_lead(opts, slot):
+    if slot == "ready":
+        return 0
+    return min(opts.lead, 10) if slot.startswith("rail-") else opts.lead
+
+
+def reminder_text(kind, slot):
+    if slot == "ready":
+        return "Пора собираться"
+    if slot.startswith("rail-"):
+        return "Скоро отправление"
+    return "Скоро занятие" if kind == "classes" else "Скоро выходить"
 
 
 def process_alerts(db, stamp):
@@ -204,22 +228,24 @@ def process_alerts(db, stamp):
             updates(db, uid, row["schedule_cursor"], stamp, latest)
         if not (opts.departures or opts.classes):
             continue
-        routes = routes_for(db, uid, stamp.date(), 2) if opts.departures else group([])
-        for offset in range(2 if opts.departures or at >= 1440 - opts.lead else 1):
+        routes = routes_for(db, uid, stamp.date() - timedelta(days=1), 4) if opts.departures else group([])
+        # A train home can leave after midnight. An early shift may need a previous-day alarm.
+        offsets = range(-1, 3) if opts.departures else range(2 if at >= 1440 - opts.lead else 1)
+        for offset in offsets:
             day = stamp.date() + timedelta(days=offset)
             midnight = datetime.combine(day, time(), MSK)
             for kind, mins, label, slot in moments(db, uid, day, opts, routes):
                 moment = midnight + timedelta(minutes=mins)
-                remaining = (moment - stamp).total_seconds()
-                if not 0 < remaining <= opts.lead * 60:
+                planned = moment - timedelta(minutes=alarm_lead(opts, slot))
+                # After sleep, permit five minutes for a packing prompt but never replay expired trips.
+                expiry = moment + timedelta(minutes=5) if slot == "ready" else moment
+                if not planned <= stamp < expiry:
                     continue
-                # On wake, send only still relevant alerts. Never replay a muted reminder.
-                planned = moment - timedelta(minutes=opts.lead)
                 if silent(opts, planned.hour * 60 + planned.minute):
                     continue
                 key = f"nyx:{kind}:{day}:{slot}:{mins}"
                 enqueue(db, uid, key, label + " · " + moment.strftime("%H:%M"),
-                        stamp, str(day), int(moment.timestamp()))
+                        stamp, str(day), int(expiry.timestamp()))
 
 
 class Week(Model):
@@ -272,7 +298,8 @@ def calendar_week(form: Week, user=Depends(current)):
                 instant = midnight + timedelta(minutes=mins)
                 if instant <= stamp:
                     continue
-                remind = instant - timedelta(minutes=opts.lead)
+                lead = alarm_lead(opts, slot)
+                remind = instant - timedelta(minutes=lead)
                 events += 1
                 # Point-in-time reminders do not imply an exam or travel duration.
                 lines += ["BEGIN:VEVENT", f"UID:nyx-{day}-{kind}-{slot.replace(':', '')}@nyx.local",
@@ -280,8 +307,9 @@ def calendar_week(form: Week, user=Depends(current)):
                           "SUMMARY:" + calendar_text(label), "TRANSP:TRANSPARENT", "CLASS:PRIVATE"]
                 if remind > stamp and not silent(opts, remind.hour * 60 + remind.minute):
                     alarms += 1
-                    text = "Скоро занятие" if kind == "classes" else "Скоро выходить"
-                    lines += ["BEGIN:VALARM", "ACTION:DISPLAY", f"TRIGGER:-PT{opts.lead}M",
+                    text = reminder_text(kind, slot)
+                    trigger = f"-PT{lead}M" if lead else "PT0S"
+                    lines += ["BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:" + trigger,
                               "DESCRIPTION:NYX · " + text, "END:VALARM"]
                 lines.append("END:VEVENT")
         lines.append("END:VCALENDAR")

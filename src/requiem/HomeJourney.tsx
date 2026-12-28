@@ -1,3 +1,4 @@
+import { itinerary } from './practice';
 import { useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
 import { toMinutes } from '../core/time';
@@ -106,12 +107,12 @@ export function departures(d: Desk, clock: { date: string; minutes: number }) {
       : typeof route.inbound === 'number'
         ? toMinutes(start) - route.inbound
         : null;
-  const toSite =
-    practice?.start && practice.to_site != null
-      ? toMinutes(practice.start) - practice.to_site
-      : null;
-  const home = practice?.end
-    ? toMinutes(practice.end)
+  const ride = practice
+    ? itinerary(practice, d.semester?.routes?.[d.date])
+    : null;
+  const toSite = ride?.leave ?? null;
+  const home = ride
+    ? ride.back
     : route.scheduled
       ? train?.leave
       : typeof route.outbound === 'number'

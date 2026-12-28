@@ -1,3 +1,4 @@
+import {Petersburg} from './Petersburg';
 import {LessonHub} from './LessonHub';
 import { haptic } from '../ui/haptics';
 import { DayMarks } from './DayMarks';
@@ -117,6 +118,16 @@ export function Dashboard({
   const first = d.lessons[0],
     last = d.lessons.at(-1);
   const ended = !!last && onDate && clock.minutes >= toMinutes(last.end);
+  const priorityPanel=<Priorities
+        key={d.date}
+        d={d}
+        items={items}
+        tasks={tasks}
+        select={select}
+        travel={travel}
+        edit={edit}
+        changing={changing}
+      />;
   const term = d.semester;
   const focus = focusFor(d, clock, !hidden.includes('travel'));
   const live = !!focus || (onDate && !!first && !ended && !d.events?.length);
@@ -155,7 +166,7 @@ export function Dashboard({
         inert={changing}
       >
         <span class="ny-light" aria-hidden="true" />
-        <DaySky light={lightAt(clock.minutes)} sky={sky} live={live} />
+        {term?.status==='practice'? <Petersburg light={lightAt(clock.minutes)} sky={sky}/> : <DaySky light={lightAt(clock.minutes)} sky={sky} live={live} />}
         {!live && !d.events?.length && (
           <button
             class="v7-preview"
@@ -166,7 +177,7 @@ export function Dashboard({
             <Icon name="moon-stars" size={20} />
           </button>
         )}
-        {focus ? <RailSky /> : <Silk />}
+        {term?.status!=='practice' && (focus ? <RailSky /> : <Silk />)}
         <h1 class="ny-day-label">
           Расписание · {d.date.split('-').reverse().join('.')}
         </h1>
@@ -248,16 +259,7 @@ export function Dashboard({
         today={clock.date}
         select={select}
       />
-      <Priorities
-        key={d.date}
-        d={d}
-        items={items}
-        tasks={tasks}
-        select={select}
-        travel={travel}
-        edit={edit}
-        changing={changing}
-      />
+      {term?.status!=='practice'&&priorityPanel}
       <section
         key={d.date}
         data-panel="bells"
@@ -266,7 +268,7 @@ export function Dashboard({
       >
         <header class="ny-section-head">
           <h2>
-            {term?.status === 'break'
+            {term?.status === 'practice' ? 'Практика' : term?.status === 'break'
               ? 'После каникул'
               : term?.status === 'pending'
                 ? 'Новый семестр'
@@ -294,12 +296,14 @@ export function Dashboard({
           edit={edit}
           reload={reload}
           select={select}
+          travel={travel}
           journalLesson={openLesson}
           discuss={discuss}
           summary
         />
       </section>
       <div class="ny-context" inert={changing}>
+        {term?.status==='practice'&&priorityPanel}
         {!hidden.includes('risks') && (
           <MiniAttendance d={d} length={length} stats={stats} />
         )}
@@ -323,6 +327,7 @@ export function Dashboard({
 }
 
 export function Attendance({
+  travel,
   discuss,
   edit,
   d,
@@ -334,6 +339,7 @@ export function Attendance({
   journalLesson,
   select,
 }: Props & {
+  travel?:()=>void;
   journalLesson?: (start: string) => void;
   select: (date: string) => void;
   summary?: boolean;
@@ -474,6 +480,7 @@ export function Attendance({
   ) {
     return (
       <TermPanel
+        travel={travel}
         d={d}
         term={d.semester}
         reload={reload}

@@ -77,8 +77,19 @@ export function Focus({
                 </li>
               ))}
             </ol>
+            {shift && !value.journalDay && (
+              <button
+                class="primary"
+                onClick={() => {
+                  show(false);
+                  travel();
+                }}
+              >
+                Открыть маршрут
+              </button>
+            )}
             <button
-              class="primary"
+              class={shift && !value.journalDay ? 'sp-more' : 'primary'}
               onClick={() => {
                 show(false);
                 if (shift) journal();

@@ -117,12 +117,20 @@ export interface StudyEvent {
 export type Placement = {
   shift:string; days:string[]; title?:string; start?:string|null; end?:string|null;
   since?:string; until?:string|null;
+  rail?:boolean; ready_minutes?:number; home_minutes?:number|null;site_minutes?:number|null;
+  margin?:number;boarding?:number;
   to_site?:number|null; from_site?:number|null; route_note?:string;
 };
+export type ShiftRide = {
+  id:string; number:string; dep:number; arr:number; leave:number;
+  latest:number; finish:number; delay:number;
+};
+export type ShiftRoutes = {in:ShiftRide[];out:ShiftRide[];leave:number|null;back:number|null};
 export interface Desk {
+  photo_days?:string[];
   lesson_info?: Record<string,{subject:string;messages:number;impact?:{visit:number;miss:number}}>;
   model_hints_default?:boolean;
-  semester?: {first:string; last:string; status:'pending'|'break'|'practice'|'off'|'scheduled'; plan:Placement; upcoming?:string[]}|null;
+  semester?: {first:string; last:string; status:'pending'|'break'|'practice'|'off'|'scheduled'; plan:Placement; upcoming?:string[]; planned?:string[]|null;routes?:Record<string, ShiftRoutes>}|null;
   events?: StudyEvent[];
   next_exam?: (StudyEvent & { date: string }) | null;
   changed_days?: string[];
@@ -365,7 +373,7 @@ export const words: Record<string, string> = {
   reminder: 'Напоминание',
   homework: 'Домашняя работа',
   out: 'Домой',
-  in: 'На учёбу',
+  in: 'Из дома',
   sleep: 'Сон',
   class: 'Занятия',
   travel: 'Дорога',

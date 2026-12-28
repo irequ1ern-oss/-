@@ -1,7 +1,8 @@
 import type { Desk } from './client';
 import { toMinutes, addDays, type Clock } from '../core/time';
+import { commute } from './Commute';
 import { departures } from './HomeJourney';
-import { journeyClock } from './practice';
+import { journeyClock, itinerary } from './practice';
 
 export type Milestone = { label: string; at: number };
 export type DayFocus = {
@@ -41,6 +42,10 @@ export function focusFor(
   const start = practice?.start ?? exam?.start ?? d.lessons[0]?.start;
   const next = d.semester?.upcoming?.[0];
   const plan = d.semester?.plan;
+  const routes = d.semester?.routes?.[d.date];
+  const trip = practice && travel ? itinerary(practice, routes) : null;
+  const tomorrowLeave =
+    next && plan ? itinerary(plan, d.semester?.routes?.[next]).leave : null;
   // For a shift shortly after midnight, the route belongs to the previous day.
   if (
     today &&
@@ -49,9 +54,9 @@ export function focusFor(
     travel &&
     next === addDays(d.date, 1) &&
     plan?.start &&
-    plan.to_site != null
+    tomorrowLeave != null
   ) {
-    const leave = 1440 + toMinutes(plan.start) - plan.to_site;
+    const leave = 1440 + tomorrowLeave;
     if (leave < 1440 && leave >= at)
       return {
         type: 'shift',
@@ -80,7 +85,17 @@ export function focusFor(
     (practice
       ? 'Практика на заводе'
       : exam?.title || d.lessons[0]?.title || 'Занятия');
+  const ready = practice ? 0 : commute(d).ready;
+  const wake = trip?.wake ?? (leave != null && ready ? leave - ready : null);
+  if (wake != null) points.push({ label: 'Подъём', at: wake });
   if (leave != null) points.push({ label: 'Выйти из дома', at: leave });
+  const inbound = trip && routes?.in[0],
+    outbound = trip && routes?.out[0];
+  if (inbound)
+    points.push(
+      { label: 'Электричка № ' + inbound.number, at: inbound.dep },
+      { label: 'На заводе', at: inbound.finish },
+    );
   points.push({
     label: practice
       ? 'Начало смены'
@@ -92,10 +107,16 @@ export function focusFor(
   if (practice?.end) {
     const end = toMinutes(practice.end);
     points.push({ label: 'Конец смены', at: end });
-    if (travel && practice.from_site != null)
-      points.push({ label: 'Дома по плану', at: end + practice.from_site });
+    if (outbound)
+      points.push(
+        { label: 'Выход домой', at: outbound.leave },
+        { label: 'Электричка № ' + outbound.number, at: outbound.dep },
+      );
+    if (trip?.home != null)
+      points.push({ label: 'Дома по плану', at: trip.home });
   } else if (!practice && home != null && travel)
     points.push({ label: 'Выход домой', at: home });
+  points.sort((a, b) => a.at - b.at);
   const describe = (
     title: string,
     target: number,
@@ -112,6 +133,16 @@ export function focusFor(
     isCountdown: today && target > at,
     weatherAt: today ? weatherAt : undefined,
   });
+  if (today && wake != null && leave != null && at < wake)
+    return describe(
+      'До подъёма',
+      wake,
+      'Подъём в ' +
+        timeLabel(d.date, wake) +
+        ' · выход в ' +
+        timeLabel(d.date, leave),
+      leave,
+    );
   if (today && leave != null && at <= leave) {
     const scope = practice ? 'на практику' : exam ? 'на экзамен' : 'на учёбу';
     return describe(
@@ -128,6 +159,12 @@ export function focusFor(
   if (practice || exam) {
     const shift = practice?.shift ? 'Смена ' + practice.shift : 'Практика';
     const name = exam ? 'Экзамен' : shift;
+    if (today && inbound && at < inbound.dep && at < begin)
+      return describe(
+        'До электрички',
+        inbound.dep,
+        'Рейс № ' + inbound.number + ' · ' + timeLabel(d.date, inbound.dep),
+      );
     if (!today || at < begin) {
       const detail = today
         ? 'Начало в ' + start
@@ -148,14 +185,23 @@ export function focusFor(
           'До конца смены',
           end,
           shift + ' · до ' + practice.end,
-          end,
+          trip?.back ?? end,
         );
-      if (
-        travel &&
-        practice.from_site != null &&
-        at < end + practice.from_site
-      ) {
-        const arrival = end + practice.from_site;
+      if (outbound && at < outbound.leave)
+        return describe(
+          'До выхода домой',
+          outbound.leave,
+          'Электричка в ' + timeLabel(d.date, outbound.dep),
+          outbound.leave,
+        );
+      if (outbound && at < outbound.dep)
+        return describe(
+          'До электрички',
+          outbound.dep,
+          'Рейс № ' + outbound.number + ' · ' + timeLabel(d.date, outbound.dep),
+        );
+      if (trip?.home != null && at < trip.home) {
+        const arrival = trip.home;
         return describe(
           'До дома по плану',
           arrival,

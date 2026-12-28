@@ -1,9 +1,10 @@
 import { duration, travelSetup } from './HomeJourney';
 import type { ComponentChildren } from 'preact';
 import { Icon } from '../ui/Icon';
-import { hm, type Desk, type Train } from './client';
+import { type Desk, type Train } from './client';
 import { useClock } from './useClock';
-import { shiftTimeline } from './practice';
+import { countdown } from './lessonClock';
+import { RouteSteps } from './Journey';
 
 export type Stop = { title: string; at: number; detail?: string };
 export function stopsFor(
@@ -54,6 +55,7 @@ export function RouteLine({
   const index = stops.findIndex((s) => s.at >= elapsed);
   const next = stops[index];
   const wait = next ? next.at - elapsed : null;
+  const clock = useClock(wait != null && wait > 0 && wait < 1440);
   if (!stops.length) return null;
   return (
     <div class="nt-route">
@@ -68,38 +70,22 @@ export function RouteLine({
               : index === 0
                 ? 'До выхода'
                 : 'Следующий этап'}
-        {wait !== null && wait > 0 && wait < 1440 && <b>{duration(wait)}</b>}
+        {wait !== null && wait > 0 && wait < 1440 && (
+          <b>{countdown(Math.max(0, wait * 60 - (clock.seconds % 60)))}</b>
+        )}
       </div>
-      <ol>
-        {stops.map((s, i) => (
-          <li data-next={i === index} key={i}>
-            <time>{hm(s.at)}</time>
-            <i aria-hidden="true" />
-            <span>
-              {s.title}
-              {s.detail && <small>{s.detail}</small>}
-            </span>
-          </li>
-        ))}
-      </ol>
+      <RouteSteps
+        day={day}
+        steps={stops.map((s, i) => ({
+          name: s.title,
+          at: s.at,
+          hint:
+            s.detail ||
+            (i === stops.length - 1 ? 'Прибытие по плану' : 'По расписанию'),
+        }))}
+        elapsed={elapsed}
+      />
       {children}
     </div>
-  );
-}
-export function PlacementTrip({ d }: { d: Desk }) {
-  const clock = useClock();
-  const plan = d.semester!.plan;
-  const { points } = shiftTimeline(d.date, plan, clock);
-  return (
-    <>
-      <h2>{plan.title || 'Практика'}</h2>
-      {points.length ? (
-        <RouteLine day={d.date} stops={points}>
-          {plan.route_note && <p>{plan.route_note}</p>}
-        </RouteLine>
-      ) : (
-        <p>Задай время смены в профиле.</p>
-      )}
-    </>
   );
 }

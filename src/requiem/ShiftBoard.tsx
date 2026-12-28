@@ -1,3 +1,6 @@
+import { toMinutes } from '../core/time';
+import { timeLabel } from './daily';
+import { Remaining } from './Journey';
 import { Icon } from '../ui/Icon';
 import { useClock } from './useClock';
 import { shiftTimeline } from './practice';
@@ -14,6 +17,7 @@ const week = new Intl.DateTimeFormat('ru-RU', {
   timeZone: 'UTC',
 });
 export function ShiftBoard({
+  travel,
   d,
   term,
   select,
@@ -21,6 +25,7 @@ export function ShiftBoard({
   edit,
 }: {
   d: Desk;
+  travel?: () => void;
   term: NonNullable<Desk['semester']>;
   select: (v: string) => void;
   summary: boolean;
@@ -40,9 +45,13 @@ export function ShiftBoard({
     status: phase,
     remaining,
     next,
-  } = shiftTimeline(when, plan, now);
+  } = shiftTimeline(when, plan, now, term.routes?.[when]);
   const [date, month] = dayName(when).split(' ');
   const jump = when !== d.date;
+  const routes = term.routes?.[when];
+  const home =
+    plan.start && now.date === when && now.minutes >= toMinutes(plan.start);
+  const ride = home ? routes?.out[0] : routes?.in[0];
   const label = (
     <>
       <span class="ny-practice-date">
@@ -91,7 +100,15 @@ export function ShiftBoard({
               <Icon name="clock-countdown" size={19} />
               {phase}
             </span>
-            <b key={remaining}>{remaining}</b>
+            <b key={remaining}>
+              {remaining &&
+              points[next]?.day === now.date &&
+              when === now.date ? (
+                <Remaining target={points[next].at} />
+              ) : (
+                remaining
+              )}
+            </b>
           </div>
           <ol class="ns-rail" aria-label="Маршрут на смену">
             {points.map((point, i) => (
@@ -108,30 +125,53 @@ export function ShiftBoard({
           </ol>
         </div>
       )}
-      {plan.route_note && (
+      {travel && (
+        <button
+          class="sp-open"
+          onClick={() => {
+            if (jump) select(when);
+            travel();
+          }}
+        >
+          <Icon name="map-pin" size={19} />
+          <span>
+            {ride
+              ? 'Электричка в ' + timeLabel(when, ride.dep)
+              : jump
+                ? 'Дорога на практику'
+                : 'Мой маршрут'}
+          </span>
+          <span>{jump ? dayName(when) : home ? 'Домой' : 'На практику'}</span>
+          <Icon name="caret-right" size={15} />
+        </button>
+      )}
+      {plan.route_note && !travel && (
         <p class="ns-route">
           <Icon name="map-pin" size={17} />
           {plan.route_note}
         </p>
       )}
       {summary && days.length > 1 && (
-        <div class="ns-next" role="group" aria-label="Ближайшие смены">
-          {days.map((day) => (
-            <button
-              key={day}
-              aria-label={dayName(day)}
-              aria-pressed={day === d.date}
-              onClick={() => select(day)}
-            >
-              <span>{week.format(new Date(day + 'T12:00Z'))}</span>
-              {new Date(day + 'T12:00Z').toLocaleDateString('ru-RU', {
-                day: '2-digit',
-                month: '2-digit',
-                timeZone: 'UTC',
-              })}
-            </button>
-          ))}
-        </div>
+        <details class="sp-days">
+          <summary>Ближайшие смены</summary>
+          <div class="ns-next" role="group" aria-label="Ближайшие смены">
+            {days.map((day) => (
+              <button
+                key={day}
+                aria-label={dayName(day)}
+                aria-pressed={day === d.date}
+                onClick={() => select(day)}
+              >
+                <span>{week.format(new Date(day + 'T12:00Z'))}</span>
+                {new Date(day + 'T12:00Z').toLocaleDateString('ru-RU', {
+                  day: '2-digit',
+                  month: '2-digit',
+                  timeZone: 'UTC',
+                })}
+              </button>
+            ))}
+          </div>
+        </details>
       )}
       {!summary && status === 'practice' && (
         <p>Смены учитываются отдельно от уроков.</p>
