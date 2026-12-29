@@ -8,7 +8,11 @@ import { api, apiResponse, type Desk } from './client';
 import { readEvents } from './stream';
 import { Core } from './Core';
 import type { Edit } from './Desk';
-import type { Call } from './stream';
+import type { Message } from './stream';
+import { History } from './Dialogue';
+import { recordDecision, suggestions, whenSent } from './dialogue';
+import { staticMotion } from './motion';
+import './dialogue.css';
 import { Answer, Results, type OpenView } from './AssistantCards';
 import { AssistantHint } from './AssistantHint';
 
@@ -32,12 +36,6 @@ function useContextOption(username: string, key: string) {
   return [enabled, remember] as const;
 }
 
-interface Message {
-  id: number;
-  question: string;
-  answer: string;
-  tools: Call[];
-}
 export function Shay({
   initialQuestion,
   consumed,
@@ -78,16 +76,46 @@ export function Shay({
     navigate(tab);
     if (day) selectDay(day);
   };
+  const currentSubject =
+    d.subjects[String(d.tasks.find((t) => t.subject)?.subject)]?.short;
   const memories = d.records.filter((r) => r.kind === 'memory');
-  function suggest(q: string) {
+  const [reply, refine] = useState<Message | null>(null);
+  const [highlight, highlightItem] = useState<number | null>(null);
+  function jump(message: Message) {
+    open(null);
+    following.current = false;
+    pin.current = false;
+    highlightItem(message.id);
+    requestAnimationFrame(() => {
+      const view = log.current;
+      const item = view?.querySelector<HTMLElement>(
+        '[data-turn="' + message.id + '"]',
+      );
+      if (!view || !item) return;
+      item.focus({ preventScroll: true });
+      view.scrollTo({
+        top:
+          view.scrollTop +
+          item.getBoundingClientRect().top -
+          view.getBoundingClientRect().top,
+        behavior: staticMotion(view) ? 'instant' : 'smooth',
+      });
+    });
+  }
+  function focusOn(message: Message) {
+    refine(message);
+    requestAnimationFrame(() => field.current?.focus());
+  }
+  function suggest(q: string, source?: Message) {
     if (text.trim()) return;
     voice.clear();
     write(q);
+    refine(source ?? null);
     open(null);
     requestAnimationFrame(() => field.current?.focus());
   }
   const [dialog, open] = useState<
-    'name' | 'more' | 'usage' | 'memory' | 'commands' | null
+    'name' | 'more' | 'usage' | 'memory' | 'commands' | 'history' | null
   >(null);
   const [draft, rename] = useState('');
   const [saving, save] = useState(false);
@@ -225,7 +253,7 @@ export function Shay({
   const controller = useRef<AbortController | null>(null);
   useEffect(() => {
     let alive = true;
-    api<Message[]>('ai/history')
+    api<Message[]>('ai/history?dialogue=true')
       .then((x) => {
         if (alive) set((current) => [...x, ...current]);
       })
@@ -240,13 +268,14 @@ export function Shay({
       controller.current?.abort();
     };
   }, []);
-  async function ask(question: string, retry = false) {
+  async function ask(question: string, retry = false, previous?: number) {
     if (speaking || !question.trim() || controller.current) return;
     voice.clear();
     following.current = true;
     pin.current = true;
     scrolled(false);
     send(question);
+    highlightItem(null);
     if (!retry) write('');
     work(true);
     setPartial('');
@@ -262,6 +291,8 @@ export function Shay({
           stream: true,
           username: d.username,
           interactive: true,
+          dialogue: true,
+          reply_to: useHistory ? (retry ? previous : reply?.id) : undefined,
           include_memory: useMemory,
           include_history: useHistory,
           attachment: retry ? '' : (attachment?.text ?? ''),
@@ -281,15 +312,25 @@ export function Shay({
           complete = true;
           send('');
           set((s) => [
-            ...s,
+            ...event.tools.reduce(
+              (rows, call) =>
+                call.replaces
+                  ? recordDecision(rows, call.replaces, 'replaced')
+                  : rows,
+              s,
+            ),
             {
-              id: Date.now(),
+              id: event.id ?? Date.now(),
+              at: event.at ?? new Date().toISOString(),
               question,
               answer: event.answer,
               tools: event.tools,
             },
           ]);
-          if (!retry) attach(null);
+          if (!retry) {
+            attach(null);
+            refine(null);
+          }
         }
       }
       if (!complete)
@@ -341,6 +382,26 @@ export function Shay({
           />
           <span>{name}</span>
           <Icon name="pencil-simple" size={16} />
+        </button>
+        <button
+          aria-label="История чата"
+          title="История чата"
+          disabled={speaking || busy || !ready}
+          onClick={() => open('history')}
+        >
+          <svg
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M3 5v5h5M3.3 10a9 9 0 1 1 1.1 7M12 7v5l3 2" />
+          </svg>
         </button>
         {away && (
           <button
@@ -464,59 +525,107 @@ export function Shay({
           </div>
         )}
         {!ready && <p>Загружаю переписку…</p>}
-        {items.map((i) => (
-          <article key={i.id}>
-            <div class="nc-question">{i.question}</div>
-            <Answer text={i.answer} />
-            <Results
-              calls={i.tools}
-              visit={visit}
-              reload={reload}
-              memory={() => open('memory')}
-            />
-            <div class="nc-actions">
-              <button
-                aria-label="Копировать ответ"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(i.answer);
-                    confirm(i.id);
-                  } catch {
-                    fail('Копирование недоступно');
-                  }
-                }}
-              >
-                {copied === i.id ? (
-                  <Icon name="check" size={18} />
-                ) : (
-                  <svg
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.6"
-                  >
-                    <rect x="8" y="8" width="13" height="13" rx="3" />
-                    <path d="M15 5V4a2 2 0 0 0-2-2H5a3 3 0 0 0-3 3v8a2 2 0 0 0 2 2h1" />
-                  </svg>
-                )}
-              </button>
-              <button
-                aria-label="Повторить вопрос"
-                disabled={busy || speaking}
-                onClick={() => ask(i.question, true)}
-              >
-                <Icon name="arrows-clockwise" size={18} />
-              </button>
-              {i.tools.some((c) => c.shortcut) && (
-                <small title="Ответ из данных приложения без вызова модели">
-                  Без токенов
-                </small>
+        {items.map((i, index) => {
+          const original = i.tools[0]?.replyTo;
+          const quoted = original && items.find((m) => m.id === original);
+          const more =
+            index === items.length - 1 &&
+            useHistory &&
+            !text &&
+            !busy &&
+            !speaking
+              ? suggestions(i.tools, !!d.personal_rail)
+              : [];
+          return (
+            <article
+              key={i.id}
+              tabIndex={-1}
+              data-turn={i.id}
+              data-found={highlight === i.id}
+            >
+              {quoted && (
+                <button class="dg-quoted" onClick={() => jump(quoted)}>
+                  <Icon name="arrow-u-up-left" size={15} />
+                  <span>{quoted.question}</span>
+                </button>
               )}
-            </div>
-          </article>
-        ))}
+              <div class="nc-question">{i.question}</div>
+              <Answer text={i.answer} />
+              <Results
+                calls={i.tools}
+                visit={visit}
+                reload={reload}
+                memory={() => open('memory')}
+                decided={(key, status) =>
+                  set((rows) => recordDecision(rows, key, status))
+                }
+              />
+              <div class="nc-actions">
+                {useHistory && (
+                  <button
+                    disabled={busy || speaking}
+                    aria-label="Уточнить ответ"
+                    title="Уточнить ответ"
+                    onClick={() => focusOn(i)}
+                  >
+                    <Icon name="arrow-u-up-left" size={19} />
+                  </button>
+                )}
+                <button
+                  aria-label="Копировать ответ"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(i.answer);
+                      confirm(i.id);
+                    } catch {
+                      fail('Копирование недоступно');
+                    }
+                  }}
+                >
+                  {copied === i.id ? (
+                    <Icon name="check" size={18} />
+                  ) : (
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.6"
+                    >
+                      <rect x="8" y="8" width="13" height="13" rx="3" />
+                      <path d="M15 5V4a2 2 0 0 0-2-2H5a3 3 0 0 0-3 3v8a2 2 0 0 0 2 2h1" />
+                    </svg>
+                  )}
+                </button>
+                <button
+                  aria-label="Повторить вопрос"
+                  disabled={busy || speaking}
+                  onClick={() => ask(i.question, true, original)}
+                >
+                  <Icon name="arrows-clockwise" size={18} />
+                </button>
+                {i.tools.some((c) => c.shortcut) && (
+                  <small title="Ответ из данных приложения без вызова модели">
+                    Без токенов
+                  </small>
+                )}
+                <time class="dg-time" title={whenSent(i.at)}>
+                  {whenSent(i.at)}
+                </time>
+              </div>
+              {more.length > 0 && (
+                <div class="dg-next" aria-label="Продолжить разговор">
+                  {more.map((q) => (
+                    <button key={q} onClick={() => suggest(q, i)}>
+                      {q}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </article>
+          );
+        })}
         {busy && pending && (
           <article aria-busy="true">
             <div class="nc-question">{pending}</div>
@@ -537,6 +646,24 @@ export function Shay({
             : ''}
       </div>
       <footer>
+        {reply && useHistory && (
+          <div class="dg-reply">
+            <Icon name="arrow-u-up-left" size={17} />
+            <span>
+              Уточнение к ответу<small>{reply.question}</small>
+            </span>
+            <button
+              aria-label="Убрать уточнение"
+              disabled={busy}
+              onClick={() => {
+                refine(null);
+                field.current?.focus();
+              }}
+            >
+              <Icon name="x" size={17} />
+            </button>
+          </div>
+        )}
         {error && <p role="status">{error}</p>}
         {voice.notice && <p role="status">{voice.notice}</p>}
         {speaking && (
@@ -680,6 +807,9 @@ export function Shay({
           )}
         </form>
       </footer>
+      {dialog === 'history' && (
+        <History items={items} jump={jump} close={() => open(null)} />
+      )}
       {dialog === 'name' && (
         <Sheet
           title="Как меня называть?"
@@ -786,6 +916,13 @@ export function Shay({
               'План на сегодня',
               'Что у меня завтра?',
               'Моя посещаемость',
+              'Мои оценки',
+              currentSubject
+                ? 'Что осталось по ' + currentSubject + '?'
+                : 'Мои задачи',
+              'А если уйду после третьей пары?',
+              ...(d.personal_rail ? ['Когда ближайшая электричка домой?'] : []),
+              'Получил пятёрку по ',
               'Что сдавать первым?',
               'Создай задачу на завтра — ',
               'Отметь сегодня присутствие на первую пару',
@@ -841,11 +978,17 @@ export function Shay({
               </button>
             </div>
           </section>
+          <button onClick={() => open('history')}>
+            История чата · {items.length}
+          </button>
           <label class="check">
             <input
               type="checkbox"
               checked={useHistory}
-              onChange={(e) => setHistory(e.currentTarget.checked)}
+              onChange={(e) => {
+                setHistory(e.currentTarget.checked);
+                refine(null);
+              }}
             />
             Учитывать историю чата (до 12 вопросов и ответов)
           </label>

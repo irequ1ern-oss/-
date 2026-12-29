@@ -4,7 +4,10 @@ from collections import Counter
 from datetime import date, timedelta
 
 from . import semester
-from .assistant_actions import load_turns
+from .assistant_actions import selected_history
+from .assistant_study import (tasks_card as task_card, listed_task, subject_query, report,
+                              normalize, course, grades_card)
+from .assistant_journey import journey
 from .calendar import BELLS, subjects, minute
 from .engine import planning_group, academic, recovery, strategy_for, train_after
 from .private_context import day_brief
@@ -20,12 +23,6 @@ def calendar_card(db, uid, day):
                 changed=data["замены_номера"], cancelled=data["отменены_номера"])
 
 
-def task_card(tasks):
-    return dict(kind="tasks", count=len(tasks),
-                rows=[dict(title=t["title"], due=t["due"], blocked=t["blocked"],
-                           minutes=t.get("minutes")) for t in tasks[:5]])
-
-
 def stats_card(db, stats):
     catalog = subjects(db)
     return dict(kind="stats", rows=[
@@ -39,6 +36,11 @@ def stats_card(db, stats):
 def tool_card(db, uid, name, raw, result):
     if name in {"get_schedule", "get_schedule_changes"}:
         return calendar_card(db, uid, date.fromisoformat(raw["day"]))
+    if name == "get_grades":
+        catalog = subjects(db)
+        sid = course(catalog, raw["subject"])
+        if sid:
+            return grades_card(planning_group(db, uid), sid, catalog[sid]["short"])
     if name in {"get_tasks", "get_academic_debts"}:
         return task_card(result)
     if name in {"get_attendance", "get_subject_details", "forecast_attendance"}:
@@ -227,11 +229,21 @@ def shortcut(db, uid, form, clock, tool):
         if not dates:
             return "Не нашла такой даты в календаре. Проверь число и месяц.", []
         return schedule_reply(db, uid, dates[0], clock, "план " in lower)
-    if form.include_history and DATE.fullmatch(lower.removeprefix("а ")):
-        previous = load_turns(db, uid, context=True)
-        if previous and 0 <= (today - message_day(previous[0]["at"], today)).days <= 1:
-            calls = previous[0]["tools"]
-            dates = mentioned_days(lower, today)
-            if calls and calls[0].get("shortcut") and calls[0].get("card", {}).get("kind") == "schedule" and dates:
-                return schedule_reply(db, uid, dates[0], clock, calls[0].get("plan", False))
+    previous = selected_history(db, uid, form)
+    turn = previous[0] if previous and (form.reply_to or
+                0 <= (today - message_day(previous[0]["at"], today)).days <= 1) else None
+    if turn and DATE.fullmatch(lower.removeprefix("а ")):
+        calls = turn["tools"]
+        dates = mentioned_days(lower, today)
+        if calls and calls[0].get("card", {}).get("kind") == "schedule" and dates:
+            return schedule_reply(db, uid, dates[0], clock, calls[0].get("plan", False))
+    if form.dialogue:
+        query = normalize(text)
+        try:
+            return (journey(db, uid, query, clock, turn)
+                    or listed_task(db, uid, query, turn, today)
+                    or subject_query(db, uid, query, turn, today)
+                    or report(db, uid, form.text, clock, turn))
+        except ValueError as exc:
+            return str(exc)[:180], []
     return None

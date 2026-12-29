@@ -1,7 +1,47 @@
 import type { Change, StudyEvent } from './client';
 
 export type Slot = { start: string; end: string; title: string; room: string };
+export type JourneyCard = {
+  kind: 'journey';
+  day: string;
+  pair: number | null;
+  end: number;
+  fullEnd: number | null;
+  rail: boolean;
+  practice: boolean;
+  now: boolean;
+  trip: {
+    number: string;
+    leave: number;
+    dep: number;
+    arr: number;
+    latest: number;
+  } | null;
+  home: number | null;
+  saved: number | null;
+  skipped: number;
+  impacts: {
+    title: string;
+    full: number;
+    after: number;
+    target: number;
+    below: boolean;
+  }[];
+  alerts: string[];
+  alarm: boolean;
+};
+export type GradesCard = {
+  kind: 'grades';
+  title: string;
+  subject?: string;
+  count: number;
+  mean?: number | null;
+  target?: number;
+  rows: { day: string; title: string; score: number }[];
+};
 export type AssistantCard =
+  | JourneyCard
+  | GradesCard
   | {
       kind: 'schedule';
       day: string;
@@ -14,6 +54,9 @@ export type AssistantCard =
     }
   | {
       kind: 'tasks';
+      title?: string;
+      subject?: string;
+      debts?: boolean;
       count: number;
       rows: {
         title: string;
@@ -24,6 +67,7 @@ export type AssistantCard =
     }
   | {
       kind: 'stats';
+      subject?: string;
       rows: {
         title: string;
         percent: number;
@@ -37,9 +81,26 @@ export type Decision =
   | 'awaiting_confirmation'
   | 'applied'
   | 'declined'
+  | 'replaced'
   | 'expired';
 export interface Call {
   name: string;
+  count?: number;
+  parts?: {
+    kind: 'task' | 'grade';
+    title: string;
+    subject?: string;
+    grade?: number;
+    date?: string;
+    due?: string;
+    done?: boolean;
+    new?: boolean;
+  }[];
+  subject?: string;
+  beforeDue?: string;
+  leave?: string;
+  replaces?: string;
+  replyTo?: number;
   proposal?: string;
   status?: Decision;
   expires?: number;
@@ -58,6 +119,14 @@ export interface Call {
   shortcut?: boolean;
 }
 
+export interface Message {
+  id: number;
+  at?: string;
+  question: string;
+  answer: string;
+  tools: Call[];
+}
+
 type Plan = {
   minutes: number;
   net: number | null;
@@ -72,6 +141,8 @@ type Event =
   | { type: 'error'; detail: string }
   | {
       type: 'complete';
+      id?: number;
+      at?: string;
       answer: string;
       tools: Call[];
     };

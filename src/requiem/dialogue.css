@@ -1,0 +1,464 @@
+/* Private conversation. Keep the composer fixed while the response grows. */
+.ny-chat .nc-head {
+  border-bottom: 1px solid #efb8db0d;
+  margin-bottom: 0.28rem;
+}
+.ny-chat .nc-head .nc-jump {
+  order: 1;
+  box-shadow: 0 6px 16px #0e050b40;
+  background: var(--ny-paper);
+  border: 1px solid var(--line);
+  color: var(--rose);
+}
+.ny-chat .nc-head:has(.nc-jump) .nc-name > svg {
+  display: none;
+}
+.ny-chat .nc-log article {
+  padding-bottom: 0.55rem;
+  outline-offset: -1px;
+}
+.ny-chat .nc-log article:focus {
+  outline: none;
+}
+.ny-chat .nc-log .nc-question {
+  font-size: 0.955rem;
+  line-height: 1.44;
+  padding: 12px 16px;
+  border: 1px solid #f5aacb17;
+  background: linear-gradient(124deg, #74425954, #d85a8d26), var(--ny-paper);
+  margin-bottom: 0.82rem;
+}
+.nc-log .nc-answer {
+  line-height: 1.5;
+}
+.nc-log .nc-actions {
+  margin-top: 0.18rem;
+}
+.nc-log .nc-actions small {
+  margin-left: 0.15rem;
+  color: #c3b4c1;
+}
+.dg-time {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.7rem;
+  opacity: 0.8;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.ny-chat .nc-log .nc-actions button {
+  border-radius: 16px;
+}
+.ny-chat .nc-log article[data-found='true'] .nc-question {
+  border-color: var(--rose);
+  box-shadow: 0 0 24px #cd437d18;
+}
+.ny-chat .dg-next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0 0 0.25rem;
+}
+.ny-chat .dg-next button {
+  border-radius: 18px;
+  border: 1px solid #e8a7c229;
+  box-shadow: none;
+  background: linear-gradient(130deg, #d885a719, #d885a706);
+  color: var(--rose);
+  min-height: 44px;
+  font:
+    500 0.84rem/1.26 Onest,
+    sans-serif;
+  padding: 0.56rem 0.93rem;
+}
+.ny-chat .dg-reply,
+.ny-chat .dg-quoted {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 0.7rem;
+  color: var(--rose);
+  font-size: 0.82rem;
+}
+.ny-chat .dg-quoted {
+  max-width: 84%;
+  margin-left: auto;
+  padding: 0 0.6rem;
+  box-shadow: none;
+  background: none;
+  min-height: 44px;
+  border: 0;
+}
+.ny-chat .dg-quoted span,
+.dg-reply small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dg-quoted svg,
+.dg-reply svg {
+  flex: none;
+}
+.dg-reply {
+  padding: 0.18rem 0 0.18rem 0.8rem;
+  margin: 0 0.25rem 0.4rem;
+  background: linear-gradient(90deg, #faacc112, transparent);
+  border-left: 2px solid currentColor;
+  border-radius: 4px 16px 16px 4px;
+}
+.dg-reply span {
+  flex: 1;
+  min-width: 0;
+}
+.dg-reply small {
+  margin-top: 0.15rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.ny-chat .dg-reply button {
+  min-width: 44px;
+  min-height: 44px;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 0.25rem;
+  color: var(--muted);
+}
+.ny-chat .nc-card {
+  background: linear-gradient(115deg, #ffd4ea09, #d7629502), var(--ny-paper);
+  padding-inline: 1rem;
+}
+.ny-chat .nc-card .nc-eyebrow {
+  color: #f5bcce;
+}
+.ny-chat .nc-proposal {
+  background:
+    radial-gradient(ellipse at 98% -22%, #b14b7a39, transparent 58%),
+    linear-gradient(115deg, #ffc4e10c, #bc70a406), var(--ny-paper);
+}
+.dg-item {
+  display: flex;
+  align-items: center;
+  gap: 0.68rem;
+  padding: 0.68rem 0;
+}
+.dg-item + .dg-item,
+.nc-mark + .dg-parts:not(:empty),
+.dg-impact {
+  border-top: 1px solid var(--line);
+}
+.dg-item strong {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.3rem;
+  aspect-ratio: 1;
+  border-radius: 13px;
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--rose);
+  background: #ffd5e612;
+}
+.dg-item strong[data-score='5'],
+.dg-item strong[data-score='4'] {
+  background: #9df2c417;
+  color: #9be2c4;
+}
+.dg-item strong[data-score='4'] {
+  background: #cbbaff18;
+  color: #ccbeef;
+}
+.dg-item strong[data-score='3'] {
+  background: #ffc69b19;
+  color: #ffca96;
+}
+.dg-item strong[data-score='2'] {
+  background: #f7697919;
+  color: #fe929f;
+}
+.dg-item span {
+  flex: 1;
+  min-width: 0;
+}
+.dg-item > small {
+  flex: none;
+  margin: 0;
+}
+.nc-card .nc-mark:has(+ .nc-mark) {
+  padding-bottom: 0.45rem;
+}
+.dg-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  column-gap: 0.7rem;
+}
+.ny-chat .nc-card .dg-links button {
+  font-size: 0.83rem;
+}
+.nc-settled > span {
+  flex: none;
+}
+.dg-average {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin: 0.75rem 0 0.25rem;
+  padding: 0.65rem 1rem;
+  background: linear-gradient(123deg, #ab527750, #a364cb0c);
+  border-radius: 16px;
+}
+.dg-average strong,
+.dg-banner strong {
+  font: 600 2.45rem/1.09 var(--display);
+  font-variant-numeric: lining-nums;
+  color: #ffecdc;
+}
+.dg-average > span {
+  font-size: 0.86rem;
+}
+.nc-card.dg-route {
+  overflow: hidden;
+  padding-top: 0;
+}
+.dg-banner {
+  position: relative;
+  isolation: isolate;
+  padding: 0.87rem 1rem;
+  margin: 0 -1rem 0.5rem;
+  background:
+    radial-gradient(ellipse at 81% 75%, #c06c78a1, transparent 60%),
+    linear-gradient(120deg, #382133, #5c2946);
+}
+.nc-card .dg-banner .nc-eyebrow {
+  margin-bottom: 0.32rem;
+  color: #ffd9e1;
+  position: relative;
+}
+.dg-banner strong {
+  font-family: Onest, sans-serif;
+  font-size: 1.94rem;
+  letter-spacing: -0.036em;
+  font-weight: 520;
+}
+.nc-card .dg-banner small {
+  color: #eac8d6;
+}
+.dg-night {
+  position: absolute;
+  height: 100%;
+  right: 0;
+  top: 0;
+  z-index: -1;
+  mask-image: linear-gradient(90deg, transparent 10%, #000 46%);
+  transform-origin: center;
+}
+.dg-line {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.22rem 0;
+}
+.dg-line b {
+  font-weight: 550;
+  font-size: 1.17rem;
+}
+.dg-line > div:last-child {
+  text-align: right;
+}
+.dg-line > span {
+  flex: 1;
+  position: relative;
+  height: 1px;
+  background: linear-gradient(90deg, #eba8bf, #ffd2ac);
+  margin-top: 0.95rem;
+}
+.dg-line > span::before,
+.dg-line > span::after {
+  position: absolute;
+  top: -2px;
+  content: '';
+  border-radius: 50%;
+  width: 5px;
+  height: 5px;
+  background: #ffe1ce;
+}
+.dg-line > span::after {
+  right: 0;
+}
+.dg-line i {
+  position: absolute;
+  left: 45%;
+  top: -3px;
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+  background: #fff1dc;
+  box-shadow: 0 0 12px 3px #f292b76e;
+}
+.dg-impact {
+  margin-top: 0.75rem;
+  padding-top: 0.7rem;
+}
+.dg-change {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.65rem;
+}
+.dg-change > span + span {
+  flex: none;
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  color: var(--muted);
+}
+.dg-change b {
+  font-weight: 580;
+  color: #a6e4cc;
+}
+.dg-change[data-risk='true'] b {
+  color: #ff9daf;
+}
+.nc-card small.dg-note {
+  color: #efc599;
+  margin-top: 0.4rem;
+}
+.dg-history {
+  display: grid;
+  gap: 0.7rem;
+  min-height: 42svh;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+.dg-history .nt-tabs {
+  margin: 0;
+}
+.dg-history .nt-tabs button {
+  min-height: 44px;
+  font-size: 0.86rem;
+  padding-inline: 0.1rem;
+}
+.dg-history small,
+.dg-history p {
+  color: var(--muted);
+}
+.rq-sheet .dg-history .dg-match {
+  min-height: 78px;
+  text-align: left;
+  display: grid;
+  position: relative;
+  gap: 0.34rem;
+  color: var(--ink);
+  font-weight: 440;
+  padding: 0.8rem 2rem 0.8rem 0.9rem;
+  border-radius: 17px;
+  border: 1px solid var(--line);
+  background: #ffdeeb07;
+  box-shadow: none;
+}
+.dg-match b,
+.dg-match span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dg-match b {
+  font-size: 0.98rem;
+  font-weight: 530;
+}
+.dg-match span {
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+.dg-match span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.775rem;
+}
+.dg-match time {
+  color: var(--rose);
+}
+.dg-match small[data-status='applied'] {
+  color: #a7e4c4;
+}
+.dg-match svg {
+  position: absolute;
+  right: 0.7rem;
+  top: 47%;
+  color: var(--rose);
+}
+@media (max-width: 365px) {
+  .ny-chat .nc-head .nc-name > svg {
+    display: none;
+  }
+  .nc-settled {
+    flex-wrap: wrap;
+  }
+  .dg-links {
+    justify-content: flex-start;
+    column-gap: 1rem;
+  }
+  .dg-item {
+    gap: 0.45rem;
+  }
+  .nc-log .nc-actions {
+    gap: 0;
+    flex-wrap: wrap;
+  }
+  .dg-time {
+    font-size: 0.66rem;
+  }
+  .dg-night {
+    right: 0;
+    width: min(60%, 171px);
+    height: auto;
+    top: auto;
+    bottom: 0;
+  }
+  .ny-chat .nc-card {
+    padding-inline: 0.75rem;
+  }
+  .dg-banner {
+    margin-inline: -0.75rem;
+    padding-inline: 0.75rem;
+  }
+  .ny-chat .dg-next button {
+    padding-inline: 0.67rem;
+  }
+}
+@media (prefers-reduced-motion: no-preference) and (update: fast) {
+  .rq-shell:not(.still)
+    .nc-log
+    article:last-child
+    :is(.dg-impact, .dg-item, .nc-mark, .dg-next button),
+  .rq-shell:not(.still) .dg-reply {
+    animation: nc-appear 0.31s var(--ease-ios) backwards;
+  }
+  .rq-shell:not(.still)
+    .nc-log
+    article:last-child
+    :is(.dg-item:nth-child(2), .dg-next button:nth-child(2)) {
+    animation-delay: 0.06s;
+  }
+  .rq-shell:not(.still) .nc-log article:last-child .dg-line i {
+    animation: dg-trace 1.4s var(--ease-ios) backwards;
+  }
+  .rq-shell:not(.still) .nc-log article:last-child .dg-comet {
+    animation: dg-starlight 2.2s ease-in-out alternate infinite;
+  }
+}
+@keyframes dg-trace {
+  from {
+    left: 0;
+    opacity: 0.4;
+  }
+}
+@keyframes dg-starlight {
+  to {
+    opacity: 0.42;
+  }
+}

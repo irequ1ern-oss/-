@@ -101,7 +101,9 @@ export function useDictation(text: string, write: (value: string) => void) {
       const rec = new Speech();
       recognizer.current = rec;
       rec.lang = 'ru-RU';
-      rec.continuous = false;
+      // Keep pauses between independent clauses. The checkmark ends dictation,
+      // and the user still reviews the full draft before sending it.
+      rec.continuous = true;
       rec.interimResults = true;
       setStatus('starting');
       rec.onstart = () => {
@@ -118,20 +120,31 @@ export function useDictation(text: string, write: (value: string) => void) {
           .join(' ');
         show(transcript ? prefix + transcript : '');
       };
+      function keepDraft() {
+        const combined = prefix + transcript;
+        write(combined.slice(0, messageLimit).replace(/[\uD800-\uDBFF]$/u, ''));
+        if (combined.length > messageLimit)
+          setNotice(
+            'Достигнут лимит в 3500 символов. Проверь конец сообщения.',
+          );
+      }
       rec.onerror = ({ error }) => {
         cancel();
-        setNotice(errors[error] ?? 'Диктовка прервалась. Попробуй ещё раз.');
+        if (
+          transcript &&
+          ['network', 'no-speech', 'audio-capture'].includes(error)
+        ) {
+          setNotice(
+            'Диктовка прервалась. Распознанный текст остался в черновике, проверь конец.',
+          );
+          keepDraft();
+        } else
+          setNotice(errors[error] ?? 'Диктовка прервалась. Попробуй ещё раз.');
       };
       rec.onend = () => {
         cancel();
         if (!transcript) return setNotice(errors['no-speech']);
-        const combined = prefix + transcript;
-        if (combined.length > messageLimit) {
-          setNotice(
-            'Достигнут лимит в 3500 символов. Проверь конец сообщения.',
-          );
-        }
-        write(combined.slice(0, messageLimit).replace(/[\uD800-\uDBFF]$/u, ''));
+        keepDraft();
       };
       timer.current = window.setTimeout(() => {
         cancel();

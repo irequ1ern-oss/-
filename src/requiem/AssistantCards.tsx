@@ -1,3 +1,4 @@
+import { Journey, Grades, StudyParts } from './Dialogue';
 import { haptic } from '../ui/haptics';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { memo } from 'preact/compat';
@@ -82,11 +83,20 @@ export const Answer = memo(function Answer({ text }: { text: string }) {
 });
 
 export type OpenView = (
-  tab: 'tasks' | 'calendar' | 'stats' | 'desk' | 'transit' | 'oracle',
+  tab:
+    | 'tasks'
+    | 'calendar'
+    | 'stats'
+    | 'desk'
+    | 'transit'
+    | 'oracle'
+    | 'records/grades',
   day?: string,
 ) => void;
 
 function Result({ card, visit }: { card: AssistantCard; visit: OpenView }) {
+  if (card.kind === 'journey') return <Journey card={card} visit={visit} />;
+  if (card.kind === 'grades') return <Grades card={card} visit={visit} />;
   if (card.kind === 'schedule')
     return (
       <section class="nc-card">
@@ -136,7 +146,8 @@ function Result({ card, visit }: { card: AssistantCard; visit: OpenView }) {
       <section class="nc-card">
         <div class="nc-eyebrow">
           <Icon name="check-square" size={18} />
-          Задачи · {card.count}
+          {card.debts ? 'Долги' : 'Задачи'}
+          {card.title ? ' · ' + card.title : ''} · {card.count}
         </div>
         {card.rows.map((row, i) => (
           <div class="nc-task" key={i}>
@@ -200,6 +211,9 @@ function Result({ card, visit }: { card: AssistantCard; visit: OpenView }) {
 
 const labels: Record<string, string> = {
   mark_attendance: 'Журнал',
+  study_batch: 'Изменения',
+  record_grade: 'Оценка',
+  ride_alarm: 'Напоминание о выходе',
   create_task: 'Новая задача',
   create_reminder: 'Напоминание',
   complete_task: 'Завершить задачу',
@@ -214,11 +228,13 @@ function Proposal({
   reload,
   visit,
   memory,
+  decided,
 }: {
   call: Call;
   reload: () => Promise<void>;
   visit: OpenView;
   memory: () => void;
+  decided: (proposal: string, status: Decision) => void;
 }) {
   const [state, set] = useState<Decision>(
     call.status ?? 'awaiting_confirmation',
@@ -226,12 +242,18 @@ function Proposal({
   const [working, busy] = useState(false),
     lock = useRef(false);
   const [error, fail] = useState('');
+  useEffect(() => {
+    if (call.status) set(call.status);
+  }, [call.status]);
   const pending = state === 'awaiting_confirmation';
   useEffect(() => {
     if (!pending || !call.expires) return;
     const remaining = call.expires * 1000 - Date.now();
     const timer = window.setTimeout(
-      () => set('expired'),
+      () => {
+        set('expired');
+        decided(call.proposal!, 'expired');
+      },
       Math.max(0, Math.min(remaining, 3600000)),
     );
     return () => clearTimeout(timer);
@@ -245,6 +267,7 @@ function Proposal({
       await api(accept ? 'ai/apply' : 'ai/decline', { id: call.proposal });
       haptic(accept ? 'medium' : 'light');
       set(accept ? 'applied' : 'declined');
+      decided(call.proposal!, accept ? 'applied' : 'declined');
       if (accept)
         await reload().catch(() =>
           fail('Изменение сохранено. Обнови экран для сверки.'),
@@ -254,15 +277,23 @@ function Proposal({
         e instanceof ApiError &&
         e.status === 409 &&
         e.message.includes('закрыто')
-      )
+      ) {
         set('expired');
+        decided(call.proposal!, 'expired');
+      }
       fail((e as Error).message);
     } finally {
       lock.current = false;
       busy(false);
     }
   }
-  const task = call.change?.kind === 'task',
+  const grade =
+    call.change?.kind === 'grade' ||
+    !!call.parts?.some((p) => p.kind === 'grade');
+  const alarm = call.change?.kind === 'ride_alarm';
+  const task =
+      !!call.parts?.some((p) => p.kind === 'task') ||
+      call.change?.kind === 'task',
     mem = call.change?.kind === 'memory';
   const data = call.change?.data;
   const target = call.marks?.[0]?.date;
@@ -284,6 +315,7 @@ function Proposal({
           size={18}
         />
         {labels[call.name] ?? 'Изменение'}
+        {call.count && ' · ' + call.count}
         {target && ' · ' + dateLabel(target)}
       </div>
       {call.marks?.map((m) => (
@@ -300,10 +332,27 @@ function Proposal({
           </span>
         </div>
       ))}
+      {call.parts && <StudyParts call={call} />}
       {summary && (
         <div class="nc-proposal-body">
           {String(summary)}
-          {data?.due && <small>Срок · {dateLabel(String(data.due))}</small>}
+          {data?.grade && (
+            <small>
+              {call.subject} · {String(data.grade)} ·{' '}
+              {dateLabel(String(data.date))}
+            </small>
+          )}
+          {alarm && (
+            <small>
+              Выход · {dateLabel(String(data?.date))} в {call.leave}
+            </small>
+          )}
+          {data?.due && (
+            <small>
+              Срок · {call.beforeDue && dateLabel(call.beforeDue) + ' → '}
+              {dateLabel(String(data.due))}
+            </small>
+          )}
           {data?.teacher && (
             <small>
               {String(data.teacher)} · {String(data.subject)}
@@ -321,7 +370,11 @@ function Proposal({
             disabled={working}
             onClick={() => resolve(true)}
           >
-            {working ? 'Подожди…' : 'Подтвердить'}
+            {working
+              ? 'Подожди…'
+              : (call.count ?? 0) > 1
+                ? 'Подтвердить всё'
+                : 'Подтвердить'}
           </button>
         </div>
       ) : (
@@ -332,21 +385,32 @@ function Proposal({
               ? 'Применено'
               : state === 'declined'
                 ? 'Отклонено'
-                : 'Срок истёк'}
+                : state === 'replaced'
+                  ? 'Заменено новым предложением'
+                  : 'Срок истёк'}
           </span>
-          {state === 'applied' && (mem || target || task) && (
-            <button
-              onClick={() =>
-                mem
-                  ? memory()
-                  : target
-                    ? visit('calendar', target)
-                    : visit('tasks')
-              }
-            >
-              {mem ? 'К памяти' : target ? 'В журнал' : 'К задачам'}
-              <Icon name="arrow-right" size={15} />
-            </button>
+          {state === 'applied' && (
+            <div class="dg-links">
+              {mem && <button onClick={memory}>К памяти</button>}
+              {target && (
+                <button onClick={() => visit('calendar', target)}>
+                  В журнал
+                </button>
+              )}
+              {grade && (
+                <button onClick={() => visit('records/grades')}>
+                  К оценкам
+                </button>
+              )}
+              {task && (
+                <button onClick={() => visit('tasks')}>К задачам</button>
+              )}
+              {alarm && (
+                <button onClick={() => visit('transit', String(data?.date))}>
+                  К рейсам
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -360,10 +424,12 @@ export function Results({
   visit,
   memory,
   reload,
+  decided,
 }: {
   calls: Call[];
   visit: OpenView;
   memory: () => void;
+  decided: (proposal: string, status: Decision) => void;
   reload: () => Promise<void>;
 }) {
   return (
@@ -376,6 +442,7 @@ export function Results({
               call={call}
               visit={visit}
               memory={memory}
+              decided={decided}
               reload={reload}
             />
           );
