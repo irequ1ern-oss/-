@@ -2,6 +2,16 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 import { staticMotion } from './motion';
 
 export const primary = ['desk', 'calendar', 'shay', 'stats', 'tools'];
+// The previous route is usable only if the current account can still open it.
+export function returnRoute(
+  from: unknown,
+  current: string,
+  valid: readonly string[],
+) {
+  return typeof from === 'string' && from !== current && valid.includes(from)
+    ? from
+    : 'tools';
+}
 export function dockIndex(page: string) {
   const pos = primary.indexOf(page);
   return pos < 0 ? primary.length - 1 : pos;

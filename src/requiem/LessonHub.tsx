@@ -3,6 +3,7 @@ import { Icon } from '../ui/Icon';
 import type { Lesson, Desk } from './client';
 import type { Edit } from './Desk';
 import { deadline, lessonTasks } from './progress';
+import { notesFor } from './entries';
 import { StepTitle } from './WorkStatus';
 
 const rate = (n: number | null | undefined) =>
@@ -31,6 +32,9 @@ export function LessonHub({
     .sort((a, b) => String(b.data.date).localeCompare(String(a.data.date)));
   const [more, setMore] = useState(false),
     [scores, setScores] = useState(false);
+  const [reading, expandNotes] = useState(false);
+  const notes = notesFor(d.records, subject, key);
+  const currentNotes = notes.filter((r) => r.data.lesson === key).length;
   const works = lessonTasks(d.records, subject, key);
   const add = () =>
     edit('task', undefined, {
@@ -117,6 +121,38 @@ export function LessonHub({
           Задача
         </button>
       </div>
+      {subject && (
+        <div class="bk-related">
+          <div class="bk-duo">
+            {notes.length > 0 && (
+              <button
+                aria-expanded={reading}
+                onClick={() => expandNotes(!reading)}
+              >
+                <Icon name="notepad" size={17} />
+                Заметки · {notes.length}
+                <Icon name={reading ? 'caret-up' : 'caret-down'} size={13} />
+              </button>
+            )}
+            <button
+              onClick={() => edit('note', undefined, { subject, lesson: key })}
+            >
+              <Icon name={notes.length ? 'plus' : 'notepad'} size={17} />
+              {notes.length ? 'Заметка' : 'Заметка к уроку'}
+            </button>
+          </div>
+          {reading && (
+            <div class="bk-open-work">
+              {notes.map((n, i) => (
+                <button key={n.id} onClick={() => edit('note', n.id)}>
+                  <span>{String(n.data.title)}</span>
+                  <small>{i < currentNotes ? 'К уроку' : 'По предмету'}</small>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       {works.length > 0 && (
         <div class="pw-related">
           <div>

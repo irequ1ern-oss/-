@@ -20,15 +20,10 @@ import {
 } from 'preact/hooks';
 import { moscowClock } from '../core/time';
 import { api, download, type Identity, type Desk, type Fields } from './client';
+import { ArchiveList } from './RecordList';
 import { Editor } from './Editor';
 import { Attendance, Dashboard, type Edit } from './Desk';
-import {
-  AdminCatalog,
-  ArchiveList,
-  Journal,
-  Transit,
-  type Runner,
-} from './Tools';
+import { AdminCatalog, Journal, Transit, type Runner } from './Tools';
 import { MemoryReview } from './Resources';
 import { opened, syncDrafts } from './vault';
 import { Room, RoomButton } from './Room';
@@ -51,12 +46,14 @@ import './integration.css';
 import './study.css';
 import './commons.css';
 import './journey.css';
+import './notebook.css';
 import { ShiftLog } from './ShiftLog';
-import { useRouteMotion } from './routeMotion';
+import { returnRoute, useRouteMotion } from './routeMotion';
 import { lightAt } from './daily';
 import { useClock, refreshClock } from './useClock';
 import { panel, Pending } from './Panel';
 
+const Notebook = panel(() => import('./Notebook').then((m) => m.Notebook));
 const Directory = panel(() => import('./Directory').then((m) => m.Directory));
 const Settings = panel(() => import('./Appearance').then((m) => m.Settings));
 const Agenda = panel(() => import('./Agenda').then((m) => m.Agenda));
@@ -84,7 +81,7 @@ export default function Account({
   u: Identity;
   logout: () => void;
 }) {
-  const skyPhase=lightAt(useClock().minutes);
+  const skyPhase = lightAt(useClock().minutes);
   const [question, prefill] = useState('');
   useFeedback();
   const initial = 'desk',
@@ -118,27 +115,42 @@ export default function Account({
   } | null>(null);
   const canAdmin =
     u.permissions.accounts || u.permissions.schedule || u.permissions.catalog;
-  const valid = Object.keys(sections).filter((k) =>
-    (k !== 'admin' || canAdmin) && (k !== 'transit' || !snapshot || showJourney(snapshot)),
+  const valid = Object.keys(sections).filter(
+    (k) =>
+      (k !== 'admin' || canAdmin) &&
+      (k !== 'transit' || !snapshot || showJourney(snapshot)),
   );
+  const bookTab =
+    page === 'records/grades'
+      ? 'grade'
+      : page === 'records/study'
+        ? 'study'
+        : page === 'records'
+          ? 'note'
+          : null;
+  const book = useRef<import('./Notebook').BookView | null>(null);
   const notification = page === 'oracle/received' || page === 'oracle/rules';
   const discussion = useRef<Card | undefined>(undefined);
-  const post = /^room\/([1-9]\d{0,14}|questions|saved|assignments)$/.exec(
-    page,
-  )?.[1];
-  const selected = post
-    ? 'room'
-    : notification
-      ? 'oracle'
-      : (redirects.get(page) ?? (valid.includes(page) ? page : initial));
+  const post =
+    /^room\/([1-9]\d{0,14}|questions|saved|assignments|lessons)$/.exec(
+      page,
+    )?.[1];
+  const selected = bookTab
+    ? 'records'
+    : post
+      ? 'room'
+      : notification
+        ? 'oracle'
+        : (redirects.get(page) ?? (valid.includes(page) ? page : initial));
   useLayoutEffect(() => {
-    if (post || notification || page === selected) return;
+    if (bookTab || post || notification || page === selected) return;
     history.replaceState(history.state, '', '#' + selected);
     go(selected);
-  }, [notification, post, page, selected]);
+  }, [bookTab, notification, post, page, selected]);
   const secondary = [
     'subjects',
     'tasks',
+    'records',
     'transit',
     'oracle',
     'admin',
@@ -146,12 +158,19 @@ export default function Account({
   const [target, selectLesson] = useState<{
     day: string;
     start: string;
-    subject?:string|null;title?:string|null;
+    subject?: string | null;
+    title?: string | null;
   } | null>(null);
-  function matches(l:Desk['lessons'][number],to:NonNullable<typeof target>){
-    return l.start===to.start && (to.subject?l.subject===to.subject:!to.title||to.title===l.title);
+  function matches(l: Desk['lessons'][number], to: NonNullable<typeof target>) {
+    return (
+      l.start === to.start &&
+      (to.subject
+        ? l.subject === to.subject
+        : !to.title || to.title === l.title)
+    );
   }
-  const taskFilters=useRef<import('./Agenda').TaskFilters|null>(null);
+  const transitView = useRef<import('./Tools').TransitView | null>(null);
+  const taskFilters = useRef<import('./Agenda').TaskFilters | null>(null);
   const preferences = useRef<SettingsDraft | null>(null);
   const settings = snapshot?.records.find((r) => r.kind === 'workshop');
   const config = settings?.data;
@@ -168,9 +187,15 @@ export default function Account({
   const [review, resume] = useState<Review>();
   const [fromStats, cameFromStats] = useState(false);
   const position = useRef<number | null>(null);
-  const openLesson = (when:string,start:string,view?:Review,subject?:string|null,title?:string|null)=>{
+  const openLesson = (
+    when: string,
+    start: string,
+    view?: Review,
+    subject?: string | null,
+    title?: string | null,
+  ) => {
     date(when);
-    selectLesson({ day: when, start,subject,title });
+    selectLesson({ day: when, start, subject, title });
     navigate('calendar', view);
   };
   const remember = useRouteMotion(selected);
@@ -185,6 +210,7 @@ export default function Account({
         'workshop',
         'subjects',
         'tasks',
+        'records',
         'transit',
         'oracle',
         'achievements',
@@ -197,6 +223,8 @@ export default function Account({
     if ((k === 'room' || k.startsWith('room/')) && selected !== 'room')
       previous.current = selected;
     if (k === 'subjects') directory.current = null;
+    if (k === 'transit') transitView.current = null;
+    if (k === 'records' || k.startsWith('records/')) book.current = null;
     showArchive(false);
     panel(null);
     if (k !== 'calendar') selectLesson(null);
@@ -204,17 +232,29 @@ export default function Account({
       date(moscowClock().date);
       refreshClock();
     }
-    if (selected !== k) {
+    if (page !== k) {
       remember(k);
-      // Only view preferences and coordinates, never the underlying records.
-      history.replaceState(
-        {
-          nyxFrom: history.state?.nyxFrom,
-          nyx: { day, y: window.scrollY, view, fromStats },
-        },
-        '',
-      );
-      history.pushState({ nyxFrom: selected }, '', '#' + k);
+      // Never store personal records, form data or search terms in browser history.
+      const state = { nyxFrom: selected };
+      if (
+        history.state?.nyxLesson ||
+        (selected === 'records' && k.startsWith('records')) ||
+        (selected === 'oracle' && k.startsWith('oracle'))
+      ) {
+        // Replace a transient lesson or sibling tab so Back never visits an empty copy.
+        if (!history.state?.nyxLesson) state.nyxFrom = history.state?.nyxFrom;
+        history.replaceState(state, '', '#' + k);
+      } else {
+        history.replaceState(
+          {
+            nyxFrom: history.state?.nyxFrom,
+            nyxTab: history.state?.nyxTab,
+            nyx: { day, y: window.scrollY, view, fromStats },
+          },
+          '',
+        );
+        history.pushState(state, '', '#' + k);
+      }
       resume(undefined);
       cameFromStats(selected === 'stats' && k === 'calendar');
       position.current = null;
@@ -224,16 +264,15 @@ export default function Account({
     showMenu(null);
   };
   const from = useMemo(() => history.state?.nyxFrom, [page]);
-  const up =
-    typeof from === 'string' &&
-    valid.includes(from) &&
-    ['tools', 'profile', 'workshop', 'oracle', 'desk', 'shay'].includes(from)
-      ? from
-      : 'tools';
+  const up = returnRoute(from, selected, valid);
   const upLabel = up === 'tools' ? 'К инструментам' : 'Назад · ' + sections[up];
   function back() {
     if (history.state?.nyxFrom === up) history.back();
-    else navigate('tools');
+    else {
+      history.replaceState(null, '', '#tools');
+      go('tools');
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
   }
   const run: Runner = useCallback(async (fn) => {
     try {
@@ -303,7 +342,10 @@ export default function Account({
       if (document.hidden || !active || Date.now() < railCheck.current) return;
       railCheck.current = Date.now() + 3 * 3600000;
       try {
-        const { saved } = await api<{saved: number}>('transit/refresh', {username:u.username,automatic:true});
+        const { saved } = await api<{ saved: number }>('transit/refresh', {
+          username: u.username,
+          automatic: true,
+        });
         if (active && saved) await reload();
       } catch {
         railCheck.current = Date.now() + 15 * 60000;
@@ -333,14 +375,37 @@ export default function Account({
   }, []);
   useLayoutEffect(() => {
     if (!d || position.current === null) return;
-    window.scrollTo({ top: position.current, behavior: 'instant' });
+    const top = position.current;
     position.current = null;
+    const restore = () => window.scrollTo({ top, behavior: 'instant' });
+    restore();
+    if (top <= window.scrollY + 1 || typeof ResizeObserver === 'undefined')
+      return;
+    // A lazily loaded page may initially be shorter than its saved offset.
+    const observer = new ResizeObserver(() => {
+      restore();
+      if (window.scrollY >= top - 1) stop();
+    });
+    const timer = window.setTimeout(stop, 1800);
+    const input = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
+    function stop() {
+      observer.disconnect();
+      clearTimeout(timer);
+      for (const event of input) window.removeEventListener(event, stop);
+    }
+    for (const event of input)
+      window.addEventListener(event, stop, { passive: true });
+    observer.observe(document.body);
+    return stop;
   }, [d, selected]);
   useEffect(() => {
     const nav = () => {
         const next = location.hash.slice(1) || initial;
         remember(next);
         const saved = history.state?.nyx;
+        open(null);
+        showAssistant(false);
+        setShowAiUsage(false);
         if (saved?.day) date(saved.day);
         if (saved?.view)
           choosePeriod({ days: saved.view.length, preference: defaultDays });
@@ -413,8 +478,10 @@ export default function Account({
           if (!editor) date(live.today);
         } else if (
           live.revision !== d.calendar_revision ||
-          (live.rail_revision ?? '') !== (d.personal_rail?.watch?.revision ?? '') ||
-          (live.alarm_version ?? 0) !== (d.personal_rail?.reminders?.version ?? 0) ||
+          (live.rail_revision ?? '') !==
+            (d.personal_rail?.watch?.revision ?? '') ||
+          (live.alarm_version ?? 0) !==
+            (d.personal_rail?.reminders?.version ?? 0) ||
           live.today !== d.today
         )
           await reload();
@@ -434,7 +501,16 @@ export default function Account({
       window.removeEventListener('focus', check);
       document.removeEventListener('visibilitychange', check);
     };
-  }, [d?.calendar_revision, d?.personal_rail?.watch?.revision, d?.personal_rail?.reminders?.version, d?.today, d?.date, u.username, reload, editor]);
+  }, [
+    d?.calendar_revision,
+    d?.personal_rail?.watch?.revision,
+    d?.personal_rail?.reminders?.version,
+    d?.today,
+    d?.date,
+    u.username,
+    reload,
+    editor,
+  ]);
   const edit: Edit = (kind, id, initial) => {
     showMenu(null);
     open({ kind, id, initial });
@@ -459,7 +535,7 @@ export default function Account({
   const discuss = (l: Desk['lessons'][number]) => {
     discussion.current = {
       topic: 'lesson',
-      subject:l.subject,
+      subject: l.subject,
       day: l.date || day,
       start: l.start,
       title: l.title,
@@ -474,13 +550,16 @@ export default function Account({
     return (
       <div
         class={'rq-shell room-shell' + (config?.reduced_motion ? ' still' : '')}
-        style={colors()} data-sky={skyPhase}
+        style={colors()}
+        data-sky={skyPhase}
       >
         <Room
           key={u.username + page}
           d={d}
           reload={reload}
-          calendarDay={(date,start,subject,title)=>openLesson(date,start,undefined,subject,title)}
+          calendarDay={(date, start, subject, title) =>
+            openLesson(date, start, undefined, subject, title)
+          }
           initialMessage={(post && Number(post)) || undefined}
           initialView={
             post === 'questions'
@@ -489,13 +568,14 @@ export default function Account({
                 ? { section: 'saved' }
                 : post === 'assignments'
                   ? { section: 'assignment' }
-                  : undefined
+                  : post === 'lessons'
+                    ? { section: 'lesson' }
+                    : undefined
           }
           initialCard={discussion.current}
           u={u}
           back={() => {
-            if (history.state?.nyxFrom === previous.current)
-              return history.back();
+            if (from === up) return history.back();
             history.replaceState(null, '', '#' + previous.current);
             go(previous.current);
           }}
@@ -504,7 +584,8 @@ export default function Account({
     );
   return (
     <div
-      style={colors()} data-sky={skyPhase}
+      style={colors()}
+      data-sky={skyPhase}
       class={
         'rq-shell' +
         (config?.reduced_motion ? ' still' : '') +
@@ -739,26 +820,42 @@ export default function Account({
                 choosePeriod({ days: 'month', preference: defaultDays });
                 navigate('stats');
               }}
-              back={fromStats ? () => history.back() : undefined}
+              back={
+                fromStats ||
+                ['records', 'tasks', 'subjects', 'oracle', 'room'].includes(up)
+                  ? back
+                  : undefined
+              }
+              backLabel={fromStats ? 'К аналитике' : upLabel}
             />
-            {!d && !error && (
-              <Pending />
-            )}
+            {!d && !error && <Pending />}
             {d &&
               d.date === day &&
               d.semester?.status !== 'practice' &&
               d.records.some((r) => r.kind === 'shift_log' && r.id === day) && (
                 <ShiftLog d={d} reload={reload} />
               )}
-            {target?.day===day && d?.date===day && !d.lessons.some(l=>matches(l,target))&&<p class="pw-gone" role="status">Расписание изменилось. Исходного урока на это время больше нет.</p>}
+            {target?.day === day &&
+              d?.date === day &&
+              !d.lessons.some((l) => matches(l, target)) && (
+                <p class="pw-gone" role="status">
+                  Расписание изменилось. Исходного урока на это время больше
+                  нет.
+                </p>
+              )}
             {props && d?.date === day && (
               <Attendance
-                travel={()=>navigate('transit')}
+                travel={() => navigate('transit')}
                 discuss={discuss}
                 key={day}
                 {...props}
                 select={date}
-                initial={target?.day === day && d.lessons.some(l=>matches(l,target)) ? target.start : undefined}
+                initial={
+                  target?.day === day &&
+                  d.lessons.some((l) => matches(l, target))
+                    ? target.start
+                    : undefined
+                }
                 consumed={() => selectLesson(null)}
               />
             )}
@@ -814,6 +911,36 @@ export default function Account({
                 navigate={navigate}
               />
             )}
+            {bookTab && (
+              <Notebook
+                {...props}
+                tab={bookTab}
+                view={book}
+                changeTab={(tab) => {
+                  const path =
+                    tab === 'note'
+                      ? 'records'
+                      : 'records/' + (tab === 'grade' ? 'grades' : 'study');
+                  history.replaceState(history.state, '', '#' + path);
+                  go(path);
+                }}
+                lesson={(day, start, subject) =>
+                  openLesson(day, start, undefined, subject)
+                }
+                subject={(id) => {
+                  navigate('subjects');
+                  directory.current = {
+                    teachers: false,
+                    trail: [{ kind: 'subject', key: id }],
+                    filter: false,
+                    limit: 6,
+                    query: '',
+                    position: 0,
+                  };
+                  remountDirectory((n) => n + 1);
+                }}
+              />
+            )}
             {selected === 'achievements' && (
               <Achievements d={d} back={back} backLabel={upLabel} />
             )}
@@ -861,19 +988,28 @@ export default function Account({
                   d={d}
                   edit={edit}
                   initial={directory.current}
+                  forecast={() => panel('forecast')}
+                  records={(tab, subject, view) => {
+                    directory.current = view;
+                    navigate(
+                      tab === 'note'
+                        ? 'records'
+                        : tab === 'grade'
+                          ? 'records/grades'
+                          : 'records/study',
+                    );
+                    book.current = { subject, query: '', kind: '' };
+                  }}
                   journal={(when, start, view) => {
                     directory.current = view;
                     openLesson(when, start);
                   }}
                 />
-                <details class="dir-archive">
-                  <summary>Оценки, заметки и правила</summary>
-                  {records(['grade', 'teacher', 'observation', 'critical'])}
-                </details>
               </>
             )}
             {selected === 'transit' && (
               <Transit
+                view={transitView}
                 select={date}
                 practice={() => panel('practice')}
                 reminders={() => navigate('oracle/rules')}
@@ -883,7 +1019,9 @@ export default function Account({
             )}
             {selected === 'tasks' && (
               <Agenda
-                openLesson={(day,start,subject)=>openLesson(day,start,undefined,subject)}
+                openLesson={(day, start, subject) =>
+                  openLesson(day, start, undefined, subject)
+                }
                 filters={taskFilters}
                 assignments={() => navigate('room/assignments')}
                 openChat={(id) => navigate('room/' + id)}
@@ -901,7 +1039,10 @@ export default function Account({
                   navigate('calendar');
                 }}
               >
-                <PushControl d={d} refresh={d.personal_rail ? reload : undefined} />
+                <PushControl
+                  d={d}
+                  refresh={d.personal_rail ? reload : undefined}
+                />
                 <details
                   class="nt-disclosure nx-rules"
                   open={d.records.some((e) => e.kind === 'rule')}
@@ -1001,22 +1142,16 @@ export default function Account({
           <CommuteSettings d={d} reload={reload} />
         </Sheet>
       )}
-      {feature === 'notes' && d && (
-        <Sheet title="Мои заметки" close={() => panel(null)}>
-          {records(['note'])}
-        </Sheet>
-      )}
-      {feature === 'records' && d && (
-        <Sheet title="Учебные записи" close={() => panel(null)}>
-          {records(['term', 'observation', 'critical', 'makeup'])}
-        </Sheet>
-      )}
       {editor && d && (
         <Editor
           key={editor.kind + editor.id}
           desk={d}
           {...editor}
-          fixedId={editor.kind === 'trip' && editor.id?.startsWith('base.') ? editor.id : undefined}
+          fixedId={
+            editor.kind === 'trip' && editor.id?.startsWith('base.')
+              ? editor.id
+              : undefined
+          }
           entry={d.records.find(
             (r) => r.kind === editor.kind && r.id === editor.id,
           )}

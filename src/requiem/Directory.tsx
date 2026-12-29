@@ -9,6 +9,7 @@ import { staticMotion } from './motion';
 import { AttendanceForecast, units } from './AttendanceForecast';
 import { attendanceTone } from './studyInsights';
 import { clean, directoryData } from './directoryData';
+import { notesFor, type BookTab } from './entries';
 import './directory.css';
 
 type Page = { kind: 'subject' | 'teacher'; key: string };
@@ -67,13 +68,18 @@ export function Directory({
   edit,
   initial,
   journal,
+  forecast,
+  records: openBook,
 }: {
+  forecast: () => void;
+  records: (tab: BookTab, id: string, view: DirectoryView) => void;
   d: Desk;
   edit: Edit;
   initial: DirectoryView | null;
   journal: (day: string, start: string, view: DirectoryView) => void;
 }) {
   const [teachers, mode] = useState(initial?.teachers ?? false);
+  const [allTasks, expandTasks] = useState(false);
   const [query, search] = useState(initial?.query ?? '');
   const [filter, only] = useState(initial?.filter ?? false);
   const [trail, go] = useState<Page[]>(initial?.trail ?? []);
@@ -101,6 +107,7 @@ export function Directory({
   const q = clean(query);
   function open(p: Page) {
     position.current = 0;
+    expandTasks(false);
     more(6);
     go(
       [
@@ -110,7 +117,8 @@ export function Directory({
     );
   }
   function change(...args: Parameters<Edit>) {
-    go([]);
+    // Policy changes recalculate the entire forecast. Close its draft controls.
+    if (args[0] === 'subject') go([]);
     edit(...args);
   }
   const showSubject = (key: string) => open({ kind: 'subject', key });
@@ -151,6 +159,22 @@ export function Directory({
       position.current = 0;
     }
   }, [page]);
+  const notes = subject ? notesFor(d.records, id) : [];
+  const tasks = subject
+    ? d.records.filter(
+        (r) => r.kind === 'task' && r.data.subject === id && !r.data.done,
+      )
+    : [];
+  function book(tab: BookTab, key = '') {
+    openBook(tab, key, {
+      teachers,
+      query,
+      filter,
+      trail,
+      position: details.current?.closest('dialog')?.scrollTop ?? 0,
+      limit,
+    });
+  }
   function card(s: Stat) {
     const c = d.subjects[s.subject],
       person = names.get(s.subject);
@@ -221,6 +245,20 @@ export function Directory({
             onInput={(e) => search(e.currentTarget.value)}
           />
         </div>
+      </div>
+      <div class="bk-nav">
+        <button onClick={() => book('grade')}>
+          <Icon name="graduation-cap" size={18} />
+          Оценки
+        </button>
+        <button onClick={forecast}>
+          <Icon name="trend-up" size={18} />
+          Прогноз
+        </button>
+        <button onClick={() => book('note')}>
+          <Icon name="notepad" size={18} />
+          Заметки
+        </button>
       </div>
       <div class="dir-heading">
         <h2>{teachers ? 'Преподаватели' : 'Посещаемость'}</h2>
@@ -342,9 +380,64 @@ export function Directory({
                   Прогноз и личная цель
                   <Icon name="caret-down" size={15} />
                 </button>
+                <section class="bk-subject">
+                  <div class="bk-nav">
+                    <button onClick={() => book('note', id)}>
+                      <Icon name="notepad" size={18} />
+                      Заметки · {notes.length}
+                    </button>
+                    <button
+                      onClick={() => change('note', undefined, { subject: id })}
+                    >
+                      <Icon name="plus" size={16} />
+                      Заметка
+                    </button>
+                  </div>
+                  <div class="dir-heading">
+                    <h3>В работе · {tasks.length}</h3>
+                    <button
+                      onClick={() =>
+                        change('task', undefined, {
+                          subject: id,
+                          due: d.date < d.today ? d.today : d.date,
+                        })
+                      }
+                    >
+                      <Icon name="plus" size={16} />
+                      Задача
+                    </button>
+                  </div>
+                  {tasks.length > 0 && (
+                    <div class="bk-open-work">
+                      {(allTasks ? tasks : tasks.slice(0, 2)).map((t) => (
+                        <button key={t.id} onClick={() => change('task', t.id)}>
+                          <span>{String(t.data.title)}</span>
+                          <small>{shortDate(t.data.due)}</small>
+                        </button>
+                      ))}
+                      {tasks.length > 2 && (
+                        <button
+                          aria-expanded={allTasks}
+                          onClick={() => expandTasks(!allTasks)}
+                        >
+                          {allTasks ? 'Свернуть' : 'Ещё ' + (tasks.length - 2)}
+                          <Icon name="caret-down" size={16} />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </section>
                 {subject.makeups ? <p>Отработок · {subject.makeups}</p> : null}
                 <div class="dir-heading">
-                  <h3>Оценки</h3>
+                  <h3>
+                    <button
+                      class="bk-all-grades"
+                      onClick={() => book('grade', id)}
+                    >
+                      Оценки · {grades.length}
+                      <Icon name="caret-right" size={16} />
+                    </button>
+                  </h3>
                   <button
                     onClick={() => change('grade', undefined, { subject: id })}
                   >
@@ -412,6 +505,19 @@ export function Directory({
                 ) : (
                   <p>Здесь можно записать, как проходят зачёты и отработки.</p>
                 )}
+                <button
+                  class="dir-link"
+                  onClick={() =>
+                    change('observation', undefined, {
+                      teacher,
+                      subject:
+                        linked(id).length === 1 ? linked(id)[0].subject : '',
+                    })
+                  }
+                >
+                  <Icon name="plus" size={18} />
+                  Добавить наблюдение
+                </button>
                 {noteList.length > 0 && (
                   <details>
                     <summary>Наблюдения · {noteList.length}</summary>

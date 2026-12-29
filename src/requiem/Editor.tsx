@@ -1,3 +1,4 @@
+import { displayDay, lessonLink } from './entries';
 import { StepOptions } from './WorkStatus';
 import { moveTask, stageOf } from './progress';
 import { TimeField } from './TimeField';
@@ -101,16 +102,25 @@ export function Editor({
               id,
               version: versions.get(id) ?? 0,
               data:
-                kind === 'task'
+                kind === 'note'
                   ? {
-                      ...moveTask(data, stageOf(data)),
+                      ...data,
                       lesson:
                         data.subject ===
                         (original?.data.subject ?? initial?.subject)
                           ? data.lesson || ''
                           : '',
                     }
-                  : data,
+                  : kind === 'task'
+                    ? {
+                        ...moveTask(data, stageOf(data)),
+                        lesson:
+                          data.subject ===
+                          (original?.data.subject ?? initial?.subject)
+                            ? data.lesson || ''
+                            : '',
+                      }
+                    : data,
             },
           ],
         });
@@ -132,6 +142,12 @@ export function Editor({
   }
   const railChange = kind === 'trip' && !!fixedId?.startsWith('base.');
   const compact = kind === 'task' || kind === 'rule';
+  const origin = lessonLink(data.lesson);
+  const linked =
+    origin &&
+    data.subject &&
+    data.subject === (original?.data.subject ?? initial?.subject);
+  const editingNote = kind === 'note';
   const mainFields =
     kind === 'task'
       ? ['title', 'due', 'subject', 'category']
@@ -145,6 +161,7 @@ export function Editor({
           !(models && (k === 'model' || k === 'provider')) &&
           (kind !== 'decision' || ['actual', 'note'].includes(k)) &&
           !(kind === 'subject' && k === 'teacher') &&
+          !(kind === 'note' && k === 'lesson') &&
           !(kind === 'task' && ['lesson', 'stage', 'done'].includes(k)),
       )
       .sort(([a], [b]) =>
@@ -154,9 +171,18 @@ export function Editor({
         const spec = p.anyOf?.find((x) => x.type !== 'null') ?? p;
         const val = data[k],
           required = schema.required?.includes(k),
-          label = (kind === 'travel' && desk.personal_rail
-            ? ({ metro: 'На метро, мин', walk: 'Пешком, мин', last_mile: 'Дом ↔ станция, мин' } as Record<string, string>)[k]
-            : undefined) ?? labels[k] ?? k;
+          label =
+            (kind === 'travel' && desk.personal_rail
+              ? (
+                  {
+                    metro: 'На метро, мин',
+                    walk: 'Пешком, мин',
+                    last_mile: 'Дом ↔ станция, мин',
+                  } as Record<string, string>
+                )[k]
+              : undefined) ??
+            labels[k] ??
+            k;
         const opts =
           k === 'subject'
             ? Object.keys(desk.subjects)
@@ -165,6 +191,27 @@ export function Editor({
                   .filter((r) => r.kind === 'task' && r.id !== entry?.id)
                   .map((r) => r.id)
               : spec.enum;
+        if (kind === 'grade' && k === 'grade')
+          return (
+            <fieldset class="bk-rating" key={k}>
+              <legend>Оценка</legend>
+              <div>
+                {[2, 3, 4, 5].map((n) => (
+                  <label key={n} data-score={n}>
+                    <input
+                      type="radio"
+                      name="score"
+                      value={n}
+                      required
+                      checked={val === n}
+                      onChange={() => setField(k, n)}
+                    />
+                    <span>{n}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          );
         if (opts)
           return (
             <label key={k}>
@@ -177,7 +224,9 @@ export function Editor({
                 {(!spec.enum ||
                   required ||
                   p.anyOf?.some((x) => x.type === 'null')) && (
-                  <option value="">Выбрать</option>
+                  <option value="">
+                    {k === 'subject' && !required ? 'Без предмета' : 'Выбрать'}
+                  </option>
                 )}
                 {opts.map((v) => (
                   <option key={v} value={v}>
@@ -250,6 +299,8 @@ export function Editor({
             <label key={k}>
               {label}
               <textarea
+                placeholder={editingNote ? 'Что важно запомнить…' : undefined}
+                rows={editingNote ? 6 : 3}
                 value={String(val ?? '')}
                 required={required}
                 maxLength={spec.maxLength}
@@ -265,7 +316,13 @@ export function Editor({
               placeholder={
                 kind === 'task' && k === 'title'
                   ? 'Что нужно сделать?'
-                  : undefined
+                  : editingNote && k === 'title'
+                    ? 'Заголовок заметки'
+                    : editingNote && k === 'link'
+                      ? 'https:// или obsidian://'
+                      : kind === 'grade' && k === 'title'
+                        ? 'Например, защита лабораторной'
+                        : undefined
               }
               value={String(val ?? '')}
               step={spec.type === 'number' ? 'any' : undefined}
@@ -288,7 +345,10 @@ export function Editor({
         );
       });
   return (
-    <Sheet title={railChange ? 'Рейс № ' + data.number : titles[kind]} close={closed}>
+    <Sheet
+      title={railChange ? 'Рейс № ' + data.number : titles[kind]}
+      close={closed}
+    >
       <form
         class="nx-editor"
         data-kind={kind}
@@ -297,10 +357,34 @@ export function Editor({
           void submit();
         }}
       >
+        {(editingNote || kind === 'task') && origin && (
+          <div class="bk-origin">
+            <Icon name="calendar" size={18} />
+            <span>
+              {linked
+                ? 'К уроку · ' +
+                  displayDay(origin.day, desk.today) +
+                  ' в ' +
+                  origin.start
+                : 'При смене предмета связь с уроком снимется'}
+            </span>
+            {linked && (
+              <button
+                type="button"
+                disabled={busy || committed}
+                aria-label="Отвязать от урока"
+                onClick={() => setField('lesson', '')}
+              >
+                <Icon name="x" size={17} />
+              </button>
+            )}
+          </div>
+        )}
         {railChange && (
           <div class="v7-private">
             <Icon name="shield-check" size={18} />
-            Только на {String(data.date).split('-').reverse().join('.')} · {data.direction === 'out' ? 'домой' : 'в город'}
+            Только на {String(data.date).split('-').reverse().join('.')} ·{' '}
+            {data.direction === 'out' ? 'домой' : 'в город'}
           </div>
         )}
         {fixedId?.startsWith('room-') && (

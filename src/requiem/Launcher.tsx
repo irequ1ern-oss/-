@@ -222,9 +222,13 @@ export function Launcher({
             <Icon name="plus" size={16} />
             Оценка
           </button>
-          <button onClick={actions}>
-            <Icon name="list-bullets" size={17} />
-            Все действия
+          <button onClick={() => navigate('records')}>
+            <Icon name="notepad" size={18} />
+            Записи
+          </button>
+          <button onClick={actions} aria-label="Все действия">
+            <Icon name="list-bullets" size={18} />
+            Ещё
           </button>
         </nav>
       )}

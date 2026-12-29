@@ -215,12 +215,23 @@ class Memory(Model):
 
 
 class Note(Model):
+    lesson: str = Field(default="", pattern=r"^(?:|[0-9]{4}-[0-9]{2}-[0-9]{2}\.(?:[01][0-9]|2[0-3]):[0-5][0-9])$")
+
     title: Title
     subject: str = Field(default="", max_length=120)
     text: str = Field(default="", max_length=32000)
     link: str = Field(
         default="", max_length=1500, pattern=r"^(?:$|(?:https?://|obsidian://)\S+)$"
     )
+
+
+    @model_validator(mode="after")
+    def origin(self):
+        if self.lesson:
+            date.fromisoformat(self.lesson[:10])
+            if not self.subject:
+                raise ValueError("Для связи с уроком выбери предмет")
+        return self
 
 
 class Pulse(Model):

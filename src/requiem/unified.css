@@ -27,13 +27,25 @@
 .rq-shell .v7-personal button{flex-direction:column;min-height:69px;gap:.42rem;font-size:.81rem}
 .rq-shell .v7-personal button:nth-child(2) svg{color:#d1b3ff}
 .rq-shell .v7-personal button:last-child svg{color:#ffc49c}
-.rq-shell .v7-action-list{display:grid;grid-template-columns:1fr;margin-top:.75rem}
-.rq-shell .v7-action-list button{display:flex;align-items:center;justify-content:flex-start;border-radius:0;gap:.9rem;background:none;border:0;border-bottom:var(--v7-line);text-align:left;color:var(--ink);padding:.81rem .25rem;min-height:50px;font-weight:500}
-.v7-action-list button span{flex:1}
-.v7-action-list button svg{flex:none;color:var(--rose)}
-.v7-action-list button svg:last-child{color:#c3b0be}
-.rq-shell .v7-action-list button:nth-child(3n+2) svg:first-child{color:#dbbeff}
-.rq-shell .v7-action-list button:nth-child(3n+3) svg:first-child{color:#ffcea4}
+.rq-shell .bk-commands .v7-action-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.15rem .65rem}
+.rq-shell .bk-commands .v7-action-list button{display:flex;align-items:center;justify-content:flex-start;border-radius:0;gap:.54rem;background:none;border:0;border-bottom:1px solid #ffd1e612;text-align:left;color:var(--ink);padding:.55rem .08rem;min-height:51px;line-height:1.26;min-width:0;font:470 .9rem/1.26 Onest,sans-serif}
+.bk-commands .v7-action-list button:only-child{grid-column:1/-1}
+.bk-commands .v7-action-list button span{min-width:0;overflow-wrap:anywhere}
+.bk-commands .v7-action-list button svg{flex:none;color:var(--rose)}
+.bk-commands:nth-of-type(2) .v7-action-list button svg{color:#cdbbff}
+.bk-commands:nth-of-type(3) .v7-action-list button svg{color:#ffcc9e}
+.rq-shell .nx-matches .bk-commands h3{text-transform:none;margin:1rem 0 .1rem;font:600 1.48rem/1.22 var(--display);letter-spacing:-.02em;color:#ffe4ec}
+.rq-shell .nx-matches .nx-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
+.rq-shell .nx-matches .nx-shortcuts button{min-width:0;min-height:3.4rem;gap:.52rem;align-items:center;justify-content:flex-start;flex-direction:row;padding:.58rem .73rem;font:500 .9rem/1.25 Onest,sans-serif}
+.rq-shell .nx-matches .nx-shortcuts button:nth-child(3){background:linear-gradient(135deg,#3b475952,#36274366)}
+.rq-shell .nx-matches .nx-shortcuts button:nth-child(3) svg{color:#bddcff}
+@media(max-width:365px){
+.rq-shell .nx-matches .nx-shortcuts button,.rq-shell .bk-commands .v7-action-list button{font-size:.82rem;gap:.31rem}
+.rq-shell .nx-matches .nx-shortcuts button{padding:.49rem}
+.rq-shell .bk-commands .v7-action-list{column-gap:.38rem}
+}
+@media(max-width:329px){.rq-shell .bk-commands .v7-action-list{grid-template-columns:1fr}}
+
 .rq-shell .nt-list .nt-row:has(.v7-source){display:grid;grid-template-columns:44px minmax(0,1fr) 44px}
 .rq-shell .nt-row button.v7-source{display:flex;width:auto;gap:.4rem;padding:0;justify-self:start;grid-column:2/4;font-size:.84rem;color:var(--rose)}
 .rq-shell .ny-day .v7-preview{width:44px;height:44px;border-radius:50%;border:var(--v7-line);background:#20132270;display:grid;place-items:center;position:absolute;z-index:2;right:0;top:1.18rem;min-height:44px;padding:0;color:#ffe5ef}

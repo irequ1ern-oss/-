@@ -1,3 +1,4 @@
+import { matchesEntry, recordTitle } from './entries';
 import { commute, showJourney } from './Commute';
 import { primary, dockIndex, dockPosition, releaseTab } from './routeMotion';
 import { haptic } from '../ui/haptics';
@@ -15,6 +16,7 @@ export const sections: Record<string, string> = {
   desk: 'Расписание',
   calendar: 'Журнал',
   subjects: 'Дисциплины',
+  records: 'Записи',
   shay: 'ИИ',
   stats: 'Аналитика',
   tools: 'Инструменты',
@@ -31,6 +33,7 @@ const icons: Record<string, IconName> = {
   desk: 'sun',
   calendar: 'calendar-dots',
   subjects: 'book-bookmark',
+  records: 'notepad',
   shay: 'circle',
   stats: 'trend-up',
   tools: 'toolbox',
@@ -45,6 +48,7 @@ const icons: Record<string, IconName> = {
 };
 const aliases: Record<string, string> = {
   calendar: 'календарь отметки посещаемость',
+  records: 'тетрадь заметки конспекты оценки отработки',
   subjects: 'предметы преподаватели оценки',
   achievements: 'ачивки награды опыт олимп рейтинг лидерборд',
   transit: 'электричка поезд транспорт маршрут домой рейсы',
@@ -282,13 +286,7 @@ export function Dock({
     </nav>
   );
 }
-export type Feature =
-  | 'practice'
-  | 'preview'
-  | 'notes'
-  | 'forecast'
-  | 'records'
-  | 'route';
+export type Feature = 'practice' | 'preview' | 'forecast' | 'route';
 export function Search({
   feature,
   actionsFirst,
@@ -354,86 +352,150 @@ export function Search({
         });
     }
   }
-  const actions: [string, () => void][] = d
+  type Action = [
+    label: string,
+    icon: IconName,
+    perform: () => void,
+    keywords: string,
+  ];
+  const actions: Action[] = d
     ? [
-        ['Новая задача', () => edit('task')],
-        ['Отметить урок', () => navigate('calendar')],
-        ['Записать оценку', () => edit('grade')],
+        [
+          'Новая задача',
+          'check-square',
+          () => edit('task'),
+          'задание добавить',
+        ],
+        ['Новая заметка', 'notepad', () => edit('note'), 'конспект добавить'],
+        [
+          'Записать оценку',
+          'graduation-cap',
+          () => edit('grade'),
+          'добавить балл',
+        ],
+        [
+          'Отметить урок',
+          'calendar',
+          () => navigate('calendar'),
+          'присутствие посещаемость журнал',
+        ],
       ]
     : [];
-  const more: [string, IconName, () => void, string][] = [];
+  const groups: { title: string; items: Action[] }[] = [];
   if (d) {
-    if (d.semester)
-      more.push([
-        'Настроить практику',
-        'factory',
-        () => feature('practice'),
-        'смена завод график',
-      ]);
+    const school: Action[] = [
+      [
+        'Мои заметки',
+        'notepad',
+        () => navigate('records'),
+        'записи конспекты тетрадь',
+      ],
+      [
+        'Мои оценки',
+        'graduation-cap',
+        () => navigate('records/grades'),
+        'успеваемость баллы',
+      ],
+      [
+        'Учебные записи',
+        'scroll',
+        () => navigate('records/study'),
+        'семестр отработки наблюдения обязательные занятия',
+      ],
+    ];
     if (d.stats.length || d.lessons.length)
-      more.push([
+      school.push([
         'Прогноз посещаемости',
         'trend-up',
         () => feature('forecast'),
         'риски цель пропуски',
       ]);
-    more.push(
+    if (d.semester)
+      school.push([
+        'Настроить практику',
+        'factory',
+        () => feature('practice'),
+        'смена завод график',
+      ]);
+    const planning: Action[] = [
+      ['Создать напоминание', 'bell', () => edit('rule'), 'новое правило'],
       [
-        'Режимы дня',
-        'moon-stars',
-        () => feature('preview'),
-        'демо пример просмотр экзамен погода',
+        'Настроить уведомления',
+        'gear',
+        () => navigate('oracle/rules'),
+        'правила тихие часы',
       ],
-      [
-        'Вопросы группы',
-        'users-three',
-        () => navigate('room/questions'),
-        'ответы чат',
-      ],
-      [
-        'Закладки чата',
-        'book-bookmark',
-        () => navigate('room/saved'),
-        'избранное',
-      ],
-      [
-        'Создать напоминание',
-        'bell',
-        () => edit('rule'),
-        'уведомления правило',
-      ],
-      ['Мои заметки', 'notepad', () => feature('notes'), 'записи конспекты'],
-      [
-        'Задания группы',
-        'check-square',
-        () => navigate('room/assignments'),
-        'сроки дедлайны чат',
-      ],
-      [
-        'Учебные записи',
-        'scroll',
-        () => feature('records'),
-        'семестр отработки наблюдения обязательные занятия',
-      ],
-    );
-    if (showJourney(d))
-      more.push([
+    ];
+    if (showJourney(d)) {
+      planning.push([
         'Мой маршрут',
         'map-pin',
         () => feature('route'),
         'дорога домой метро транспорт электричка рейс',
       ]);
-    if (commute(d).scheduled)
-      more.push([
-        'Добавить рейс',
-        'calendar-plus',
-        () => edit('trip'),
-        'транспорт электричка дорога',
-      ]);
+      if (commute(d).scheduled)
+        planning.push([
+          'Добавить рейс',
+          'calendar-plus',
+          () => edit('trip'),
+          'транспорт электричка дорога',
+        ]);
+    }
+    groups.push(
+      { title: 'Учёба', items: school },
+      {
+        title: 'Группа',
+        items: [
+          [
+            'Задания группы',
+            'check-square',
+            () => navigate('room/assignments'),
+            'сроки дедлайны чат домашка',
+          ],
+          [
+            'Вопросы группы',
+            'users-three',
+            () => navigate('room/questions'),
+            'ответы чат',
+          ],
+          [
+            'Закладки чата',
+            'book-bookmark',
+            () => navigate('room/saved'),
+            'избранное',
+          ],
+          [
+            'Обсуждения пар',
+            'book-open',
+            () => navigate('room/lessons'),
+            'чат обсуждения уроков',
+          ],
+        ],
+      },
+      { title: 'Планирование', items: planning },
+      {
+        title: 'Приложение',
+        items: [
+          [
+            'Режимы дня',
+            'moon-stars',
+            () => feature('preview'),
+            'демо пример просмотр экзамен погода',
+          ],
+          [
+            'Настройки приложения',
+            'gear-six',
+            () => navigate('workshop'),
+            'вибрация движение настройки анимация',
+          ],
+        ],
+      },
+    );
   }
-  const visible = more.filter(([title, , , keys]) =>
-    matches(title + ' ' + keys),
-  );
+  const include = ([label, , , keys]: Action) => matches(label + ' ' + keys);
+  const visible = groups
+    .map((group) => ({ ...group, items: group.items.filter(include) }))
+    .filter((g) => g.items.length);
   const results =
     d?.records
       .filter(
@@ -450,10 +512,10 @@ export function Search({
             'makeup',
           ].includes(r.kind) &&
           q.trim() &&
-          matches(Object.values(r.data).join(' ')),
+          matchesEntry(d, r, term),
       )
       .slice(0, 12) ?? [];
-  const quick = actions.filter(([label]) => matches(label));
+  const quick = actions.filter(include);
   const empty =
     !links.length &&
     !matchesInDirectory.length &&
@@ -484,7 +546,7 @@ export function Search({
           onKeyDown={step}
           type="search"
           aria-label="Поиск"
-          placeholder="Действие, предмет, задача…"
+          placeholder="Что найти…"
           value={q}
           onInput={(e) => query(e.currentTarget.value)}
         />
@@ -492,7 +554,7 @@ export function Search({
       <div class="nx-matches" ref={list} onKeyDown={step}>
         {!!quick.length && (
           <div class="nx-shortcuts">
-            {quick.map(([label, fn]) => (
+            {quick.map(([label, icon, fn]) => (
               <button
                 key={label}
                 onClick={() => {
@@ -500,16 +562,7 @@ export function Search({
                   fn();
                 }}
               >
-                <Icon
-                  name={
-                    label === 'Новая задача'
-                      ? 'plus'
-                      : label === 'Отметить урок'
-                        ? 'check-square'
-                        : 'pencil-simple'
-                  }
-                  size={22}
-                />
+                <Icon name={icon} size={20} />
                 <span>{label}</span>
               </button>
             ))}
@@ -546,40 +599,41 @@ export function Search({
               size={19}
             />
             <span>
-              {String(
-                r.data.title ||
-                  (r.data.number && 'Рейс № ' + r.data.number) ||
-                  r.data.text ||
-                  r.data.content ||
-                  titles[r.kind] ||
-                  r.kind,
-              ).slice(0, 80)}
+              {recordTitle(r).slice(0, 80)}
               <small>
-                {titles[r.kind]}
+                {[
+                  titles[r.kind],
+                  d?.subjects[String(r.data.subject)]?.short,
+                  r.data.grade,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
                 {r.data.due &&
                   ' · ' + String(r.data.due).split('-').reverse().join('.')}
               </small>
             </span>
           </button>
         ))}
-        {!!visible.length && (
-          <div class="v7-action-list">
-            {visible.map(([label, icon, fn]) => (
-              <button
-                key={label}
-                onClick={() => {
-                  close();
-                  fn();
-                }}
-              >
-                <Icon name={icon} size={20} />
-                <span>{label}</span>
-                <Icon name="caret-right" size={14} />
-              </button>
-            ))}
-          </div>
-        )}
-        {!!links.length && (
+        {visible.map(({ title, items }) => (
+          <section class="bk-commands" key={title}>
+            <h3>{title}</h3>
+            <div class="v7-action-list">
+              {items.map(([label, icon, fn]) => (
+                <button
+                  key={label}
+                  onClick={() => {
+                    close();
+                    fn();
+                  }}
+                >
+                  <Icon name={icon} size={19} />
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        ))}
+        {!!links.length && (!actionsFirst || !!term) && (
           <>
             <h3>Разделы</h3>
             <div class="nx-links">

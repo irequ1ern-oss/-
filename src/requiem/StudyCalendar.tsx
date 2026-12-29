@@ -81,7 +81,9 @@ export function StudyCalendar({
   select,
   analytics,
   back,
+  backLabel = 'К аналитике',
 }: {
+  backLabel?: string;
   back?: () => void;
   date: string;
   today: string;
@@ -180,7 +182,8 @@ export function StudyCalendar({
     <section class="study-calendar" aria-label="Журнал посещаемости">
       {back && (
         <button class="ny-back-link" onClick={back}>
-          <Icon name="caret-left" size={16} />К аналитике
+          <Icon name="caret-left" size={16} />
+          {backLabel}
         </button>
       )}
       <div class="cal-intro">

@@ -62,7 +62,12 @@ export function Sheet({
     // A lesson is a level below its day. Back dismisses it before leaving the day.
     const action = () => dismiss();
     if (back) {
-      history.pushState({ nyxLesson: true }, '');
+      // Preserve the day and origin for actions that open a page from the lesson.
+      history.replaceState(
+        { ...history.state, nyx: { ...history.state?.nyx, y: window.scrollY } },
+        '',
+      );
+      history.pushState({ ...history.state, nyxLesson: true }, '');
       addEventListener('popstate', action);
     }
     return () => {

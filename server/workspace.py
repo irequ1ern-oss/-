@@ -112,6 +112,14 @@ def save_change(db, uid, change, *, restore_history=False):
         reject("Используй основную запись профиля")
     if "subject" in data and data["subject"] and data["subject"] not in subjects(db):
         reject("Неизвестный предмет")
+    if kind == "note" and data["lesson"] and not restore_history:
+        # Keep an original note editable if its timetable slot was replaced later.
+        prior = json.loads(old["body"]) if old else {}
+        if (data["lesson"], data["subject"]) != (prior.get("lesson"), prior.get("subject")):
+            when, start = data["lesson"].split(".")
+            if not any(slot["start"] == start and slot["subject"] == data["subject"]
+                       for slot in lessons(db, date.fromisoformat(when))):
+                reject("Урок изменился. Обнови расписание или сохрани заметку без привязки.")
     if kind == "subject" and data["subject"] != key:
         reject("Предмету соответствует одна карточка")
     if kind == "ride_alarm":

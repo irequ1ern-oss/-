@@ -36,14 +36,20 @@ export function Inbox({
   const [list, set] = useState<Notice[]>(),
     [failed, fail] = useState(false),
     [tryAgain, retry] = useState(0);
-  const [tab, choose] = useState(() =>
-    location.hash === '#oracle/received'
-      ? 1
-      : location.hash === '#oracle/rules' ||
-          history.state?.nyxFrom === 'workshop'
-        ? 2
-        : 0,
+  const [tab, setTab] = useState(() =>
+    [0, 1, 2].includes(history.state?.nyxTab)
+      ? Number(history.state.nyxTab)
+      : location.hash === '#oracle/received'
+        ? 1
+        : location.hash === '#oracle/rules' ||
+            history.state?.nyxFrom === 'workshop'
+          ? 2
+          : 0,
   );
+  function choose(i: number) {
+    history.replaceState({ ...history.state, nyxTab: i }, '');
+    setTab(i);
+  }
   const clock = useClock();
   const unread = list?.filter((n) => !n.seen).length ?? 0;
   const [reading, lock] = useState(false);

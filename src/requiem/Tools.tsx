@@ -1,3 +1,4 @@
+import { ArchiveList } from './RecordList';
 import { TimeField } from './TimeField';
 import { Icon } from '../ui/Icon';
 import {
@@ -18,167 +19,14 @@ import { RouteLine, stopsFor } from './RouteLine';
 import { CommuteSettings, DirectJourney, commute, firstExam } from './Commute';
 import { DatePicker } from '../ui/DatePicker';
 import { useEffect, useState } from 'preact/hooks';
-import { api, download, hm, titles, words, type Desk } from './client';
+import { api, download, hm, type Desk } from './client';
 import { type Edit } from './Desk';
 const RailPass = panel(() => import('./RailPass').then((m) => m.RailPass));
 
 export type Runner = (fn: () => Promise<void>) => void;
-export function ArchiveList({
-  d,
-  kinds,
-  edit,
-  run,
-  reload,
-}: {
-  d: Desk;
-  kinds: string[];
-  edit: Edit;
-  run: Runner;
-  reload: () => Promise<void>;
-}) {
-  const [query, set] = useState(''),
-    [pending, ask] = useState('');
-  const rows = d.records.filter(
-    (r) =>
-      kinds.includes(r.kind) &&
-      Object.values(r.data)
-        .join(' ')
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  );
-  return (
-    <section class="rq-card">
-      <div class="inline">
-        {kinds
-          .filter((k) => !['decision', 'layout'].includes(k))
-          .map((k) => (
-            <button
-              onClick={() =>
-                edit(
-                  k,
-                  ['travel', 'chat_settings'].includes(k)
-                    ? 'default'
-                    : undefined,
-                )
-              }
-            >
-              + {k === 'rule' ? 'Новое правило' : titles[k]}
-            </button>
-          ))}
-      </div>
-      {(rows.length > 4 || query) && (
-        <input
-          class="search"
-          aria-label="Поиск записей"
-          placeholder="Найти запись…"
-          value={query}
-          onInput={(e) => set(e.currentTarget.value)}
-        />
-      )}
-      {rows.map((r) => (
-        <div class="rq-record" key={r.kind + r.id}>
-          <button class="text-btn" onClick={() => edit(r.kind, r.id)}>
-            <small>
-              {titles[r.kind]} · {String(r.data.date ?? r.updated.slice(0, 10))}
-            </small>
-            <b>
-              {String(
-                r.data.title ??
-                  r.data.number ??
-                  r.data.teacher ??
-                  r.data.station ??
-                  words[String(r.data.category)] ??
-                  r.data.subject ??
-                  r.kind,
-              )}
-            </b>
-            <span>
-              {[
-                d.subjects[String(r.data.subject)]?.short,
-                r.data.grade,
-                r.data.departure &&
-                  String(r.data.departure) + ' – ' + r.data.arrival,
-                r.data.text,
-                r.data.note,
-                r.data.due,
-                r.data.outcome && words[String(r.data.outcome)],
-              ]
-                .filter(Boolean)
-                .join(' · ')
-                .slice(0, 170)}
-            </span>
-          </button>
-          {r.kind === 'note' && (
-            <button
-              onClick={() =>
-                download(
-                  'note.md',
-                  '# ' + r.data.title + '\n\n' + r.data.text,
-                  'text/markdown',
-                )
-              }
-            >
-              .md
-            </button>
-          )}
-          {r.kind === 'task' && (
-            <button
-              onClick={() =>
-                run(async () => {
-                  await api('changes', {
-                    username: d.username,
-                    changes: [
-                      {
-                        kind: r.kind,
-                        id: r.id,
-                        version: r.version,
-                        data: { ...r.data, done: !r.data.done },
-                      },
-                    ],
-                  });
-                  await reload();
-                })
-              }
-            >
-              {r.data.done ? 'Открыть' : 'Готово'}
-            </button>
-          )}
-          <button
-            aria-label="Удалить запись"
-            onClick={() => {
-              if (pending !== r.id) {
-                ask(r.id);
-                return;
-              }
-              run(async () => {
-                await api('changes', {
-                  username: d.username,
-                  changes: [
-                    { kind: r.kind, id: r.id, version: r.version, data: null },
-                  ],
-                });
-                ask('');
-                await reload();
-              });
-            }}
-          >
-            {pending === r.id ? 'Подтвердить удаление' : '×'}
-          </button>
-        </div>
-      ))}
-      {rows.length === 0 && (
-        <p>
-          {query
-            ? 'Ничего не найдено'
-            : kinds[0] === 'rule'
-              ? 'Выбери, когда напоминать о выходе, сроках или занятиях.'
-              : 'Записей пока нет.'}
-        </p>
-      )}
-    </section>
-  );
-}
+export type TransitView = { day: string; way?: Way; plan?: string };
 export function Transit({
+  view,
   select,
   practice,
   reminders,
@@ -187,6 +35,7 @@ export function Transit({
   run,
   reload,
 }: {
+  view: { current: TransitView | null };
   select: (date: string) => void;
   practice: () => void;
   reminders: () => void;
@@ -199,7 +48,8 @@ export function Transit({
   const clock = useClock();
   const { toCollege, home } = departures(d, clock);
   const placement = d.semester?.status === 'practice';
-  const [picked, choose] = useState<Way>();
+  const previous = view.current?.day === d.date ? view.current : null;
+  const [picked, choose] = useState<Way | undefined>(previous?.way);
   const first = firstExam(d)?.start ?? d.lessons[0]?.start;
   const way =
     picked ??
@@ -208,16 +58,14 @@ export function Transit({
       (d.date === clock.date && clock.minutes < toMinutes(first)))
       ? 'in'
       : 'out');
-  const [pickedPlan, setPlan] = useState<{ day: string; value: string }>();
-  const changePlan = (value: string) => setPlan({ day: d.date, value });
+  const [pickedPlan, changePlan] = useState(previous?.plan ?? 'end');
+  useEffect(() => {
+    // This view belongs only to the mounted account. The times are recalculated on return.
+    view.current = { day: d.date, way: picked, plan: pickedPlan };
+  }, [d.date, picked, pickedPlan, view]);
   const advice =
     d.personal_rail && route.scheduled && !placement
-      ? rideAdvice(
-          d,
-          way,
-          clock,
-          pickedPlan?.day === d.date ? pickedPlan.value : 'end',
-        )
+      ? rideAdvice(d, way, clock, pickedPlan)
       : undefined;
   const personal = d.personal_rail
     ? (direction: Way) => (
@@ -819,13 +667,7 @@ function TripLibrary({
           направление.
         </small>
       </section>
-      <ArchiveList
-        d={d}
-        kinds={['trip']}
-        edit={edit}
-        run={run}
-        reload={reload}
-      />
+      <ArchiveList d={d} kinds={['trip']} edit={edit} reload={reload} />
     </details>
   );
 }

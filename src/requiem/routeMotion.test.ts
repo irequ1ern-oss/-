@@ -1,6 +1,12 @@
 import { nextTick } from './useClock';
 import { describe, it, expect } from 'vitest';
-import { dockIndex, dockPosition, releaseTab, routeShift } from './routeMotion';
+import {
+  returnRoute,
+  dockIndex,
+  dockPosition,
+  releaseTab,
+  routeShift,
+} from './routeMotion';
 describe('Навигация', () => {
   it('keeps the active tab and the direction consistent on back gestures', () => {
     expect(dockIndex('workshop')).toBe(4);
@@ -24,4 +30,36 @@ it('sleeps until the next Moscow minute unless seconds are visible', () => {
   expect(nextTick(61120, true)).toBe(880);
   expect(nextTick(60000, false)).toBe(60000);
   expect(nextTick(86399999, false)).toBe(1);
+});
+
+describe('Back from a secondary screen', () => {
+  const valid = [
+    'desk',
+    'tools',
+    'oracle',
+    'transit',
+    'calendar',
+    'stats',
+    'tasks',
+    'subjects',
+    'records',
+    'room',
+  ];
+  it('keeps the actual parent of a link, including the trip that opened reminders', () => {
+    expect(returnRoute('transit', 'oracle', valid)).toBe('transit');
+    expect(returnRoute('calendar', 'transit', valid)).toBe('calendar');
+    expect(returnRoute('subjects', 'records', valid)).toBe('subjects');
+    expect(returnRoute('records', 'calendar', valid)).toBe('records');
+  });
+  it('rejects invalid, private or circular links', () => {
+    for (const from of ['tasks', 'unknown', 'admin', '__proto__', null, {}])
+      expect(returnRoute(from, 'tasks', valid)).toBe('tools');
+    expect(
+      returnRoute(
+        'transit',
+        'oracle',
+        valid.filter((k) => k !== 'transit'),
+      ),
+    ).toBe('tools');
+  });
 });
