@@ -1,7 +1,7 @@
 import type { Desk } from './client';
 import { toMinutes, addDays, type Clock } from '../core/time';
 import { commute } from './Commute';
-import { departures } from './HomeJourney';
+import { departures, nextConnection, travelSetup } from './HomeJourney';
 import { journeyClock, itinerary } from './practice';
 
 export type Milestone = { label: string; at: number };
@@ -33,10 +33,8 @@ export function focusFor(
   clock: Pick<Clock, 'date' | 'minutes'>,
   travel = true,
 ): DayFocus | null {
-  const { practice, exam, toSite, toCollege, home, train } = departures(
-    d,
-    clock,
-  );
+  const { practice, exam, toSite, toCollege, home, train, incoming } =
+    departures(d, clock);
   const today = clock.date === d.date;
   const at = clock.minutes;
   const start = practice?.start ?? exam?.start ?? d.lessons[0]?.start;
@@ -89,6 +87,15 @@ export function focusFor(
   const wake = trip?.wake ?? (leave != null && ready ? leave - ready : null);
   if (wake != null) points.push({ label: 'Подъём', at: wake });
   if (leave != null) points.push({ label: 'Выйти из дома', at: leave });
+  const personal =
+    travel && !!d.personal_rail && !practice && commute(d).scheduled;
+  if (personal && incoming) {
+    const { p } = travelSetup(d);
+    points.push(
+      { label: 'Электричка № ' + incoming.number, at: incoming.dep },
+      { label: String(p.station || 'На станции'), at: incoming.arr },
+    );
+  }
   const inbound = trip && routes?.in[0],
     outbound = trip && routes?.out[0];
   if (inbound)
@@ -154,6 +161,28 @@ export function focusFor(
       leave,
     );
   }
+  if (today && at < begin && personal && incoming) {
+    const name = 'Рейс № ' + incoming.number;
+    if (at < incoming.dep)
+      return describe(
+        'До электрички',
+        incoming.dep,
+        name + ' · ' + timeLabel(d.date, incoming.dep),
+        incoming.dep,
+      );
+    if (at < incoming.arr)
+      return describe(
+        'До вокзала по плану',
+        incoming.arr,
+        name + ' · ' + timeLabel(d.date, incoming.arr),
+      );
+    if (at < incoming.college)
+      return describe(
+        'До колледжа по плану',
+        incoming.college,
+        'Начало в ' + start + (room ? ' · ' + room : ''),
+      );
+  }
   if (exam && today && d.lessons[0] && at >= toMinutes(d.lessons[0].start))
     return null;
   if (practice || exam) {
@@ -211,6 +240,38 @@ export function focusFor(
       return describe('Смена завершена', end, 'Начало в ' + start);
     }
     return describe(name, begin, room || 'Время начала');
+  }
+  // A later train may already be suggested by the "leave now" picker.
+  // Keep the planned connection on the clock, without assuming the user boarded.
+  const last = d.lessons.at(-1);
+  if (personal && today && last && at >= toMinutes(last.end)) {
+    const planned = nextConnection(d, toMinutes(last.end));
+    if (planned && at > planned.latest && at < (planned.home ?? planned.arr)) {
+      const ride = at < planned.dep;
+      const target = ride ? planned.dep : (planned.home ?? planned.arr);
+      const label = ride
+        ? 'До электрички'
+        : planned.home == null
+          ? 'До станции по плану'
+          : 'До дома по плану';
+      return {
+        ...describe(
+          label,
+          target,
+          'Рейс № ' + planned.number + ' · ' + timeLabel(d.date, target),
+        ),
+        type: 'back',
+        place: 'Дорога домой',
+        points: [
+          { label: 'Выход по плану', at: planned.leave },
+          { label: 'Отправление', at: planned.dep },
+          { label: planned.destination, at: planned.arr },
+          ...(planned.home != null
+            ? [{ label: 'Дома по плану', at: planned.home }]
+            : []),
+        ],
+      };
+    }
   }
   if (
     today &&

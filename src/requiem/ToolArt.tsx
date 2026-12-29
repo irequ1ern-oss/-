@@ -142,7 +142,7 @@ export function NightRail() {
   );
 }
 
-export type ToolId = 'subjects' | 'tasks' | 'transit' | 'oracle';
+export type ToolId = 'subjects' | 'tasks' | 'transit' | 'room' | 'oracle';
 function Engraving({
   id,
   metal,
@@ -226,6 +226,37 @@ function Engraving({
         </g>
       </g>
     );
+  if (id === 'room')
+    return (
+      <g
+        transform="translate(103 45) rotate(-8)"
+        stroke={edge}
+        stroke-width="1.25"
+      >
+        <path
+          d="M-1 -16H23Q41 -16 41 2V7Q41 17 34 22L37 35L20 26H-1Q-19 26 -19 8V2Q-19 -16 -1 -16Z"
+          fill={metal}
+        />
+        <path
+          d="M-24 -31H2Q22 -31 22 -11V-6Q22 13 2 13H-21L-38 24L-35 10Q-44 4 -44 -7V-11Q-44 -31 -24 -31Z"
+          fill={metal}
+        />
+        <path
+          d="M-37 -13Q-35 -24 -24 -24H-7M26 -7Q36 -4 33 8Q32 12 28 15"
+          opacity=".75"
+        />
+        {[-24, -11, 2].map((x) => (
+          <circle key={x} cx={x} cy="-8" r="3" fill="#e1fffc" stroke="none" />
+        ))}
+        <path
+          d={sparkle}
+          transform="translate(32 -25) scale(1.35)"
+          fill={edge}
+          stroke="none"
+          class="nt-glint"
+        />
+      </g>
+    );
   if (id === 'transit')
     return (
       <g transform="translate(51 11)">
@@ -295,7 +326,7 @@ function Engraving({
     </g>
   );
 }
-export function ToolArt({ id,prefix="" }: { id: ToolId;prefix?:string }) {
+export function ToolArt({ id, prefix = '' }: { id: ToolId; prefix?: string }) {
   const metal = prefix + 'nt-m-' + id,
     edge = prefix + 'nt-e-' + id;
   return (

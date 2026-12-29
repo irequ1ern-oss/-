@@ -47,6 +47,7 @@
   box-shadow:0 6px 12px #08050a1f;color:#fff4f5;
 }
 .rq-shell .nt-tile[data-tool=tasks] {--nt-deep:#211b38;--nt-mid:#584680;--nt-bright:#af93ed;--nt-tint:#dacbff}
+.rq-shell .nt-tile[data-tool=room] {--nt-deep:#112632;--nt-mid:#326272;--nt-bright:#83ceda;--nt-tint:#bff4ef}
 .rq-shell .nt-tile[data-tool=transit] {--nt-deep:#141f31;--nt-mid:#315978;--nt-bright:#73b6df;--nt-tint:#c4ebff}
 .rq-shell .nt-tile[data-tool=oracle] {--nt-deep:#321d26;--nt-mid:#8e493b;--nt-bright:#e99363;--nt-tint:#ffd5a5}
 .rq-shell .nt-tile .nt-etching {

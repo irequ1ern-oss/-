@@ -6,8 +6,7 @@ from datetime import date, timedelta
 from . import semester
 from .assistant_actions import load_turns
 from .calendar import BELLS, subjects, minute
-from .db import records
-from .engine import academic, group, recovery, strategy_for, train_after
+from .engine import planning_group, academic, recovery, strategy_for, train_after
 from .private_context import day_brief
 from .study_dates import DATE, MONTHS, mentioned_days, message_day
 
@@ -92,7 +91,7 @@ def schedule_reply(db, uid, day, clock, plan):
         summary = "В расписании на этот день занятий нет."
     calls = [dict(name="get_schedule", card=card, plan=plan)]
     if plan:
-        data = group(records(db, uid))
+        data = planning_group(db, uid)
         tasks = [t for t in recovery(data, day) if t["due"] <= str(day)]
         first = next((t for t in tasks if not t["blocked"]), None)
         if first:
@@ -107,7 +106,7 @@ def schedule_reply(db, uid, day, clock, plan):
 
 
 def attendance_stats(db, uid, day, lower):
-    g = group(records(db, uid))
+    g = planning_group(db, uid)
     strategy = strategy_for(g, (g["layout"] or [{}])[0].get("strategy", "Balance"))
     catalog = subjects(db)
     stats = [academic(g, key, day + timedelta(days=1), strategy) for key in catalog]
@@ -214,7 +213,7 @@ def shortcut(db, uid, form, clock, tool):
                     name = "create_task" if match[1].lower() == "задачу" else "create_reminder"
                     return draft(name, dict(title=title, due=str(days[0])), "Проверь название и срок.")
     if lower in ("мои задачи", "покажи задачи", "что сдавать первым", "список задач"):
-        tasks = recovery(group(records(db, uid)), today)
+        tasks = recovery(planning_group(db, uid), today)
         first = next((t for t in tasks if not t["blocked"]), None)
         answer = (f'Начни с задачи «{first["title"]}». У неё ближайший срок.' if first else
                   "Сначала проверь зависимости задач." if tasks else "Открытых задач пока нет.")

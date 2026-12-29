@@ -152,7 +152,9 @@ export function Editor({
         const spec = p.anyOf?.find((x) => x.type !== 'null') ?? p;
         const val = data[k],
           required = schema.required?.includes(k),
-          label = labels[k] ?? k;
+          label = (kind === 'travel' && desk.personal_rail
+            ? ({ metro: 'На метро, мин', walk: 'Пешком, мин', last_mile: 'Дом ↔ станция, мин' } as Record<string, string>)[k]
+            : undefined) ?? labels[k] ?? k;
         const opts =
           k === 'subject'
             ? Object.keys(desk.subjects)

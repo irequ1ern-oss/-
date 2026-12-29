@@ -9,10 +9,10 @@ import { Avatar, type Person } from './Profile';
 import { sections } from './Navigation';
 import { staticMotion } from './motion';
 import { NightRail, ToolArt, type ToolId } from './ToolArt';
-import { commute } from './Commute';
+import { commute, showJourney } from './Commute';
 import './toolkit.css';
 
-const tools: ToolId[] = ['subjects', 'tasks', 'transit', 'oracle'];
+const tools: ToolId[] = ['subjects', 'tasks', 'transit', 'room', 'oracle'];
 function readPins(key: string) {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(key) || '[]');
@@ -138,6 +138,7 @@ export function Launcher({
     toggle(!arrange);
   }
   const route = commute(d);
+  const omit = showJourney(d) ? 'room' : 'transit';
   const due = d.tasks.filter((t) => t.due < d.today).length;
   const clock = useClock();
   const shift = d.semester?.status === 'practice' ? d.semester.plan : null;
@@ -176,6 +177,7 @@ export function Launcher({
         ? 'В работе · ' + d.tasks.length
         : 'Планы и сроки',
     transit: commuteHint,
+    room: 'Вопросы и задания',
     oracle: changes ? 'Замены · ' + changes : 'События дня',
   };
   return (
@@ -230,37 +232,41 @@ export function Launcher({
         <p role="status">Браузер блокирует сохранение порядка на устройстве.</p>
       )}
       <div class="nt-grid" ref={board}>
-        {[...pins, ...tools.filter((id) => !pins.includes(id))].map((id) => {
-          const chosen = (arrange ? draft : pins).includes(id);
-          return (
-            <button
-              key={id}
-              class="nt-tile"
-              data-tool={id}
-              aria-label={sections[id]}
-              aria-pressed={arrange ? chosen : undefined}
-              onClick={() =>
-                arrange
-                  ? set(chosen ? draft.filter((v) => v !== id) : [...draft, id])
-                  : navigate(id)
-              }
-            >
-              <span aria-hidden="true" class="ny-light" />
-              <ToolArt id={id} />
-              {(arrange || chosen) && (
-                <span class="nt-pin" data-on={chosen}>
-                  <Icon
-                    name={arrange ? 'check' : 'sparkle'}
-                    weight={chosen ? 'fill' : 'regular'}
-                    size={16}
-                  />
-                </span>
-              )}
-              <span class="nt-label">{sections[id]}</span>
-              <small>{captions[id]}</small>
-            </button>
-          );
-        })}
+        {[...pins, ...tools.filter((id) => !pins.includes(id))]
+          .filter((id) => id !== omit)
+          .map((id) => {
+            const chosen = (arrange ? draft : pins).includes(id);
+            return (
+              <button
+                key={id}
+                class="nt-tile"
+                data-tool={id}
+                aria-label={sections[id]}
+                aria-pressed={arrange ? chosen : undefined}
+                onClick={() =>
+                  arrange
+                    ? set(
+                        chosen ? draft.filter((v) => v !== id) : [...draft, id],
+                      )
+                    : navigate(id)
+                }
+              >
+                <span aria-hidden="true" class="ny-light" />
+                <ToolArt id={id} />
+                {(arrange || chosen) && (
+                  <span class="nt-pin" data-on={chosen}>
+                    <Icon
+                      name={arrange ? 'check' : 'sparkle'}
+                      weight={chosen ? 'fill' : 'regular'}
+                      size={16}
+                    />
+                  </span>
+                )}
+                <span class="nt-label">{sections[id]}</span>
+                <small>{captions[id]}</small>
+              </button>
+            );
+          })}
       </div>
     </section>
   );

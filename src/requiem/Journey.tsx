@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
 import { haptic } from '../ui/haptics';
@@ -122,7 +123,9 @@ export function ShiftJourney({
   reload,
   configure,
   add,
+  personal,
 }: {
+  personal?: (way: Way) => ComponentChildren;
   d: Desk;
   reload: () => Promise<void>;
   configure: () => void;
@@ -179,9 +182,12 @@ export function ShiftJourney({
     const access = (inbound ? plan.home_minutes : plan.site_minutes) ?? 0;
     const dest = (inbound ? plan.site_minutes : plan.home_minutes) ?? 0;
     const station = ride.leave + access;
+    const stations = d.personal_rail?.defaults;
     point(
       station,
-      'На станции',
+      stations
+        ? String(inbound ? stations.destination : stations.station)
+        : 'На станции',
       duration(access) + ' в пути · до рейса ' + duration(ride.dep - station),
     );
     point(
@@ -193,7 +199,9 @@ export function ShiftJourney({
     );
     point(
       ride.arr,
-      'Прибытие на станцию',
+      stations
+        ? String(inbound ? stations.station : stations.destination)
+        : 'Прибытие на станцию',
       duration(dest) + (inbound ? ' до завода' : ' до дома'),
     );
   }
@@ -309,6 +317,7 @@ export function ShiftJourney({
           </button>
         ))}
       </div>
+      {!ride && personal?.(way)}
       <section class="sp-ticket" key={way}>
         <div class="sp-info">
           <span>
@@ -416,7 +425,9 @@ export function ShiftJourney({
               Подходящих рейсов в сохранённом расписании нет.
               {depart != null ? ' Показано время из графика.' : ''}
             </p>
-            <button onClick={() => add(way)}>Добавить рейс</button>
+            {!personal && (
+              <button onClick={() => add(way)}>Добавить рейс</button>
+            )}
           </div>
         ) : (
           (!stops.length || depart == null || (!inbound && finish == null)) && (
@@ -429,6 +440,7 @@ export function ShiftJourney({
         {message && <p role="status">{message}</p>}
         {error && <p role="alert">{error}</p>}
       </section>
+      {ride && personal?.(way)}
       {plan.route_note && (
         <p class="sp-note">
           <Icon name="map-pin" size={18} />

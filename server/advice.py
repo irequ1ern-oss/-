@@ -12,8 +12,8 @@ from .ai_request import provider_events, usage_month
 from .assistant import config
 from .auth import ai_user, throttle
 from .calendar import day_events, lessons, school_now
-from .db import records, transaction
-from .engine import group, simulate, strategy_for
+from .db import transaction
+from .engine import planning_group, simulate, strategy_for
 from .models import Model
 from .substitutions import bulletin
 
@@ -28,7 +28,7 @@ class Request(Model):
 def facts(db, uid, clock):
     day = clock.date()
     tomorrow = day + timedelta(days=1)
-    g = group(records(db, uid))
+    g = planning_group(db, uid)
     if not (g["workshop"] or [{}])[0].get("daily_hints", True):
         return []
     slots = lessons(db, day)

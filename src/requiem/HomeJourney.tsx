@@ -3,13 +3,16 @@ import { useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
 import { toMinutes } from '../core/time';
 import { hm, type Desk } from './client';
-import { commute, firstExam } from './Commute';
+import { commute, firstExam, type CommuteDesk } from './Commute';
 import { useClock } from './useClock';
 
-type Schedule = Pick<Desk, 'records' | 'date'>;
-export function travelSetup(d: Pick<Desk, 'records'>) {
-  const legacy = !commute(d).entry;
-  const p = d.records.find((r) => r.kind === 'travel')?.data ?? {};
+type Schedule = CommuteDesk & Pick<Desk, 'date'>;
+export function travelSetup(d: CommuteDesk) {
+  const legacy = !d.semester && !commute(d).entry;
+  const p =
+    d.records.find((r) => r.kind === 'travel')?.data ??
+    d.personal_rail?.defaults ??
+    {};
   const metro = Number(p.metro ?? (legacy ? 28 : 0)),
     walk = Number(p.walk ?? (legacy ? 12 : 0));
   return {
@@ -22,10 +25,16 @@ export function travelSetup(d: Pick<Desk, 'records'>) {
   };
 }
 
-export function inboundLeave(d: Schedule, first: number) {
+export function inboundConnection(d: Schedule, first: number) {
   const { p, access, cushion } = travelSetup(d);
-  if (p.last_mile == null || !commute(d).scheduled) return null;
-  let latest: number | null = null;
+  if (!commute(d).scheduled) return null;
+  let latest: {
+    number: string;
+    dep: number;
+    arr: number;
+    college: number;
+    leave: number | null;
+  } | null = null;
   for (const entry of d.records) {
     const t = entry.data;
     if (
@@ -36,16 +45,27 @@ export function inboundLeave(d: Schedule, first: number) {
     )
       continue;
     const delay = Number(t.delay ?? 0);
+    const dep = toMinutes(String(t.departure)) + delay;
+    const arr = toMinutes(String(t.arrival)) + delay + (t.overnight ? 1440 : 0);
     if (
-      toMinutes(String(t.arrival)) + delay + (t.overnight ? 1440 : 0) + access >
-      first
+      arr + access > first ||
+      (latest &&
+        (latest.dep > dep || (latest.dep === dep && latest.arr <= arr)))
     )
       continue;
-    const leave =
-      toMinutes(String(t.departure)) + delay - cushion - Number(p.last_mile);
-    if (latest == null || latest < leave) latest = leave;
+    latest = {
+      number: String(t.number),
+      dep,
+      arr,
+      college: arr + access,
+      leave: p.last_mile == null ? null : dep - cushion - Number(p.last_mile),
+    };
   }
   return latest;
+}
+
+export function inboundLeave(d: Schedule, first: number) {
+  return inboundConnection(d, first)?.leave ?? null;
 }
 export function nextConnection(d: Schedule, release: number) {
   const { p, access, cushion, boarding } = travelSetup(d);
@@ -67,6 +87,8 @@ export function nextConnection(d: Schedule, release: number) {
         arr,
         delay,
         number: String(t.number),
+        tight: dep - release - access < cushion,
+        wait: dep - release - access,
         latest: dep - access - boarding,
         leave: Math.max(release, dep - access - cushion),
         destination: String(p.destination || 'Высадка'),
@@ -100,10 +122,12 @@ export function departures(d: Desk, clock: { date: string; minutes: number }) {
           Math.max(outbound, d.date === clock.date ? clock.minutes : 0),
         )
       : null;
+  const incoming =
+    start && route.scheduled ? inboundConnection(d, toMinutes(start)) : null;
   const toCollege = !start
     ? null
     : route.scheduled
-      ? inboundLeave(d, toMinutes(start))
+      ? (incoming?.leave ?? null)
       : typeof route.inbound === 'number'
         ? toMinutes(start) - route.inbound
         : null;
@@ -118,7 +142,7 @@ export function departures(d: Desk, clock: { date: string; minutes: number }) {
       : typeof route.outbound === 'number'
         ? outbound
         : null;
-  return { practice, exam, toSite, toCollege, home, train };
+  return { practice, exam, toSite, toCollege, home, train, incoming };
 }
 export function duration(n: number) {
   const h = Math.floor(n / 60),
@@ -181,9 +205,9 @@ export function HomeJourney({
               ? 'После ' + hm(release) + ' нет подходящих рейсов'
               : 'На эту дату нет рейсов'}
           </span>
-          <button onClick={add}>
-            <Icon name="plus" size={16} />
-            Добавить рейс
+          <button onClick={d.personal_rail ? open : add}>
+            <Icon name={d.personal_rail ? 'calendar-dots' : 'plus'} size={16} />
+            {d.personal_rail ? 'Проверить расписание' : 'Добавить рейс'}
           </button>
         </div>
       ) : empty ? (
@@ -231,10 +255,12 @@ export function HomeJourney({
           )}
         </>
       )}
-      <button class="home-more" onClick={open}>
-        {scheduled ? 'Рейсы и маршрут' : 'Изменить маршрут'}
-        <Icon name="caret-right" size={15} />
-      </button>
+      {!(d.personal_rail && scheduled && !train) && (
+        <button class="home-more" onClick={open}>
+          {scheduled ? 'Рейсы и маршрут' : 'Изменить маршрут'}
+          <Icon name="caret-right" size={15} />
+        </button>
+      )}
     </div>
   );
 }

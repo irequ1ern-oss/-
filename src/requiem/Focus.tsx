@@ -31,7 +31,7 @@ export function Focus({
   outlook: Forecast | null;
   value: DayFocus;
   clock: Clock;
-  travel: () => void;
+  travel?: () => void;
   journal: () => void;
 }) {
   const [open, show] = useState(false);
@@ -77,7 +77,7 @@ export function Focus({
                 </li>
               ))}
             </ol>
-            {shift && !value.journalDay && (
+            {shift && travel && !value.journalDay && (
               <button
                 class="primary"
                 onClick={() => {
@@ -88,16 +88,20 @@ export function Focus({
                 Открыть маршрут
               </button>
             )}
-            <button
-              class={shift && !value.journalDay ? 'sp-more' : 'primary'}
-              onClick={() => {
-                show(false);
-                if (shift) journal();
-                else travel();
-              }}
-            >
-              {shift ? 'Открыть смену в журнале' : 'Открыть маршрут'}
-            </button>
+            {(shift || travel) && (
+              <button
+                class={
+                  shift && travel && !value.journalDay ? 'sp-more' : 'primary'
+                }
+                onClick={() => {
+                  show(false);
+                  if (shift) journal();
+                  else travel?.();
+                }}
+              >
+                {shift ? 'Открыть смену в журнале' : 'Открыть маршрут'}
+              </button>
+            )}
           </div>
         </Sheet>
       )}

@@ -61,6 +61,7 @@ def timing(p, choices):
     leave = to_work["leave"] if to_work else None
     if not to_work and p.get("start") and p.get("to_site") is not None:
         leave = minute(p["start"]) - p["to_site"]
+    direct = p.get("from_site") is not None or (not p.get("rail") and p.get("to_site") is not None)
     back = to_home["leave"] if to_home else (
-        minute(p["end"]) if p.get("end") and (not p.get("rail") or p.get("from_site") is not None) else None)
+        minute(p["end"]) if p.get("end") and direct else None)
     return leave, back

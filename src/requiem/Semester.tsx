@@ -1,3 +1,4 @@
+import { practiceRoute } from './Commute';
 import { DatePicker } from '../ui/DatePicker';
 import { TimeField } from './TimeField';
 import { useEffect, useState } from 'preact/hooks';
@@ -56,6 +57,8 @@ export function Plan({
   saved: () => Promise<void>;
 }) {
   const [p, set] = useState(initial);
+  const [showRoad, expand] = useState(practiceRoute(d));
+  const privateRoute = !!d.personal_rail;
   const [version] = useState(
     d.records.find((r) => r.kind === 'placement')?.version ?? 0,
   );
@@ -173,136 +176,160 @@ export function Plan({
           ))}
         </div>
       )}
-      <fieldset class="ns-form sp-config">
-        <legend>Дорога на практику</legend>
-        <div class="sp-switch" role="group" aria-label="Как считать дорогу">
-          {[false, true].map((rail) => (
-            <button
-              key={String(rail)}
-              type="button"
-              aria-pressed={!!p.rail === rail}
-              onClick={() => {
-                const settings = d.records.find(
-                  (r) => r.kind === 'travel',
-                )?.data;
-                const last = settings?.last_mile;
-                set({
-                  ...p,
-                  rail,
-                  home_minutes:
-                    p.home_minutes ??
-                    (typeof last === 'number' && last <= 300 ? last : null),
-                  margin: p.margin ?? 20,
-                  boarding: p.boarding ?? 15,
-                });
-              }}
-            >
-              {rail ? 'Электричка' : 'По времени'}
-            </button>
-          ))}
-        </div>
-        <label>
-          На сборы, мин
-          <input
-            type="number"
-            step={1}
-            min={0}
-            max={240}
-            inputMode="numeric"
-            placeholder="Например, 40"
-            value={p.ready_minutes || ''}
-            onInput={(e) =>
-              set({ ...p, ready_minutes: e.currentTarget.valueAsNumber || 0 })
-            }
-          />
-        </label>
-        {p.rail && (
-          <>
-            <small>
-              Рейсы берём из твоего расписания в «Дороге». Укажи оба участка с
-              учётом пересадок. Для обратного пути используем те же минуты.
-            </small>
-            <div class="ny-times">
-              {(
-                ['home_minutes', 'site_minutes', 'margin', 'boarding'] as const
-              ).map((key, i) => (
-                <label key={key}>
-                  {
-                    [
-                      'Дом – станция',
-                      'Станция – завод',
-                      'Запас до рейса',
-                      'На посадку',
-                    ][i]
-                  }
-                  , мин
-                  <input
-                    type="number"
-                    required
-                    step={1}
-                    min={0}
-                    max={i < 2 ? 300 : 180}
-                    inputMode="numeric"
-                    value={p[key] ?? ''}
-                    onInput={(e) =>
-                      set({
-                        ...p,
-                        [key]:
-                          e.currentTarget.value === ''
-                            ? null
-                            : e.currentTarget.valueAsNumber,
-                      })
-                    }
-                  />
-                </label>
-              ))}
-            </div>
-            <small>
-              Планируем выход с запасом. Если задержишься, оставим хотя бы время
-              на посадку.
-            </small>
-            <strong>Если рейсов нет</strong>
-            <small>
-              Укажи общее время запасного маршрута или оставь поля пустыми.
-            </small>
-          </>
-        )}
-        <div class="ny-times">
-          {(['to_site', 'from_site'] as const).map((key) => (
-            <label key={key}>
-              {key === 'to_site' ? 'Туда, мин' : 'Обратно, мин'}
-              <input
-                type="number"
-                step={1}
-                min={0}
-                max={720}
-                inputMode="numeric"
-                placeholder="Минуты"
-                value={p[key] ?? ''}
-                onInput={(e) =>
+      {!showRoad && (
+        <button
+          type="button"
+          class="ny-change-shift"
+          onClick={() => expand(true)}
+        >
+          <Icon name="plus" size={16} /> Добавить время в пути
+        </button>
+      )}
+      {showRoad && (
+        <fieldset class="ns-form sp-config">
+          <legend>Дорога на практику</legend>
+          <div class="sp-switch" role="group" aria-label="Как считать дорогу">
+            {[false, true].map((rail) => (
+              <button
+                key={String(rail)}
+                type="button"
+                aria-pressed={!!p.rail === rail}
+                onClick={() => {
+                  const settings = d.records.find(
+                    (r) => r.kind === 'travel',
+                  )?.data;
+                  const last = settings?.last_mile;
                   set({
                     ...p,
-                    [key]:
-                      e.currentTarget.value === ''
-                        ? null
-                        : e.currentTarget.valueAsNumber,
-                  })
-                }
-              />
-            </label>
-          ))}
-        </div>
-        <label>
-          Остановки и пересадки
-          <textarea
-            rows={2}
-            maxLength={160}
-            placeholder="Как добраться от станции"
-            value={p.route_note ?? ''}
-            onInput={(e) => set({ ...p, route_note: e.currentTarget.value })}
-          />
-        </label>
-      </fieldset>
+                    rail,
+                    home_minutes:
+                      p.home_minutes ??
+                      (typeof last === 'number' && last <= 300 ? last : null),
+                    margin:
+                      (initial.rail ? p.margin : undefined) ??
+                      Number(d.personal_rail?.defaults.cushion ?? 0),
+                    boarding:
+                      (initial.rail ? p.boarding : undefined) ??
+                      Number(d.personal_rail?.defaults.boarding ?? 0),
+                  });
+                }}
+              >
+                {rail
+                  ? privateRoute
+                    ? 'Электричка'
+                    : 'По рейсам'
+                  : 'По времени'}
+              </button>
+            ))}
+          </div>
+          <label>
+            На сборы, мин
+            <input
+              type="number"
+              step={1}
+              min={0}
+              max={240}
+              inputMode="numeric"
+              placeholder="Например, 40"
+              value={p.ready_minutes || ''}
+              onInput={(e) =>
+                set({ ...p, ready_minutes: e.currentTarget.valueAsNumber || 0 })
+              }
+            />
+          </label>
+          {p.rail && (
+            <>
+              <small>
+                Рейсы берём из твоего расписания в «Дороге». Укажи оба участка с
+                учётом пересадок. Для обратного пути используем те же минуты.
+              </small>
+              <div class="ny-times">
+                {(
+                  [
+                    'home_minutes',
+                    'site_minutes',
+                    'margin',
+                    'boarding',
+                  ] as const
+                ).map((key, i) => (
+                  <label key={key}>
+                    {
+                      [
+                        'Дом – станция',
+                        'Станция – завод',
+                        'Запас до рейса',
+                        'На посадку',
+                      ][i]
+                    }
+                    , мин
+                    <input
+                      type="number"
+                      required
+                      step={1}
+                      min={0}
+                      max={i < 2 ? 300 : 180}
+                      inputMode="numeric"
+                      value={p[key] ?? ''}
+                      onInput={(e) =>
+                        set({
+                          ...p,
+                          [key]:
+                            e.currentTarget.value === ''
+                              ? null
+                              : e.currentTarget.valueAsNumber,
+                        })
+                      }
+                    />
+                  </label>
+                ))}
+              </div>
+              <small>
+                Планируем выход с запасом. Если задержишься, оставим хотя бы
+                время на посадку.
+              </small>
+              <strong>Если рейсов нет</strong>
+              <small>
+                Укажи общее время запасного маршрута или оставь поля пустыми.
+              </small>
+            </>
+          )}
+          <div class="ny-times">
+            {(['to_site', 'from_site'] as const).map((key) => (
+              <label key={key}>
+                {key === 'to_site' ? 'Туда, мин' : 'Обратно, мин'}
+                <input
+                  type="number"
+                  step={1}
+                  min={0}
+                  max={720}
+                  inputMode="numeric"
+                  placeholder="Минуты"
+                  value={p[key] ?? ''}
+                  onInput={(e) =>
+                    set({
+                      ...p,
+                      [key]:
+                        e.currentTarget.value === ''
+                          ? null
+                          : e.currentTarget.valueAsNumber,
+                    })
+                  }
+                />
+              </label>
+            ))}
+          </div>
+          <label>
+            Остановки и пересадки
+            <textarea
+              rows={2}
+              maxLength={160}
+              placeholder="Как добраться от станции"
+              value={p.route_note ?? ''}
+              onInput={(e) => set({ ...p, route_note: e.currentTarget.value })}
+            />
+          </label>
+        </fieldset>
+      )}
       {error && <p role="alert">{error}</p>}
       <button class="primary" type="submit" disabled={busy}>
         {busy ? 'Сохраняю…' : 'Сохранить график'}

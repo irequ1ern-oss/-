@@ -5,8 +5,7 @@ from datetime import timedelta
 
 from .calendar import day_events, lessons, subjects
 from . import semester
-from .db import records
-from .engine import academic, group, strategy_for, simulate
+from .engine import planning_group, academic, strategy_for, simulate
 from .substitutions import bulletin
 from .study_dates import WEEKDAYS, mentioned_days
 
@@ -92,7 +91,7 @@ def study_brief(db, uid, clock, question, history=()):
     if not re.search(r"\b(?:ехать|идти|пойти|едем|поед\w*|поехать|стоит|прогул\w*|пропу[сщ]\w*|"
                      r"не (?:приду|пойду)|проеб\w*|забить|скип\w*|важн\w*|посещаемост\w*|долг\w*|дедлайн\w*|риск\w*|обязательн\w*)\b", question, re.I):
         return brief
-    data = group(records(db, uid))
+    data = planning_group(db, uid)
     strategy = strategy_for(data, (data["layout"] or [{}])[0].get("strategy", "Balance"))
     stats = {}
     ids = {s[4] for day in days for s in day["уроки"]}

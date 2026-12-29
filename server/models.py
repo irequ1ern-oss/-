@@ -121,10 +121,10 @@ class Commute(Model):
 class Travel(Model):
     station: Title = "Остановка у места учёбы"
     destination: Title = "Остановка у дома"
-    metro: Minute = 28
-    walk: Minute = 12
-    cushion: Minute = 20
-    boarding: Minute = 15
+    metro: Minute = 0
+    walk: Minute = 0
+    cushion: Minute = 0
+    boarding: Minute = 0
     last_mile: Minute | None = None
 
     @model_validator(mode="after")

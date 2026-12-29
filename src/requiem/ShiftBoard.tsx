@@ -1,3 +1,4 @@
+import { practiceRoute } from './Commute';
 import { toMinutes } from '../core/time';
 import { timeLabel } from './daily';
 import { Remaining } from './Journey';
@@ -110,7 +111,10 @@ export function ShiftBoard({
               )}
             </b>
           </div>
-          <ol class="ns-rail" aria-label="Маршрут на смену">
+          <ol
+            class="ns-rail"
+            aria-label={practiceRoute(d) ? 'Маршрут на смену' : 'График смены'}
+          >
             {points.map((point, i) => (
               <li
                 key={point.title}
@@ -125,7 +129,7 @@ export function ShiftBoard({
           </ol>
         </div>
       )}
-      {travel && (
+      {travel && practiceRoute(d) && (
         <button
           class="sp-open"
           onClick={() => {

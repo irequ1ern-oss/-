@@ -4,7 +4,7 @@ import { useFeedback } from './motion';
 import { Practice, Advice, Plan } from './Semester';
 import type { SettingsDraft } from './Appearance';
 import type { Feature } from './Navigation';
-import { CommuteSettings } from './Commute';
+import { CommuteSettings, showJourney } from './Commute';
 import { DayPreview } from './DayPreview';
 import { Forecast } from './Forecast';
 import { AiUsage } from './AiUsage';
@@ -118,7 +118,9 @@ export default function Account({
   } | null>(null);
   const canAdmin =
     u.permissions.accounts || u.permissions.schedule || u.permissions.catalog;
-  const valid = Object.keys(sections).filter((k) => k !== 'admin' || canAdmin);
+  const valid = Object.keys(sections).filter((k) =>
+    (k !== 'admin' || canAdmin) && (k !== 'transit' || !snapshot || showJourney(snapshot)),
+  );
   const notification = page === 'oracle/received' || page === 'oracle/rules';
   const discussion = useRef<Card | undefined>(undefined);
   const post = /^room\/([1-9]\d{0,14}|questions|saved|assignments)$/.exec(
@@ -290,6 +292,32 @@ export default function Account({
       if (pending.current === request) pending.current = null;
     }
   }, [day, u.username]);
+  // A connected private feed is refreshed at most once per foreground window.
+  // Refreshes are also throttled server-side across different devices.
+  const railCheck = useRef(0);
+  const personalSource = !!(d?.personal_rail && d.transit_feed);
+  useEffect(() => {
+    if (!personalSource) return;
+    let active = true;
+    const update = async () => {
+      if (document.hidden || !active || Date.now() < railCheck.current) return;
+      railCheck.current = Date.now() + 3 * 3600000;
+      try {
+        const { saved } = await api<{saved: number}>('transit/refresh', {username:u.username,automatic:true});
+        if (active && saved) await reload();
+      } catch {
+        railCheck.current = Date.now() + 15 * 60000;
+      }
+    };
+    void update();
+    document.addEventListener('visibilitychange', update);
+    const timer = window.setInterval(update, 15 * 60000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, [personalSource, u.username, reload]);
   useEffect(() => {
     void run(reload);
     return () => {

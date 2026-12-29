@@ -1,25 +1,26 @@
 import { TimeField } from './TimeField';
 import { Icon } from '../ui/Icon';
-import { departures } from './HomeJourney';
+import {
+  departures,
+  travelSetup,
+  inboundConnection,
+  nextConnection,
+} from './HomeJourney';
+import { panel } from './Panel';
+import type { Way } from './railPlan';
 import { timeLabel } from './daily';
 import { Panorama, ShiftJourney } from './Journey';
 import { duration } from './HomeJourney';
 import { toMinutes } from '../core/time';
 import { useClock } from './useClock';
 import { RouteLine, stopsFor } from './RouteLine';
-import { CommuteSettings, DirectJourney, commute } from './Commute';
+import { CommuteSettings, DirectJourney, commute, firstExam } from './Commute';
 import { DatePicker } from '../ui/DatePicker';
 import { useEffect, useState } from 'preact/hooks';
-import {
-  api,
-  download,
-  hm,
-  titles,
-  words,
-  type Desk,
-  type Plan,
-} from './client';
+import { api, download, hm, titles, words, type Desk } from './client';
 import { type Edit } from './Desk';
+const RailPass = panel(() => import('./RailPass').then((m) => m.RailPass));
+
 export type Runner = (fn: () => Promise<void>) => void;
 export function ArchiveList({
   d,
@@ -196,9 +197,47 @@ export function Transit({
   const route = commute(d);
   const clock = useClock();
   const { toCollege, home } = departures(d, clock);
-  const leaving =
-    toCollege != null && toCollege >= clock.minutes ? toCollege : home;
   const placement = d.semester?.status === 'practice';
+  const [picked, choose] = useState<Way>();
+  const first = firstExam(d)?.start ?? d.lessons[0]?.start;
+  const way =
+    picked ??
+    (first &&
+    (d.date > clock.date ||
+      (d.date === clock.date && clock.minutes < toMinutes(first)))
+      ? 'in'
+      : 'out');
+  const personal = d.personal_rail
+    ? (direction: Way) => (
+        <RailPass
+          key={d.date + direction}
+          d={d}
+          way={direction}
+          edit={edit}
+          reload={reload}
+          configure={practice}
+        />
+      )
+    : undefined;
+  const leaving =
+    personal && route.scheduled
+      ? way === 'in'
+        ? toCollege
+        : home
+      : toCollege != null && toCollege >= clock.minutes
+        ? toCollege
+        : home;
+  const { access, cushion } = travelSetup(d);
+  const preset =
+    personal &&
+    route.scheduled &&
+    leaving == null &&
+    way === 'out' &&
+    access + cushion > 0;
+  const hasDayTrips = d.records.some(
+    (r) =>
+      r.kind === 'trip' && r.data.date === d.date && r.data.direction === way,
+  );
   const setup = !route.scheduled && typeof route.outbound !== 'number';
   const [expanded, toggle] = useState(setup);
   return (
@@ -208,6 +247,7 @@ export function Transit({
           d={d}
           reload={reload}
           configure={practice}
+          personal={personal}
           add={(way) =>
             edit('trip', undefined, { date: d.date, direction: way })
           }
@@ -217,13 +257,23 @@ export function Transit({
           <Panorama
             day={d.date}
             leave={leaving}
-            title={route.scheduled ? 'Расписание транспорта' : 'Дорога домой'}
+            title={
+              preset
+                ? 'Выход из колледжа'
+                : route.scheduled
+                  ? personal
+                    ? 'Мои электрички'
+                    : 'Расписание транспорта'
+                  : 'Дорога домой'
+            }
             value={
-              route.scheduled
-                ? d.date.slice(5).split('-').reverse().join('.')
-                : typeof route.outbound === 'number'
-                  ? duration(route.outbound)
-                  : 'Твой маршрут'
+              preset
+                ? 'За ' + (access + cushion) + ' мин'
+                : route.scheduled
+                  ? d.date.slice(5).split('-').reverse().join('.')
+                  : typeof route.outbound === 'number'
+                    ? duration(route.outbound)
+                    : 'Твой маршрут'
             }
             detail={
               leaving != null &&
@@ -231,13 +281,40 @@ export function Transit({
               leaving >= clock.minutes
                 ? (leaving === toCollege ? 'Из дома в ' : 'Домой в ') +
                   timeLabel(d.date, leaving)
-                : route.scheduled
-                  ? 'Подбор рейсов к занятиям'
-                  : typeof route.inbound === 'number'
-                    ? 'До учёбы · ' + duration(route.inbound)
-                    : 'Выбери способ расчёта'
+                : preset
+                  ? 'до отправления электрички'
+                  : route.scheduled
+                    ? personal
+                      ? hasDayTrips
+                        ? 'Сохранённое расписание'
+                        : 'Нет сохранённых рейсов'
+                      : 'Подбор рейсов к занятиям'
+                    : typeof route.inbound === 'number'
+                      ? 'До учёбы · ' + duration(route.inbound)
+                      : 'Выбери способ расчёта'
             }
           />
+          {personal && (
+            <>
+              <div class="sp-switch" role="group" aria-label="Направление">
+                {(['in', 'out'] as const).map((v) => (
+                  <button
+                    type="button"
+                    aria-pressed={way === v}
+                    key={v}
+                    onClick={() => choose(v)}
+                  >
+                    <Icon
+                      name={v === 'in' ? 'book-bookmark' : 'door-open'}
+                      size={18}
+                    />
+                    {v === 'in' ? 'На учёбу' : 'Домой'}
+                  </button>
+                ))}
+              </div>
+              {personal(way)}
+            </>
+          )}
           {d.semester?.upcoming?.[0] && (
             <button
               class="v7-cross sp-next"
@@ -250,7 +327,13 @@ export function Transit({
             </button>
           )}
           {route.scheduled ? (
-            <ScheduledTransit d={d} edit={edit} run={run} reload={reload} />
+            <ScheduledTransit
+              d={d}
+              edit={edit}
+              run={run}
+              reload={reload}
+              way={personal ? way : undefined}
+            />
           ) : (
             <DirectJourney d={d} />
           )}
@@ -264,7 +347,8 @@ export function Transit({
           </details>
         </>
       )}
-      {placement && d.semester?.plan.rail && (
+      {((placement && (d.semester?.plan.rail || personal)) ||
+        (personal && !route.scheduled)) && (
         <TripLibrary d={d} edit={edit} run={run} reload={reload} />
       )}
       {placement && (
@@ -287,7 +371,9 @@ function ScheduledTransit({
   edit,
   run,
   reload,
+  way,
 }: {
+  way?: Way;
   d: Desk;
   edit: Edit;
   run: Runner;
@@ -301,68 +387,54 @@ function ScheduledTransit({
     (d.date === now.date
       ? hm(Math.max(end ? toMinutes(end) : 0, now.minutes))
       : (end ?? '00:00'));
-  const [failed, fail] = useState(false),
-    [retry, again] = useState(0);
-  const [result, show] = useState<{
-    train: Plan['train'];
-    later: Plan['train'];
-    delta: number | null;
-    cutoff: number | null;
-    fallback: Plan['train'];
-    after_cutoff: number | null;
-    inbound: {
-      number: string;
-      dep: number;
-      arr: number;
-      college: number;
-      leave: number | null;
-    } | null;
-  } | null>(null);
-  useEffect(() => {
-    const c = new AbortController();
-    show(null);
-    fail(false);
-    api<typeof result>(
-      'transit?day=' + d.date + '&release=' + release,
-      undefined,
-      c.signal,
-    )
-      .then((v) => {
-        if (!c.signal.aborted) show(v);
-      })
-      .catch(() => {
-        if (!c.signal.aborted) fail(true);
-      });
-    return () => c.abort();
-  }, [release, d, retry]);
-  const train = result?.train;
+  // The day snapshot already contains these trips. A minute tick or time
+  // picker change should not require another round trip to the API.
+  const hasTrips = d.records.some(
+    (r) =>
+      r.kind === 'trip' &&
+      r.data.date === d.date &&
+      (!way || way === r.data.direction),
+  );
+  const start = firstExam(d)?.start ?? d.lessons[0]?.start;
+  const inbound =
+    start && way !== 'out' ? inboundConnection(d, toMinutes(start)) : null;
+  const train =
+    way === 'in' ? undefined : nextConnection(d, toMinutes(release));
+  const fallback = train ? nextConnection(d, train.latest + 1) : undefined;
   return (
     <>
-      <label class="nt-time">
-        Выйти не раньше
-        <TimeField
-          aria-label="Выход с учёбы"
-          value={release}
-          onChange={(e) => set(e.currentTarget.value || undefined)}
-        />
-      </label>
-      {failed ? (
-        <p role="alert">
-          Не удалось загрузить рейсы.{' '}
-          <button onClick={() => again(retry + 1)}>Повторить</button>
-        </p>
-      ) : !result ? (
-        <p role="status">Подбираю рейс…</p>
+      {way !== 'in' && (!way || hasTrips) && (
+        <label class="nt-time">
+          Выйти не раньше
+          <TimeField
+            aria-label="Выход с учёбы"
+            value={release}
+            onChange={(e) => set(e.currentTarget.value || undefined)}
+          />
+        </label>
+      )}
+      {!hasTrips ? (
+        way ? null : (
+          <p>Пока нет рейсов на эту дату.</p>
+        )
+      ) : way === 'in' ? (
+        !inbound && (
+          <p>
+            {firstExam(d)?.start || d.lessons.length
+              ? 'К началу занятий нет подходящего рейса.'
+              : 'Занятий нет. Рейсы можно проверить в расписании.'}
+          </p>
+        )
       ) : train ? (
         <RouteLine day={d.date} stops={stopsFor(d, train, toMinutes(release))}>
           <p>
             Выйти не позднее <b>{timeLabel(d.date, train.latest)}</b>
             {train.tight ? ' · запас до посадки минимальный' : ''}
           </p>
-          {result.fallback ? (
+          {fallback ? (
             <small>
-              Следующий рейс в {timeLabel(d.date, result.fallback.dep)},
-              прибытие в {timeLabel(d.date, result.fallback.arr)}.
+              Следующий рейс в {timeLabel(d.date, fallback.dep)}, прибытие в{' '}
+              {timeLabel(d.date, fallback.arr)}.
             </small>
           ) : (
             <small>Это последний подходящий рейс в расписании.</small>
@@ -371,36 +443,43 @@ function ScheduledTransit({
       ) : (
         <p>В сохранённом расписании нет подходящих рейсов на это время.</p>
       )}
-      {result?.inbound && (
-        <details class="nt-disclosure">
-          <summary>К первому уроку · рейс в {hm(result.inbound.dep)}</summary>
+      {hasTrips && inbound && way !== 'out' && (
+        <details class="nt-disclosure" open={way === 'in'}>
+          <summary>
+            {firstExam(d) ? 'На экзамен' : 'К первому уроку'} · рейс в{' '}
+            {timeLabel(d.date, inbound.dep)}
+          </summary>
           <p>
-            {result.inbound.leave === null
-              ? 'Укажи время до посадки, чтобы узнать время выхода.'
+            {inbound.leave === null
+              ? 'Укажи время от дома до станции, чтобы узнать время выхода.'
               : 'Из дома в ' +
-                timeLabel(d.date, result.inbound.leave) +
+                timeLabel(d.date, inbound.leave) +
                 '.' +
                 (commute(d).ready
                   ? ' Подъём в ' +
-                    timeLabel(d.date, result.inbound.leave - commute(d).ready) +
+                    timeLabel(d.date, inbound.leave - commute(d).ready) +
                     '.'
                   : '')}{' '}
-            Рейс № {result.inbound.number}, прибытие в {hm(result.inbound.arr)}.
-            На учёбе в {hm(result.inbound.college)}.
+            Рейс № {inbound.number}, прибытие в {timeLabel(d.date, inbound.arr)}
+            . На учёбе в {timeLabel(d.date, inbound.college)}.
           </p>
         </details>
       )}
       <button
         class="nt-action"
         onClick={() =>
-          edit('travel', 'default', {
-            metro: 0,
-            walk: 0,
-            cushion: 0,
-            boarding: 0,
-            station: 'Остановка у места учёбы',
-            destination: 'Остановка у дома',
-          })
+          edit(
+            'travel',
+            'default',
+            d.personal_rail?.defaults ?? {
+              metro: 0,
+              walk: 0,
+              cushion: 0,
+              boarding: 0,
+              station: 'Остановка у места учёбы',
+              destination: 'Остановка у дома',
+            },
+          )
         }
       >
         Настроить пересадки
@@ -591,8 +670,21 @@ function TripLibrary({
     updated: string | null;
   } | null>(null);
   useEffect(() => {
-    run(async () => setSource(await api('transit/source')));
-  }, [d]);
+    if (!d.transit_feed) return;
+    const c = new AbortController();
+    api<{ enabled: boolean; updated: string | null }>(
+      'transit/source',
+      undefined,
+      c.signal,
+    )
+      .then((v) => {
+        if (!c.signal.aborted) setSource(v);
+      })
+      .catch(() => {
+        if (!c.signal.aborted) setSource(null);
+      });
+    return () => c.abort();
+  }, [d.transit_feed, d.username, d.records]);
   return (
     <details class="nt-disclosure">
       <summary>Рейсы и импорт</summary>
@@ -602,7 +694,7 @@ function TripLibrary({
           <button
             onClick={() =>
               run(async () => {
-                await api('transit/refresh', {});
+                await api('transit/refresh', { username: d.username });
                 await reload();
               })
             }
@@ -648,7 +740,10 @@ function TripLibrary({
                     const batch = Array.isArray(data) ? { trips: data } : data;
                     if (!Array.isArray(batch?.trips) || !batch.trips.length)
                       throw Error('Нужен непустой список рейсов');
-                    await api('trips/import', batch);
+                    await api('trips/import', {
+                      ...batch,
+                      username: d.username,
+                    });
                     await reload();
                   });
               }}

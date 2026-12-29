@@ -6,8 +6,8 @@ from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException
 from .auth import current
 from .calendar import lessons, school_now, minute
-from .engine import group, train_after
-from .db import transaction, records, audit
+from .engine import planning_group, train_after
+from .db import transaction, audit
 from .alerts import enqueue, process_alerts
 from .models import Model, Title
 
@@ -71,7 +71,7 @@ def process(stamp):
         ).fetchall()
         for row in uids:
             uid = row[0]
-            g = group(records(db, uid))
+            g = planning_group(db, uid)
             ls = lessons(db, stamp.date())
             for rule in g["rule"]:
                 message = evaluate(rule, g, ls, stamp)
@@ -118,7 +118,7 @@ def test_rule(form: Probe, user=Depends(current)):
     except ValueError:
         raise HTTPException(422, "Проверь дату и время")
     with transaction() as db:
-        g = group(records(db, user["id"]))
+        g = planning_group(db, user["id"])
         r = next((r for r in g["rule"] if r["_id"] == form.id), None)
         if not r:
             raise HTTPException(404, "Правило не найдено")

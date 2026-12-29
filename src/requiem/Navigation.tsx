@@ -1,4 +1,4 @@
-import { commute } from './Commute';
+import { commute, showJourney } from './Commute';
 import { primary, dockIndex, dockPosition, releaseTab } from './routeMotion';
 import { haptic } from '../ui/haptics';
 import { staticMotion } from './motion';
@@ -52,7 +52,8 @@ const aliases: Record<string, string> = {
   oracle: 'замены напоминания события',
   profile: 'ник фото аватар пароль практика смены',
   tasks: 'задания дедлайны домашние работы сроки',
-  workshop: 'вибрация движение офлайн отклик анимации подсказки свободные окна период аналитики',
+  workshop:
+    'вибрация движение офлайн отклик анимации подсказки свободные окна период аналитики',
 };
 type Navigate = (id: string) => void;
 function AssistantMark() {
@@ -409,18 +410,19 @@ export function Search({
         'сроки дедлайны чат',
       ],
       [
-        'Мой маршрут',
-        'map-pin',
-        () => feature('route'),
-        'дорога домой метро транспорт электричка рейс',
-      ],
-      [
         'Учебные записи',
         'scroll',
         () => feature('records'),
         'семестр отработки наблюдения обязательные занятия',
       ],
     );
+    if (showJourney(d))
+      more.push([
+        'Мой маршрут',
+        'map-pin',
+        () => feature('route'),
+        'дорога домой метро транспорт электричка рейс',
+      ]);
     if (commute(d).scheduled)
       more.push([
         'Добавить рейс',

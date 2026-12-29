@@ -13,7 +13,7 @@ from .ai_probe import check_primary_route
 from .room_ai import check_room_style
 from .ai_config import check_quota_owner
 from . import auto_attendance, room, profiles, rankings, substitutions, weather
-from . import advice, alerts
+from . import advice, alerts, personal_rail
 
 
 @asynccontextmanager
@@ -21,6 +21,7 @@ async def lifespan(app):
     auth.origin()
     migrate()
     check_quota_owner()
+    personal_rail.check()
     check_room_style()
     warmup = asyncio.create_task(weather.cache.get()) if os.getenv("RAILWAY_SERVICE_ID") else None
     timetable = asyncio.create_task(substitutions.scheduler())

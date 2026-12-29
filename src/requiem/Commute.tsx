@@ -17,11 +17,36 @@ export function firstExam(d: Pick<Desk, 'events' | 'lessons'>) {
     : undefined;
 }
 
-export function commute(d: Pick<Desk, 'records'>) {
+export type CommuteDesk = Pick<Desk, 'records' | 'personal_rail' | 'semester'>;
+
+export function practiceRoute(d: CommuteDesk) {
+  const p = d.semester?.plan;
+  return !!(
+    d.personal_rail ||
+    p?.rail ||
+    p?.to_site != null ||
+    p?.from_site != null ||
+    p?.route_note?.trim() ||
+    p?.ready_minutes
+  );
+}
+
+export function showJourney(d: CommuteDesk) {
+  return (
+    !d.semester ||
+    practiceRoute(d) ||
+    d.records.some(
+      (r) => r.kind === 'commute' || r.kind === 'travel' || r.kind === 'trip',
+    )
+  );
+}
+
+export function commute(d: CommuteDesk) {
   const entry = d.records.find((r) => r.kind === 'commute');
   const scheduled = entry
     ? entry.data.mode === 'scheduled'
-    : d.records.some((r) => r.kind === 'trip' || r.kind === 'travel');
+    : !!d.personal_rail ||
+      d.records.some((r) => r.kind === 'trip' || r.kind === 'travel');
   return {
     entry,
     ready: Number(entry?.data.ready_minutes ?? 0),
@@ -121,7 +146,11 @@ export function CommuteSettings({
           </label>
         </>
       ) : (
-        <p>После сохранения можно добавить отправления и время до остановки.</p>
+        <p>
+          {d.personal_rail
+            ? 'В «Дороге» можно сверить расписание и сохранить нужные электрички.'
+            : 'После сохранения можно добавить отправления и время до остановки.'}
+        </p>
       )}
       <label>
         На сборы перед учёбой, мин

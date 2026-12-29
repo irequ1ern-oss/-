@@ -10,7 +10,7 @@ from . import semester, shift_routes
 from .auth import current
 from .calendar import BELLS, MSK, day_events, lessons, minute, school_now
 from .db import transaction
-from .engine import group, train_after, train_before
+from .engine import planning_group, group, train_after, train_before
 from .models import Clock, Model, Title
 
 router = APIRouter(prefix="/api/oracle")
@@ -197,7 +197,7 @@ def routes_for(db, uid, start, days):
                          WHERE user_id=? AND kind IN ('trip','travel','commute','shift_ride')
                          AND (kind NOT IN ('trip','shift_ride') OR json_extract(body,'$.date') BETWEEN ? AND ?)""",
                       (uid, str(max(start, date.min + timedelta(days=1)) - timedelta(days=1)), str(start + timedelta(days=days))))
-    return group([dict(kind=kind, id=key, data=json.loads(body)) for kind, key, body in rows])
+    return planning_group(db, uid, [dict(kind=kind, id=key, data=json.loads(body)) for kind, key, body in rows])
 
 
 def alarm_lead(opts, slot):

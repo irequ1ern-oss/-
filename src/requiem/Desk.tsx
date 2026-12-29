@@ -3,7 +3,7 @@ import {LessonHub} from './LessonHub';
 import { haptic } from '../ui/haptics';
 import { DayMarks } from './DayMarks';
 import { useDateSwipe } from './motion';
-import { commute } from './Commute';
+import { commute, practiceRoute, showJourney } from './Commute';
 import { HomeJourney } from './HomeJourney';
 import { MiniAttendance } from './Statistics';
 import { AttendanceFacts } from './AttendanceFacts';
@@ -104,8 +104,9 @@ export function Dashboard({
   const changing = requested !== d.date;
   const { hidden } = layout(d);
   const route = commute(d);
+  const showTravel = !hidden.includes('travel') && showJourney(d);
   const journey =
-    !hidden.includes('travel') &&
+    showTravel &&
     d.date >= clock.date &&
     d.lessons.length > 0 &&
     (route.scheduled || typeof route.outbound === 'number');
@@ -114,7 +115,10 @@ export function Dashboard({
   const sky = precipitation(
     forecast ? outlook(forecast, clock)?.now.code : undefined,
   );
-  const items = priorities(d, clock, !hidden.includes('travel'));
+  const focus = focusFor(d, clock, showTravel);
+  const items = priorities(d, clock, showTravel).filter(
+    item => !(d.personal_rail && focus?.type === 'back' && item.kind === 'train'),
+  );
   const first = d.lessons[0],
     last = d.lessons.at(-1);
   const ended = !!last && onDate && clock.minutes >= toMinutes(last.end);
@@ -129,7 +133,6 @@ export function Dashboard({
         changing={changing}
       />;
   const term = d.semester;
-  const focus = focusFor(d, clock, !hidden.includes('travel'));
   const live = !!focus || (onDate && !!first && !ended && !d.events?.length);
   const weekend = [0, 6].includes(new Date(d.date + 'T12:00Z').getUTCDay());
   const pendingCount = ended
@@ -166,7 +169,7 @@ export function Dashboard({
         inert={changing}
       >
         <span class="ny-light" aria-hidden="true" />
-        {term?.status==='practice'? <Petersburg light={lightAt(clock.minutes)} sky={sky}/> : <DaySky light={lightAt(clock.minutes)} sky={sky} live={live} />}
+        {term?.status==='practice'? <Petersburg light={lightAt(clock.minutes)} sky={sky} train={showTravel && (!!term.plan.rail || !!d.personal_rail)}/> : <DaySky light={lightAt(clock.minutes)} sky={sky} live={live} />}
         {!live && !d.events?.length && (
           <button
             class="v7-preview"
@@ -187,7 +190,7 @@ export function Dashboard({
             value={focus}
             key={d.date}
             clock={clock}
-            travel={travel}
+            travel={showTravel && (focus.type !== 'shift' || practiceRoute(d)) ? travel : undefined}
             journal={() => {
               if (focus.journalDay) select(focus.journalDay);
               journal();

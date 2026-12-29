@@ -1,3 +1,4 @@
+import { showJourney } from './Commute';
 import { haptic, setTouch, touchEnabled } from '../ui/haptics';
 import { useState, useLayoutEffect } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
@@ -221,10 +222,12 @@ export function Settings({
           </svg>
         </button>
         <nav class="settings-links" aria-label="Быстрые настройки">
-          <button onClick={() => feature('route')} aria-haspopup="dialog">
-            <ToolArt id="transit" prefix="settings-" />
-            Маршрут
-          </button>
+          {showJourney(d) && (
+            <button onClick={() => feature('route')} aria-haspopup="dialog">
+              <ToolArt id="transit" prefix="settings-" />
+              Маршрут
+            </button>
+          )}
           {d.semester && (
             <button onClick={() => feature('practice')} aria-haspopup="dialog">
               <PracticeArt />
@@ -366,6 +369,17 @@ export function Settings({
           </p>
         )}
       </form>
+      {!showJourney(d) && (
+        <button
+          class="v7-cross"
+          onClick={() => feature('route')}
+          aria-haspopup="dialog"
+        >
+          <Icon name="map-pin" size={18} />
+          Добавить свой маршрут
+          <Icon name="caret-right" size={15} />
+        </button>
+      )}
       <div class="ny-device">
         <h3>Данные</h3>
         <div class="pf-list">

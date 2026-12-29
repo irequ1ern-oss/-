@@ -16,7 +16,7 @@ from .calendar import day_events, school_now, lessons, minute, subjects
 from .db import transaction, records, audit, now
 from .models import Model, Title, Clock
 from .engine import (
-    group,
+    planning_group,
     academic,
     simulate,
     optimize,
@@ -238,7 +238,7 @@ def tool(db, uid, name, raw):
         raise ValueError("Неизвестный инструмент")
     args = TOOL_TYPES[name].model_validate(raw)
     rows = records(db, uid)
-    g = group(rows)
+    g = planning_group(db, uid, rows)
     clock = school_now()
     today = clock.date()
     day = getattr(args, "day", today)

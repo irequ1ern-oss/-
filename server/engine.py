@@ -32,6 +32,19 @@ def group(rows):
     return groups
 
 
+def planning_group(db, uid, rows=None):
+    """Use a private calculation default only when no saved route overrides it."""
+    from .db import records
+    from .personal_rail import eligible, lookup, settings
+
+    data = group(records(db, uid) if rows is None else rows)
+    if (semester.enabled() and data["trip"] and not data["travel"]
+            and not any(p["mode"] == "duration" for p in data["commute"])
+            and eligible(lookup(db, uid))):
+        data["travel"].append(settings())
+    return data
+
+
 def budget(attended, total, remaining, target, reserve):
     pct = round(100 * attended / total, 1) if total else None
     if remaining is None or total + remaining == 0:
@@ -123,9 +136,10 @@ def academic(g, subject, until, strategy, *, as_of=None):
 def travel_config(g):
     if g["travel"]:
         return g["travel"][0]
-    if g["commute"]:
-        return Travel(metro=0, walk=0, cushion=0, boarding=0).model_dump()
-    return Travel().model_dump()  # Compatibility with existing trip-only accounts.
+    if g["commute"] or semester.enabled():
+        return Travel().model_dump()
+    # Existing unscoped installations keep their old trip-only convention.
+    return Travel(metro=28, walk=12, cushion=20, boarding=15).model_dump()
 
 
 def services(g, day, direction):

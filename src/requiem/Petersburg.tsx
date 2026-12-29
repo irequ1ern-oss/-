@@ -56,9 +56,11 @@ const particles = (rain: boolean, n: number) =>
 export const Petersburg = memo(function Petersburg({
   light,
   sky,
+  train = true,
 }: {
   light: Light;
   sky: Sky;
+  train?: boolean;
 }) {
   const id = 'neva' + useId().replace(/[^a-z0-9]/gi, '');
   const paint = (x: string) => 'url(#' + id + x + ')';
@@ -261,25 +263,27 @@ export const Petersburg = memo(function Petersburg({
           d={path(9, (i) => 'M' + (i * 115 - 247) + ' 200h29l-4 25h-21Z')}
           fill="#190f21"
         />
-        <g class="sp-train">
-          <use href={'#' + id + 'car'} x="-122" />
-          <use href={'#' + id + 'car'} x="-61" />
-          <use href={'#' + id + 'car'} />
-          <path
-            d="M58-15h8q3 0 11 11l-2 2H58"
-            fill="#752c47"
-            stroke="#ffa891"
-          />
-          <path d="M61-13h5l4 5h-9Z" fill="#ffdda5" />
-          <path d="M75-5l56-10V1H75Z" fill={paint('beam')} />
-          <circle cx="75" cy="-5" r="1.8" fill="#fff5c3" />
-          <path
-            d="M-29-15l-7-5 7-5h11m-13-1h19"
-            stroke="#31172c"
-            stroke-width="1.5"
-            fill="none"
-          />
-        </g>
+        {train && (
+          <g class="sp-train">
+            <use href={'#' + id + 'car'} x="-122" />
+            <use href={'#' + id + 'car'} x="-61" />
+            <use href={'#' + id + 'car'} />
+            <path
+              d="M58-15h8q3 0 11 11l-2 2H58"
+              fill="#752c47"
+              stroke="#ffa891"
+            />
+            <path d="M61-13h5l4 5h-9Z" fill="#ffdda5" />
+            <path d="M75-5l56-10V1H75Z" fill={paint('beam')} />
+            <circle cx="75" cy="-5" r="1.8" fill="#fff5c3" />
+            <path
+              d="M-29-15l-7-5 7-5h11m-13-1h19"
+              stroke="#31172c"
+              stroke-width="1.5"
+              fill="none"
+            />
+          </g>
+        )}
         {[-119, -4, 111, 226, 341, 456, 571].map((x) => (
           <use key={x} href={'#' + id + 'lamp'} x={x} y="193" />
         ))}

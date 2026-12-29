@@ -1,3 +1,4 @@
+import { commute, showJourney } from './Commute';
 import { TimeField } from './TimeField';
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
@@ -294,6 +295,8 @@ export function PushControl({ d }: { d: Desk }) {
     }
   }
   const o = saved?.options;
+  const road = showJourney(d);
+  const rail = !!d.semester?.plan.rail || commute(d).scheduled;
   return (
     <div class="nx-preferences">
       <DeviceAlerts username={username} />
@@ -302,28 +305,36 @@ export function PushControl({ d }: { d: Desk }) {
         {!o && !err && <p role="status">Загружаю настройки…</p>}
         {o && (
           <div class="pf-list">
-            {topics.map(([id, icon, label, detail]) => (
-              <label key={id}>
-                <Icon name={icon} size={20} />
-                <span>
-                  {label}
-                  <small>{detail}</small>
-                </span>
-                <input
-                  type="checkbox"
-                  role="switch"
-                  aria-label={label}
-                  disabled={busy}
-                  checked={o[id]}
-                  onChange={(e) => {
-                    const state = e.currentTarget.checked;
-                    e.currentTarget.checked = o[id];
-                    void save({ [id]: state });
-                  }}
-                />
-              </label>
-            ))}
-            {(o.departures || o.classes) && (
+            {topics
+              .filter(([id]) => id !== 'departures' || road)
+              .map(([id, icon, label, detail]) => (
+                <label key={id}>
+                  <Icon name={icon} size={20} />
+                  <span>
+                    {label}
+                    <small>
+                      {id === 'departures' && !d.personal_rail
+                        ? rail
+                          ? 'Сборы, выход и отправление рейса'
+                          : 'Сборы и время выхода'
+                        : detail}
+                    </small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    aria-label={label}
+                    disabled={busy}
+                    checked={o[id]}
+                    onChange={(e) => {
+                      const state = e.currentTarget.checked;
+                      e.currentTarget.checked = o[id];
+                      void save({ [id]: state });
+                    }}
+                  />
+                </label>
+              ))}
+            {((road && o.departures) || o.classes) && (
               <label>
                 <Icon name="clock-countdown" size={20} />
                 <span>Заранее</span>
@@ -389,16 +400,16 @@ export function PushControl({ d }: { d: Desk }) {
           </p>
         )}
         <p class="nx-note">
-          {o?.departures && (
+          {road && o?.departures && (
             <>
-              Напомню о подъёме, если сборы занимают больше {o.lead} мин. Об
-              электричке — за {Math.min(o.lead, 10)} мин.{' '}
+              Напомню о подъёме, если сборы занимают больше {o.lead} мин.{' '}
+              {rail && <>Об отправлении — за {Math.min(o.lead, 10)} мин. </>}
             </>
           )}
           По московскому времени. Эти параметры действуют на всех твоих
           устройствах. Свои напоминания настраиваются отдельно.
         </p>
-        {saved && (o?.classes || o?.departures) && (
+        {saved && (o?.classes || (road && o?.departures)) && (
           <CalendarCopy
             key={saved.version}
             d={d}

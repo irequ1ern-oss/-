@@ -1,4 +1,4 @@
-from . import semester, diary, shift_routes
+from . import semester, diary, shift_routes, personal_rail
 import hashlib
 import json
 from collections import Counter
@@ -17,7 +17,7 @@ from .ai_config import available_models
 from .calendar import calendar_revision, day_events, subjects, lessons, minute, school_now, day_range
 from .db import transaction, records, now, audit
 from .engine import (
-    group,
+    planning_group,
     grade_summary,
     academic,
     attendance_units,
@@ -116,7 +116,7 @@ def save_change(db, uid, change, *, restore_history=False):
         if not restore_history:
             day = date.fromisoformat(data["date"])
             plan = semester.placement(db, uid, with_route=True)
-            choices = shift_routes.routes(group(records(db, uid)), day, plan)[data["direction"]]
+            choices = shift_routes.routes(planning_group(db, uid), day, plan)[data["direction"]]
             if not any(t["id"] == data["trip"] and (data["after"] is None or t["latest"] >= data["after"])
                        for t in choices):
                 raise HTTPException(409, "Рейс изменился. Обнови расписание.")
@@ -329,7 +329,7 @@ def workspace(day: date | None = None, user=Depends(current), schema_revision: s
     day = day or today
     with transaction() as db:
         rows = records(db, user["id"])
-        g = group(rows)
+        g = planning_group(db, user["id"], rows)
         ls = lessons(db, day)
         term = semester.describe(db, user["id"], day, ls, schedule_from=today)
         if term:
@@ -364,6 +364,7 @@ def workspace(day: date | None = None, user=Depends(current), schema_revision: s
             date=str(day),
             today=str(today),
             records=rows,
+            transit_feed=bool(personal_rail.feed_url(user)),
             photo_days=[r[0] for r in db.execute("SELECT day FROM shift_photos WHERE user_id=?", (user["id"],))],
             subjects=catalog,
             lessons=ls,
@@ -383,6 +384,9 @@ def workspace(day: date | None = None, user=Depends(current), schema_revision: s
             schemas=None if schema_revision == SCHEMA_REVISION else FORM_SCHEMAS,
             algorithm=VERSION,
         )
+    profile = personal_rail.profile(user, day)
+    if profile:
+        result["personal_rail"] = profile
     if any(not a["earned"] and a["value"] >= a["goal"] for a in result["achievements"].values()):
         result["achievements"] = unlock(user, today)
     return result
@@ -395,7 +399,7 @@ class Simulation(Model):
 
 
 def analyze(db, uid, form):
-    g = group(records(db, uid))
+    g = planning_group(db, uid)
     ls = lessons(db, form.day)
     try:
         return simulate(g, form.day, ls, form.skip, strategy_for(g, form.strategy))
@@ -450,7 +454,7 @@ def horizon(start: date, days: int = 7, user=Depends(current)):
     if not 1 <= days <= 366:
         reject("Период от 1 до 366 дней")
     with transaction() as db:
-        g = group(records(db, user["id"]))
+        g = planning_group(db, user["id"])
         result = []
         for d in day_range(start, days):
             ls = lessons(db, d)
@@ -477,7 +481,7 @@ def report(start: date, end: date, user=Depends(current)):
     if end < start or (end - start).days > 730:
         reject("Проверь границы периода")
     with transaction() as db:
-        g = group(records(db, user["id"]))
+        g = planning_group(db, user["id"])
         rows = [a for a in g["attendance"] if str(start) <= a["date"] <= str(end)]
         return dict(
             time=time_report(g, start, end),
@@ -538,26 +542,42 @@ from .models import Trip, Travel
 @router.get("/transit")
 def transit(day: date, release: Clock, user=Depends(current)):
     with transaction() as db:
-        g = group(records(db, user["id"]))
-        return connections(g, day, minute(release), lessons(db, day))
+        g = planning_group(db, user["id"])
+        slots = lessons(db, day)
+        exams = [e for e in day_events(db, day) if e["kind"] == "exam" and e.get("start")]
+        first = sorted(slots[:1] + exams, key=lambda e: e["start"])
+        return connections(g, day, minute(release), first)
 
 
 @router.get("/last-pair")
 def compare_departure(day: date, strategy: str = "Balance", user=Depends(current)):
     with transaction() as db:
-        g = group(records(db, user["id"]))
+        g = planning_group(db, user["id"])
         return last_pair_options(g, day, lessons(db, day), strategy_for(g, strategy))
 
 
 class ImportTrips(Model):
+    username: str | None = Field(default=None, min_length=1, max_length=80)
     route: Travel | None = None
     trips: list[Trip] = Field(min_length=1, max_length=500)
 
 
 @router.post("/trips/import")
 def import_trips(form: ImportTrips, user=Depends(current)):
+    return store_trips(form, user)
+
+
+def store_trips(form, user, *, from_source=False):
+    if form.username is not None and form.username != user["username"]:
+        raise HTTPException(409, "Аккаунт изменился. Обнови страницу.")
     with transaction(True) as db:
-        all_rows = records(db, user["id"])
+        uid = user["id"]
+        if from_source:
+            current_user = personal_rail.lookup(db, uid)
+            if (not current_user or current_user["blocked"] or current_user["username"] != user["username"]
+                    or not personal_rail.feed_url(current_user)):
+                raise HTTPException(403, "Источник недоступен")
+        all_rows = records(db, uid)
         if form.route:
             saved = next(
                 (r for r in all_rows if r["kind"] == "travel" and r["id"] == "default"),
@@ -579,17 +599,30 @@ def import_trips(form: ImportTrips, user=Depends(current)):
             (r["data"]["date"], r["data"]["direction"], r["data"]["number"]): r
             for r in rows
         }
+        saved_count = 0
+        private_sync = from_source and personal_rail.eligible(user)
         for trip in form.trips:
             t = trip.model_dump(mode="json")
             key = (t["date"], t["direction"], t["number"])
-            r = index.get(key, {"id": str(uuid4()), "version": 0})
+            r = index.get(key)
+            # Do not silently overwrite a manual entry, including a manual cancellation.
+            if r and private_sync and (not r.get("automatic") or r["data"] == t):
+                continue
+            if not r:
+                r = {"id": ("feed." if private_sync else "") + str(uuid4()), "version": 0}
             save_change(
                 db,
                 user["id"],
                 Change(kind="trip", id=r["id"], version=r["version"], data=t),
             )
-            index[key] = dict(id=r["id"], version=r["version"] + 1)
-    return {"saved": len(form.trips)}
+            if private_sync:
+                db.execute("UPDATE entries SET automatic=1 WHERE user_id=? AND kind='trip' AND id=?", (uid, r["id"]))
+            index[key] = dict(id=r["id"], version=r["version"] + 1, data=t, automatic=private_sync)
+            saved_count += 1
+        result = {"saved": saved_count}
+        if from_source:
+            audit(db, uid, "transit.refresh", result)
+    return result
 
 
 @router.get("/optimize")
@@ -599,7 +632,7 @@ def period_plan(start: date, days: int = 7, user=Depends(current)):
     if not 1 <= days <= 366:
         reject("Период 1–366 дней")
     with transaction() as db:
-        g = group(records(db, user["id"]))
+        g = planning_group(db, user["id"])
         strategy = strategy_for(g, (g["layout"] or [{}])[0].get("strategy", "Balance"))
         return optimize_period(db, g, start, days, strategy)
 
