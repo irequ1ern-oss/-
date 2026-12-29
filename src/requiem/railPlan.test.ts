@@ -2,8 +2,14 @@ import { focusFor } from './daily';
 import { describe, expect, it } from 'vitest';
 import { type Desk, type Entry } from './client';
 import { commute, practiceRoute, showJourney } from './Commute';
-import { nextConnection, travelSetup } from './HomeJourney';
-import { additionalServices, railTiming, readServices } from './railPlan';
+import { inboundConnection, nextConnection, travelSetup } from './HomeJourney';
+import {
+  additionalServices,
+  dayTrips,
+  railBoard,
+  railTiming,
+  readServices,
+} from './railPlan';
 
 const date = '2027-01-12';
 const person = {
@@ -211,4 +217,99 @@ it('keeps the personal day clock on the planned leg until arrival, also with an 
   expect(
     focusFor({ ...d, personal_rail: undefined }, { date, minutes: 445 }),
   ).toBeNull();
+});
+
+describe('Personal timetable', () => {
+  const withBase = {
+    ...own,
+    personal_rail: {
+      ...own.personal_rail,
+      timetable: {
+        as_of: '2026-12-29',
+        weekend: false,
+        services: [
+          { id: 'base.a', data: trip.data },
+          {
+            id: 'base.b',
+            data: {
+              ...trip.data,
+              number: '11',
+              direction: 'in',
+              departure: '06:00',
+              arrival: '07:30',
+            },
+          },
+          {
+            id: 'base.c',
+            data: {
+              ...trip.data,
+              number: '12',
+              departure: '23:48',
+              arrival: '01:12',
+              overnight: true,
+            },
+          },
+        ],
+      },
+    },
+  };
+  it('uses the calendar in both directions without inserting export rows', () => {
+    expect(dayTrips(withBase)).toHaveLength(3);
+    expect(withBase.records).toEqual([]);
+    expect(inboundConnection(withBase, 490)).toMatchObject({
+      number: '11',
+      college: 490,
+      leave: null,
+    });
+    expect(inboundConnection(withBase, 489)).toBeNull();
+    expect(nextConnection(withBase, 987)).toMatchObject({
+      dep: 1428,
+      arr: 1512,
+      leave: 1368,
+      latest: 1373,
+    });
+    expect(dayTrips({ ...withBase, date: '2027-01-13' })).toEqual([]);
+    expect(dayTrips(person)).toEqual([]);
+  });
+  it('keeps cancelled trains visible, orders delays and skips passed departures', () => {
+    const d = {
+      ...withBase,
+      records: [
+        {
+          ...trip,
+          id: 'cancel',
+          data: {
+            ...trip.data,
+            number: '14',
+            departure: '17:19',
+            cancelled: true,
+          },
+        },
+        {
+          ...trip,
+          id: 'delay',
+          data: { ...trip.data, number: '13', departure: '17:16', delay: 10 },
+        },
+      ],
+    };
+    const board = railBoard(d, 'out', { date, minutes: 1037 });
+    expect(board.all.map((t) => t.entry.id)).toEqual([
+      'cancel',
+      'base.a',
+      'delay',
+      'base.c',
+    ]);
+    expect(board.preview.map((t) => t.dep)).toEqual([1040, 1046]);
+    expect(railBoard(d, 'out', { date, minutes: 1041 }).next.entry.id).toBe(
+      'delay',
+    );
+    expect(railBoard(d, 'out', { date, minutes: 1430 }).next).toBeUndefined();
+    expect(
+      railBoard(d, 'out', { date: '2027-01-11', minutes: 1430 }).next.entry.id,
+    ).toBe('base.a');
+    expect(railBoard(d, 'in', { date, minutes: 350 }).all).toHaveLength(1);
+    expect(
+      additionalServices(d, 'out', readServices('42 17:20 19:02').rows),
+    ).toHaveLength(1);
+  });
 });

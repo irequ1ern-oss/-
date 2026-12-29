@@ -1,6 +1,7 @@
 """Practice trips. All offsets are wall minutes relative to the shift's Moscow date."""
 from datetime import date
 
+from . import rail_calendar
 from .calendar import minute
 
 
@@ -10,13 +11,13 @@ def routes(g, day, p):
     directions = {"in": [], "out": []}
     if not p.get("rail"):
         return directions
-    for t in g["trip"]:
+    aliases = {}
+    days = range(max(1, day.toordinal() - 1), min(date.max.toordinal(), day.toordinal() + 1) + 1)
+    for t in (t for ordinal in days for t in rail_calendar.for_day(g, date.fromordinal(ordinal))):
         way = t["direction"]
         if t.get("cancelled") or (first if way == "in" else end) is None:
             continue
         offset = (date.fromisoformat(t["date"]) - day).days
-        if abs(offset) > 1:
-            continue
         delta = offset * 1440 + t.get("delay", 0)
         dep = minute(t["departure"]) + delta
         arr = minute(t["arrival"]) + delta + (1440 if t.get("overnight") else 0)
@@ -34,6 +35,9 @@ def routes(g, day, p):
             continue
         else:
             leave = max(end, leave)
+        if g.get("_personal_calendar"):
+            # Keep a pinned service selected if a dated adjustment changes its record id.
+            aliases[rail_calendar.base_id(t)] = t["_id"]
         directions[way].append(dict(id=t["_id"], number=t["number"], dep=dep, arr=arr,
                                     leave=leave, latest=latest, finish=finish, delay=t.get("delay", 0)))
     for way, choices in directions.items():
@@ -46,7 +50,7 @@ def routes(g, day, p):
         pick = next((r for r in g["shift_ride"] if r["date"] == str(day) and r["direction"] == way), None)
         if pick:
             for i, t in enumerate(choices):
-                if t["id"] == pick["trip"]:
+                if t["id"] == aliases.get(pick["trip"], pick["trip"]):
                     if pick.get("after") is not None and pick["after"] <= t["latest"]:
                         t["leave"] = max(t["leave"], pick["after"])
                     choices.insert(0, choices.pop(i))

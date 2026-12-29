@@ -1,3 +1,4 @@
+import { dayTrips } from './railPlan';
 import { itinerary } from './practice';
 import { useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
@@ -35,15 +36,9 @@ export function inboundConnection(d: Schedule, first: number) {
     college: number;
     leave: number | null;
   } | null = null;
-  for (const entry of d.records) {
+  for (const entry of dayTrips(d)) {
     const t = entry.data;
-    if (
-      entry.kind !== 'trip' ||
-      t.direction !== 'in' ||
-      t.date !== d.date ||
-      t.cancelled
-    )
-      continue;
+    if (t.direction !== 'in' || t.cancelled) continue;
     const delay = Number(t.delay ?? 0);
     const dep = toMinutes(String(t.departure)) + delay;
     const arr = toMinutes(String(t.arrival)) + delay + (t.overnight ? 1440 : 0);
@@ -69,14 +64,8 @@ export function inboundLeave(d: Schedule, first: number) {
 }
 export function nextConnection(d: Schedule, release: number) {
   const { p, access, cushion, boarding } = travelSetup(d);
-  return d.records
-    .filter(
-      (r) =>
-        r.kind === 'trip' &&
-        r.data.date === d.date &&
-        r.data.direction === 'out' &&
-        !r.data.cancelled,
-    )
+  return dayTrips(d)
+    .filter((r) => r.data.direction === 'out' && !r.data.cancelled)
     .map(({ data: t }) => {
       const delay = Number(t.delay ?? 0);
       const dep = toMinutes(String(t.departure)) + delay;

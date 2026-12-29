@@ -1,7 +1,51 @@
 import { toMinutes } from '../core/time';
-import type { Desk, Fields, Change } from './client';
+import type { Desk, Fields, Change, Entry } from './client';
 
 export type Way = 'in' | 'out';
+type Day = Pick<Desk, 'records' | 'personal_rail' | 'date'>;
+
+// The server omits any baseline service with a dated replacement, even a
+// cancellation. Keep virtual entries out of edit history and account exports.
+export function dayTrips(d: Day): Entry[] {
+  const saved = d.records.filter(
+    (r) => r.kind === 'trip' && r.data.date === d.date,
+  );
+  const base = d.personal_rail?.timetable;
+  if (!base) return saved;
+  for (const t of base.services) {
+    if (t.data.date === d.date)
+      saved.push({ ...t, kind: 'trip', version: 0, updated: base.as_of });
+  }
+  return saved;
+}
+
+export function railBoard(
+  d: Day,
+  way: Way,
+  clock: { date: string; minutes: number },
+) {
+  const all = dayTrips(d)
+    .filter((r) => r.data.direction === way)
+    .map((entry) => {
+      const t = entry.data;
+      const delay = Number(t.delay ?? 0);
+      const dep = toMinutes(String(t.departure)) + delay;
+      const arr =
+        toMinutes(String(t.arrival)) + delay + (t.overnight ? 1440 : 0);
+      const cancelled = !!t.cancelled;
+      const past =
+        d.date < clock.date || (d.date === clock.date && dep < clock.minutes);
+      return { entry, dep, arr, delay, cancelled, past };
+    })
+    .sort((a, b) => a.dep - b.dep || a.arr - b.arr);
+  const active = all.filter((t) => !t.cancelled);
+  const upcoming = active.filter((t) => !t.past);
+  const preview = upcoming.length
+    ? upcoming.slice(0, 2)
+    : (active.length ? active : all).slice(-2);
+  return { all, active, preview, next: upcoming[0] };
+}
+
 export type Service = {
   number: string;
   departure: string;

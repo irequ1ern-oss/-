@@ -1012,6 +1012,7 @@ export default function Account({
           key={editor.kind + editor.id}
           desk={d}
           {...editor}
+          fixedId={editor.kind === 'trip' && editor.id?.startsWith('base.') ? editor.id : undefined}
           entry={d.records.find(
             (r) => r.kind === editor.kind && r.id === editor.id,
           )}

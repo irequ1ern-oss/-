@@ -3,7 +3,7 @@ import logging
 import os
 from urllib.parse import urlencode, urlsplit
 
-from . import semester
+from . import rail_calendar, semester
 from .db import transaction
 from .models import Travel
 
@@ -36,7 +36,7 @@ def settings():
                   metro=28, walk=12, cushion=20, boarding=15).model_dump()
 
 
-def profile(user, day):
+def profile(user, day, g):
     if not eligible(user):
         return None
 
@@ -46,7 +46,15 @@ def profile(user, day):
         )
 
     home, city = "s9603881", "s9602497"
-    return {"defaults": settings(), "out": link(city, home), "in": link(home, city)}
+    result = {"defaults": settings(), "out": link(city, home), "in": link(home, city)}
+    if g.get("_personal_calendar") and rail_calendar.START <= day < rail_calendar.LIMIT:
+        result["timetable"] = dict(
+            as_of=rail_calendar.AS_OF,
+            weekend=rail_calendar.weekend(day),
+            services=[dict(id=rail_calendar.base_id(t), data=t)
+                      for t in rail_calendar.baseline(day, g["trip"])],
+        )
+    return result
 
 
 def lookup(db, uid):
@@ -59,4 +67,7 @@ def check():
     with transaction() as db:
         count = sum(eligible(u) for u in db.execute(
             "SELECT username,admin,owner,blocked FROM users WHERE owner=1 AND admin=1 AND blocked=0"))
-    logging.getLogger("uvicorn.error").info("NYX personal commute eligible accounts=%d", count)
+    from .calendar import school_now
+    size = sum(1 for _ in rail_calendar.baseline(school_now().date(), []))
+    logging.getLogger("uvicorn.error").info(
+        "NYX personal commute eligible accounts=%d baseline services=%d", count, size)

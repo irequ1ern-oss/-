@@ -7,7 +7,7 @@ import {
   nextConnection,
 } from './HomeJourney';
 import { panel } from './Panel';
-import type { Way } from './railPlan';
+import { dayTrips, railBoard, type Way } from './railPlan';
 import { timeLabel } from './daily';
 import { Panorama, ShiftJourney } from './Journey';
 import { duration } from './HomeJourney';
@@ -228,16 +228,30 @@ export function Transit({
         ? toCollege
         : home;
   const { access, cushion } = travelSetup(d);
+  const board = personal ? railBoard(d, way, clock) : null;
+  const hasDayTrips = !!board?.all.length;
+  const next = board?.next;
+  const freeDay = !first && route.scheduled && hasDayTrips;
+  const dayLabel = d.date.slice(5).split('-').reverse().join('.');
+  const summary = next
+    ? {
+        title:
+          d.date === clock.date ? 'Ближайшая электричка' : 'Первая электричка',
+        value: hm(next.dep),
+        detail: '№ ' + next.entry.data.number + ' · прибытие в ' + hm(next.arr),
+      }
+    : {
+        title: 'Расписание на день',
+        value: dayLabel,
+        detail:
+          d.date < clock.date ? 'Прошедшая дата' : 'Больше отправлений нет',
+      };
   const preset =
     personal &&
     route.scheduled &&
     leaving == null &&
     way === 'out' &&
     access + cushion > 0;
-  const hasDayTrips = d.records.some(
-    (r) =>
-      r.kind === 'trip' && r.data.date === d.date && r.data.direction === way,
-  );
   const setup = !route.scheduled && typeof route.outbound !== 'number';
   const [expanded, toggle] = useState(setup);
   return (
@@ -254,46 +268,50 @@ export function Transit({
         />
       ) : (
         <>
-          <Panorama
-            day={d.date}
-            leave={leaving}
-            title={
-              preset
-                ? 'Выход из колледжа'
-                : route.scheduled
-                  ? personal
-                    ? 'Мои электрички'
-                    : 'Расписание транспорта'
-                  : 'Дорога домой'
-            }
-            value={
-              preset
-                ? 'За ' + (access + cushion) + ' мин'
-                : route.scheduled
-                  ? d.date.slice(5).split('-').reverse().join('.')
-                  : typeof route.outbound === 'number'
-                    ? duration(route.outbound)
-                    : 'Твой маршрут'
-            }
-            detail={
-              leaving != null &&
-              d.date === clock.date &&
-              leaving >= clock.minutes
-                ? (leaving === toCollege ? 'Из дома в ' : 'Домой в ') +
-                  timeLabel(d.date, leaving)
-                : preset
-                  ? 'до отправления электрички'
+          {freeDay ? (
+            <Panorama day={d.date} {...summary} />
+          ) : (
+            <Panorama
+              day={d.date}
+              leave={leaving}
+              title={
+                preset
+                  ? 'Выход из колледжа'
                   : route.scheduled
                     ? personal
-                      ? hasDayTrips
-                        ? 'Сохранённое расписание'
-                        : 'Нет сохранённых рейсов'
-                      : 'Подбор рейсов к занятиям'
-                    : typeof route.inbound === 'number'
-                      ? 'До учёбы · ' + duration(route.inbound)
-                      : 'Выбери способ расчёта'
-            }
-          />
+                      ? 'Мои электрички'
+                      : 'Расписание транспорта'
+                    : 'Дорога домой'
+              }
+              value={
+                preset
+                  ? 'За ' + (access + cushion) + ' мин'
+                  : route.scheduled
+                    ? dayLabel
+                    : typeof route.outbound === 'number'
+                      ? duration(route.outbound)
+                      : 'Твой маршрут'
+              }
+              detail={
+                leaving != null &&
+                d.date === clock.date &&
+                leaving >= clock.minutes
+                  ? (leaving === toCollege ? 'Из дома в ' : 'Домой в ') +
+                    timeLabel(d.date, leaving)
+                  : preset
+                    ? 'до отправления электрички'
+                    : route.scheduled
+                      ? personal
+                        ? hasDayTrips
+                          ? 'По расписанию на день'
+                          : 'Нет сохранённых рейсов'
+                        : 'Подбор рейсов к занятиям'
+                      : typeof route.inbound === 'number'
+                        ? 'До учёбы · ' + duration(route.inbound)
+                        : 'Выбери способ расчёта'
+              }
+            />
+          )}
           {personal && (
             <>
               <div class="sp-switch" role="group" aria-label="Направление">
@@ -308,7 +326,7 @@ export function Transit({
                       name={v === 'in' ? 'book-bookmark' : 'door-open'}
                       size={18}
                     />
-                    {v === 'in' ? 'На учёбу' : 'Домой'}
+                    {v === 'in' ? (first ? 'На учёбу' : 'В город') : 'Домой'}
                   </button>
                 ))}
               </div>
@@ -389,12 +407,7 @@ function ScheduledTransit({
       : (end ?? '00:00'));
   // The day snapshot already contains these trips. A minute tick or time
   // picker change should not require another round trip to the API.
-  const hasTrips = d.records.some(
-    (r) =>
-      r.kind === 'trip' &&
-      r.data.date === d.date &&
-      (!way || way === r.data.direction),
-  );
+  const hasTrips = dayTrips(d).some((r) => !way || way === r.data.direction);
   const start = firstExam(d)?.start ?? d.lessons[0]?.start;
   const inbound =
     start && way !== 'out' ? inboundConnection(d, toMinutes(start)) : null;
@@ -418,13 +431,7 @@ function ScheduledTransit({
           <p>Пока нет рейсов на эту дату.</p>
         )
       ) : way === 'in' ? (
-        !inbound && (
-          <p>
-            {firstExam(d)?.start || d.lessons.length
-              ? 'К началу занятий нет подходящего рейса.'
-              : 'Занятий нет. Рейсы можно проверить в расписании.'}
-          </p>
-        )
+        start && !inbound && <p>К началу занятий нет подходящего рейса.</p>
       ) : train ? (
         <RouteLine day={d.date} stops={stopsFor(d, train, toMinutes(release))}>
           <p>
@@ -687,7 +694,9 @@ function TripLibrary({
   }, [d.transit_feed, d.username, d.records]);
   return (
     <details class="nt-disclosure">
-      <summary>Рейсы и импорт</summary>
+      <summary>
+        {d.personal_rail ? 'Мои правки и импорт' : 'Рейсы и импорт'}
+      </summary>
       <section class="rq-card">
         <h2>Импорт рейсов</h2>
         {source?.enabled && (
@@ -705,7 +714,9 @@ function TripLibrary({
         <small>
           {source?.updated
             ? 'Последнее обновление источника · ' + source.updated
-            : 'Подключено ручное расписание'}
+            : d.personal_rail?.timetable
+              ? 'В файл попадут только твои правки и добавленные рейсы.'
+              : 'Подключено ручное расписание'}
         </small>
         <p>
           Файл JSON с массивом рейсов. Дата и направление указываются для

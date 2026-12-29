@@ -4,6 +4,7 @@ import { toMinutes } from '../core/time';
 import { api, type Desk } from './client';
 import { timeLabel } from './daily';
 import { travelSetup } from './HomeJourney';
+import { RailBoard } from './RailBoard';
 import { Sheet } from './Sheet';
 import { TimeField } from './TimeField';
 import {
@@ -66,10 +67,12 @@ export function RailPass({
   const from = String(profile.defaults.station);
   const to = String(profile.defaults.destination);
   const when = stamp(d.date);
-  const hasSaved = d.records.some(
-    (r) =>
-      r.kind === 'trip' && r.data.direction === way && r.data.date === d.date,
-  );
+  const hasSaved =
+    !!profile.timetable ||
+    d.records.some(
+      (r) =>
+        r.kind === 'trip' && r.data.direction === way && r.data.date === d.date,
+    );
   const pretty = (at: number) => timeLabel(d.date, at);
   const location = inbound ? 'Из дома' : site ? 'С завода' : 'Из колледжа';
   const custom = !!d.records.find(
@@ -97,6 +100,20 @@ export function RailPass({
         </span>
         <b>{inbound ? from : to}</b>
       </div>
+      {hasSaved && (
+        <RailBoard
+          d={d}
+          way={way}
+          edit={edit}
+          configure={configure}
+          dayLabel={when}
+        />
+      )}
+      {!hasSaved && (
+        <small>
+          На эту дату нет базового расписания. Сверь рейсы у перевозчика.
+        </small>
+      )}
       <div class="nr-actions">
         <a
           href={profile[way]}
@@ -104,10 +121,10 @@ export function RailPass({
           rel="noopener noreferrer"
           referrerPolicy="no-referrer"
         >
-          Яндекс Расписания <Icon name="arrow-square-out" size={16} />
+          Проверить изменения <Icon name="arrow-square-out" size={16} />
         </a>
         <button type="button" onClick={() => open(true)}>
-          <Icon name="plus" size={17} /> Рейсы
+          <Icon name="plus" size={17} /> Добавить
         </button>
       </div>
       {custom && (
@@ -115,7 +132,9 @@ export function RailPass({
       )}
       {(!site || site.rail) && (
         <details class="nr-calc" open={!hasSaved && !site}>
-          <summary>Рассчитать выход</summary>
+          <summary>
+            {hasSaved ? 'Свой расчёт выхода' : 'Рассчитать выход'}
+          </summary>
           <label>
             Отправление
             <TimeField

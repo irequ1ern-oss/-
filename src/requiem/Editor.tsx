@@ -130,6 +130,7 @@ export function Editor({
       working(false);
     }
   }
+  const railChange = kind === 'trip' && !!fixedId?.startsWith('base.');
   const compact = kind === 'task' || kind === 'rule';
   const mainFields =
     kind === 'task'
@@ -139,6 +140,7 @@ export function Editor({
     Object.entries(schema.properties)
       .filter(
         ([k]) =>
+          !(railChange && ['date', 'direction', 'number'].includes(k)) &&
           (!compact || mainFields.includes(k) !== extra) &&
           !(models && (k === 'model' || k === 'provider')) &&
           (kind !== 'decision' || ['actual', 'note'].includes(k)) &&
@@ -286,7 +288,7 @@ export function Editor({
         );
       });
   return (
-    <Sheet title={titles[kind]} close={closed}>
+    <Sheet title={railChange ? 'Рейс № ' + data.number : titles[kind]} close={closed}>
       <form
         class="nx-editor"
         data-kind={kind}
@@ -295,6 +297,12 @@ export function Editor({
           void submit();
         }}
       >
+        {railChange && (
+          <div class="v7-private">
+            <Icon name="shield-check" size={18} />
+            Только на {String(data.date).split('-').reverse().join('.')} · {data.direction === 'out' ? 'домой' : 'в город'}
+          </div>
+        )}
         {fixedId?.startsWith('room-') && (
           <div class="v7-private">
             <Icon name="shield-check" size={19} />

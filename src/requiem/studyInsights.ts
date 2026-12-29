@@ -1,3 +1,4 @@
+import { dayTrips } from './railPlan';
 import bells from '../../data/bells.json';
 import { addDays, isValidTime, toMinutes, weekdayIndex } from '../core/time';
 import type { Desk, Entry, Lesson } from './client';
@@ -44,7 +45,7 @@ export function groupTeachers(
   );
   // Lesson staff can change. One subject always has a single attendance history.
   const subjects = new Map<string, TeacherSubject>();
-  for (const id of catalog) subjects.set(id, {counts: counts(),rows: []});
+  for (const id of catalog) subjects.set(id, { counts: counts(), rows: [] });
   for (const row of rows) {
     if (row.kind !== 'attendance' || row.schedule_conflict) continue;
     const id = String(row.data.subject);
@@ -63,7 +64,9 @@ export function groupTeachers(
     { name: string; subjects: Map<string, TeacherSubject> }
   >();
   const clean = (value: unknown) =>
-    String(value ?? '').trim().replace(/\s+/gu, ' ');
+    String(value ?? '')
+      .trim()
+      .replace(/\s+/gu, ' ');
   for (const [id, subject] of subjects) {
     let name = clean(desk.subjects[id]?.teacher) || clean(personal.get(id));
     if (!name && subject.rows.length) {
@@ -159,12 +162,23 @@ function aggregate(records: Entry[], start: string, end: string) {
     })),
   };
 }
-export function attendanceWindow(d:Pick<Desk,'records'|'semester'>,end:string,days:number) {
-  const first=d.semester?.first;
-  if(!first || end<first)return {records:d.records,days};
+export function attendanceWindow(
+  d: Pick<Desk, 'records' | 'semester'>,
+  end: string,
+  days: number,
+) {
+  const first = d.semester?.first;
+  if (!first || end < first) return { records: d.records, days };
   return {
-    records:d.records.filter(r=>!['attendance','makeup'].includes(r.kind)||String(r.data.date)>=first),
-    days:Math.min(days,1+Math.round((Date.parse(end)-Date.parse(first))/86400000)),
+    records: d.records.filter(
+      (r) =>
+        !['attendance', 'makeup'].includes(r.kind) ||
+        String(r.data.date) >= first,
+    ),
+    days: Math.min(
+      days,
+      1 + Math.round((Date.parse(end) - Date.parse(first)) / 86400000),
+    ),
   };
 }
 
@@ -232,27 +246,21 @@ export function dayPresets(lessons: Lesson[]): Preset[] {
   return choices;
 }
 
-export function trainPresets(d: {
-  date: string;
-  records: Entry[];
-  lessons: Lesson[];
-}) {
+export function trainPresets(
+  d: Pick<Desk, 'date' | 'records' | 'lessons' | 'personal_rail'>,
+) {
   if (d.records.some((r) => r.kind === 'commute' && r.data.mode === 'duration'))
     return [];
   const legacy = !d.records.some((r) => r.kind === 'commute');
-  const route = d.records.find((r) => r.kind === 'travel')?.data;
+  const route =
+    d.records.find((r) => r.kind === 'travel')?.data ??
+    d.personal_rail?.defaults;
   const access =
     Number(route?.metro ?? (legacy ? 28 : 0)) +
     Number(route?.walk ?? (legacy ? 12 : 0)) +
     Number(route?.cushion ?? (legacy ? 20 : 0));
-  return d.records
-    .filter(
-      (r) =>
-        r.kind === 'trip' &&
-        r.data.date === d.date &&
-        r.data.direction === 'out' &&
-        !r.data.cancelled,
-    )
+  return dayTrips(d)
+    .filter((r) => r.data.direction === 'out' && !r.data.cancelled)
     .flatMap((r) => {
       if (!isValidTime(r.data.departure)) return [];
       const departure = toMinutes(r.data.departure) + Number(r.data.delay ?? 0);

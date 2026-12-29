@@ -384,7 +384,7 @@ def workspace(day: date | None = None, user=Depends(current), schema_revision: s
             schemas=None if schema_revision == SCHEMA_REVISION else FORM_SCHEMAS,
             algorithm=VERSION,
         )
-    profile = personal_rail.profile(user, day)
+    profile = personal_rail.profile(user, day, g)
     if profile:
         result["personal_rail"] = profile
     if any(not a["earned"] and a["value"] >= a["goal"] for a in result["achievements"].values()):

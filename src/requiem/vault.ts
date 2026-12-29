@@ -1,3 +1,4 @@
+import { dayTrips } from './railPlan';
 import { api, type Change, type Desk, type Identity } from './client';
 const STORAGE = 'requiem.offline.v1';
 interface Box {
@@ -93,7 +94,9 @@ function snapshot(u: Identity, d: Desk, drafts: Change[]): Snapshot {
     day: d.date,
     lessons: d.lessons,
     tasks: d.tasks,
-    trips: d.records.some(r=>r.kind==='commute' && r.data.mode==='duration') ? [] : d.records.filter((r) => r.kind === 'trip' && r.data.date === d.date),
+    trips: !d.personal_rail && d.records.some(r=>r.kind==='commute' && r.data.mode==='duration')
+      ? []
+      : dayTrips(d).sort((a, b) => String(a.data.departure).localeCompare(String(b.data.departure))),
     drafts,
   };
 }

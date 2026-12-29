@@ -1,6 +1,6 @@
 """Deterministic calculations. Inputs are dated facts, never language-model output."""
 
-from . import semester
+from . import rail_calendar, semester
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 from math import ceil
@@ -38,10 +38,10 @@ def planning_group(db, uid, rows=None):
     from .personal_rail import eligible, lookup, settings
 
     data = group(records(db, uid) if rows is None else rows)
-    if (semester.enabled() and data["trip"] and not data["travel"]
-            and not any(p["mode"] == "duration" for p in data["commute"])
-            and eligible(lookup(db, uid))):
-        data["travel"].append(settings())
+    if semester.enabled() and eligible(lookup(db, uid)):
+        data["_personal_calendar"] = True
+        if not data["travel"] and not any(p["mode"] == "duration" for p in data["commute"]):
+            data["travel"].append(settings())
     return data
 
 
@@ -146,8 +146,8 @@ def services(g, day, direction):
     if any(p["mode"] == "duration" for p in g["commute"]):
         return []
     rows = []
-    for t in g["trip"]:
-        if t["date"] != str(day) or t["direction"] != direction or t["cancelled"]:
+    for t in rail_calendar.for_day(g, day):
+        if t["direction"] != direction or t["cancelled"]:
             continue
         departure = minute(t["departure"]) + t["delay"]
         arrival = minute(t["arrival"]) + t["delay"] + (1440 if t["overnight"] else 0)

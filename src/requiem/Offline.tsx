@@ -102,9 +102,11 @@ export function Offline({
               </p>
             ))}
             {snap.trips.map((t) => (
-              <p>
-                Рейс {String(t.data.number)} · {String(t.data.departure)} –{' '}
+              <p key={t.id}>
+                {t.data.direction === 'out' ? 'Домой' : 'Туда'} · № {String(t.data.number)} · {String(t.data.departure)} –{' '}
                 {String(t.data.arrival)}
+                {t.data.overnight ? ' +1' : ''}
+                {t.data.delay && !t.data.cancelled ? ' · задержка ' + t.data.delay + ' мин' : ''}
                 {t.data.cancelled ? ' · отменён' : ''}
               </p>
             ))}

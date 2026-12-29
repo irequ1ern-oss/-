@@ -28,7 +28,7 @@ from .engine import (
 from .workspace import Change
 from .assistant_actions import MarkAttendance, attendance_proposal, load_turns, propose, resolve
 from .assistant_shortcuts import shortcut, tool_card
-from . import semester
+from . import rail_calendar, semester
 from .private_context import personal_brief, study_brief
 from .study_dates import WEEKDAYS, message_day
 from .substitutions import bulletin
@@ -372,7 +372,7 @@ def tool(db, uid, name, raw):
         return {"mode": "duration", "home_at": minute(args.release) + direct["outbound_minutes"],
                 "leave_home": minute(ls[0]["start"]) - direct["inbound_minutes"] if ls else None}
     if name == "get_train_schedule":
-        return [t for t in g["trip"] if t["date"] == str(day)]
+        return list(rail_calendar.for_day(g, day))
     if name == "calculate_departure_time":
         return train_after(g, day, minute(args.release))
     if name in {"simulate_day", "simulate_decision"}:

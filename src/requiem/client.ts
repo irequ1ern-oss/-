@@ -127,7 +127,16 @@ export type ShiftRide = {
 };
 export type ShiftRoutes = {in:ShiftRide[];out:ShiftRide[];leave:number|null;back:number|null};
 export interface Desk {
-  personal_rail?: { defaults: Fields; in: string; out: string };
+  personal_rail?: {
+    defaults: Fields;
+    in: string;
+    out: string;
+    timetable?: {
+      as_of: string;
+      weekend: boolean;
+      services: Pick<Entry, 'id' | 'data'>[];
+    };
+  };
   transit_feed?: boolean;
   photo_days?:string[];
   lesson_info?: Record<string,{subject:string;messages:number;impact?:{visit:number;miss:number}}>;
