@@ -4,6 +4,8 @@ import { toMinutes } from '../core/time';
 import { api, type Desk } from './client';
 import { timeLabel } from './daily';
 import { travelSetup } from './HomeJourney';
+import { Compare, RailStatus } from './RideHelp';
+import type { Advice } from './rideAdvice';
 import { RailBoard } from './RailBoard';
 import { Sheet } from './Sheet';
 import { TimeField } from './TimeField';
@@ -29,12 +31,18 @@ export function RailPass({
   edit,
   reload,
   configure,
+  advice,
+  choose,
+  reminders,
 }: {
   d: Desk;
   way: Way;
   edit: Edit;
   reload: () => Promise<void>;
   configure?: () => void;
+  reminders: () => void;
+  advice?: Advice;
+  choose: (value: string) => void;
 }) {
   const [dialog, open] = useState(false);
   const [departure, setTime] = useState('');
@@ -86,12 +94,7 @@ export function RailPass({
       : edit('travel', 'default', profile.defaults);
   return (
     <section class="nr-pass" aria-label="Личное расписание электричек">
-      <header>
-        <span>
-          <Icon name="shield-check" size={14} /> Личный маршрут
-        </span>
-        <time dateTime={d.date}>{when}</time>
-      </header>
+      <RailStatus d={d} way={way} when={when} />
       <div class="nr-stations">
         <b>{inbound ? to : from}</b>
         <span aria-hidden="true">
@@ -100,6 +103,7 @@ export function RailPass({
         </span>
         <b>{inbound ? from : to}</b>
       </div>
+      {advice && <Compare advice={advice} choose={choose} />}
       {hasSaved && (
         <RailBoard
           d={d}
@@ -107,6 +111,9 @@ export function RailPass({
           edit={edit}
           configure={configure}
           dayLabel={when}
+          advice={advice}
+          reload={reload}
+          reminders={reminders}
         />
       )}
       {!hasSaved && (

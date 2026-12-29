@@ -13,7 +13,7 @@ from .ai_probe import check_primary_route
 from .room_ai import check_room_style
 from .ai_config import check_quota_owner
 from . import auto_attendance, room, profiles, rankings, substitutions, weather
-from . import advice, alerts, personal_rail
+from . import advice, alerts, personal_rail, rail_watch
 
 
 @asynccontextmanager
@@ -24,6 +24,7 @@ async def lifespan(app):
     personal_rail.check()
     check_room_style()
     warmup = asyncio.create_task(weather.cache.get()) if os.getenv("RAILWAY_SERVICE_ID") else None
+    trains = asyncio.create_task(rail_watch.scheduler())
     timetable = asyncio.create_task(substitutions.scheduler())
     attendance = asyncio.create_task(auto_attendance.scheduler())
     push.prepare()
@@ -36,12 +37,13 @@ async def lifespan(app):
         if warmup:
             warmup.cancel()
             await asyncio.gather(warmup, return_exceptions=True)
+        trains.cancel()
         timetable.cancel()
         attendance.cancel()
         probe.cancel()
         job.cancel()
         mailing.cancel()
-        await asyncio.gather(job, mailing, probe, attendance, timetable, return_exceptions=True)
+        await asyncio.gather(job, mailing, probe, attendance, timetable, trains, return_exceptions=True)
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)

@@ -1,3 +1,4 @@
+import { alarmTime, currentPairEnd, rideAdvice } from './rideAdvice';
 import { focusFor } from './daily';
 import { describe, expect, it } from 'vitest';
 import { type Desk, type Entry } from './client';
@@ -311,5 +312,112 @@ describe('Personal timetable', () => {
     expect(
       additionalServices(d, 'out', readServices('42 17:20 19:02').rows),
     ).toHaveLength(1);
+  });
+});
+
+describe('Personal departure advice', () => {
+  function day() {
+    const records = [
+      ['6921', '14:25', '15:58'],
+      ['6925', '16:40', '18:09'],
+      ['6929', '18:10', '19:41'],
+      ['6941', '23:48', '01:12'],
+      ['6906', '06:24', '07:56'],
+      ['6910', '07:39', '09:11'],
+    ].map(([number, departure, arrival], i) => ({
+      ...trip,
+      id: number,
+      data: {
+        ...trip.data,
+        number,
+        direction: i < 4 ? 'out' : 'in',
+        departure,
+        arrival,
+        overnight: arrival < departure,
+      },
+    }));
+    const lessons = [
+      { start: '13:00', end: '13:45' },
+      { start: '13:55', end: '14:40' },
+    ];
+    return { ...own, records, lessons, events: [] } as unknown as Desk;
+  }
+  it('compares destination times during the pair and its break', () => {
+    const d = day();
+    const clock = { date, minutes: 793 };
+    expect(currentPairEnd(d, 830)).toBe(880);
+    expect(currentPairEnd(d, 880)).toBeNull();
+    const later = rideAdvice(d, 'out', clock);
+    const sooner = rideAdvice(d, 'out', clock, 'now');
+    expect(later).toMatchObject({
+      selected: 'pair',
+      pick: { number: '6925' },
+      leave: 940,
+    });
+    expect(sooner).toMatchObject({
+      selected: 'now',
+      pick: { number: '6921' },
+      leave: 805,
+    });
+    expect(later.pick!.finish - sooner.pick!.finish).toBe(131);
+    d.lessons.push(
+      { ...d.lessons[0], start: '14:50', end: '15:35' },
+      { ...d.lessons[0], start: '15:45', end: '16:30' },
+    );
+    expect(
+      rideAdvice(d, 'out', clock).choices.map((c) => c.train?.number),
+    ).toEqual(['6921', '6925', '6929']);
+    expect(rideAdvice(d, 'out', clock, 'pair').leave).toBe(940);
+    expect(rideAdvice(d, 'out', clock, '17:16').pick?.number).toBe('6941');
+  });
+  it('recomputes at boarding cutoffs, after delays, cancellations and near midnight', () => {
+    const d = day();
+    const now = (minutes: number) =>
+      rideAdvice(d, 'out', { date, minutes }, 'now');
+    expect(now(810).leave).toBe(810);
+    expect(now(811).pick?.number).toBe('6925');
+    expect(now(946).pick?.number).toBe('6929');
+    expect(now(1373).pick?.arr).toBe(1512);
+    expect(now(1374).pick).toBeUndefined();
+    d.records[0].data.delay = 15;
+    expect(now(811).leave).toBe(820);
+    d.records[0].data.cancelled = true;
+    expect(now(811).pick?.number).toBe('6925');
+    expect(
+      rideAdvice(d, 'out', { date: '2027-01-13', minutes: 1 }).pick,
+    ).toBeUndefined();
+  });
+  it('keeps an unknown walk unset and shows actual lateness after missing a train', () => {
+    const d = day();
+    d.lessons = [{ ...d.lessons[0], start: '09:00', end: '09:45' }];
+    const by = (minutes: number) => rideAdvice(d, 'in', { date, minutes });
+    expect(by(340).leave).toBeNull();
+    d.records.push({
+      ...trip,
+      kind: 'travel',
+      data: { last_mile: 10, metro: 28, walk: 12, cushion: 20, boarding: 15 },
+    });
+    expect(by(340)).toMatchObject({
+      leave: 354,
+      late: 0,
+      pick: { number: '6906' },
+    });
+    expect(by(359).leave).toBe(359);
+    expect(by(360)).toMatchObject({ late: 51, pick: { number: '6910' } });
+    expect(by(540).deadline).toBeNull();
+  });
+  it('uses the lead time and avoids quiet hours across midnight', () => {
+    const prefs = {
+      departures: true,
+      lead: 15,
+      quiet: true,
+      start: '22:00',
+      end: '05:30',
+      version: 1,
+    };
+    expect(alarmTime(5, prefs)).toEqual({ at: -10, quiet: true });
+    expect(alarmTime(344, prefs).quiet).toBe(true);
+    expect(alarmTime(345, prefs).quiet).toBe(false);
+    expect(alarmTime(940, prefs)).toEqual({ at: 925, quiet: false });
   });
 });

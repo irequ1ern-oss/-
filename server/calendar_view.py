@@ -1,5 +1,5 @@
 """Read a bounded range of the shared timetable with the current user's marks."""
-from . import semester
+from . import semester, personal_rail, rail_watch
 import json
 from datetime import date
 
@@ -16,7 +16,13 @@ router = APIRouter(prefix="/api")
 @router.get("/schedule/revision")
 def get_revision(user=Depends(current)):
     with transaction() as db:
-        return {"revision":calendar_revision(db), "today":str(school_now().date()), "username":user["username"]}
+        result = {"revision":calendar_revision(db), "today":str(school_now().date()), "username":user["username"]}
+        if personal_rail.eligible(user):
+            result["rail_revision"] = rail_watch.snapshot.revision
+            result["alarm_version"] = db.execute(
+                "SELECT coalesce((SELECT version FROM notice_settings WHERE user_id=?),0)", (user["id"],)
+            ).fetchone()[0]
+        return result
 
 
 @router.get("/study/calendar")

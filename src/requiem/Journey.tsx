@@ -25,6 +25,7 @@ export function Panorama({
   value,
   detail,
   target,
+  origin = false,
 }: {
   day: string;
   leave?: number | null;
@@ -32,14 +33,13 @@ export function Panorama({
   value: string;
   detail: string;
   target?: number;
+  origin?: boolean;
 }) {
   const now = useClock();
-  const data = useOutlook(true);
+  const data = useOutlook(true, origin);
   const weather = data && outlook(data, now);
   const exit =
-    leave != null && day === now.date && leave >= 0 && leave < 1440
-      ? hm(leave)
-      : undefined;
+    leave != null && leave >= 0 && leave < 1440 ? hm(leave) : undefined;
   const until = target ?? leave;
   const timer = day === now.date && until != null && until > now.minutes;
   return (
@@ -57,7 +57,7 @@ export function Panorama({
           <strong>{timer ? <Remaining target={until!} /> : value}</strong>
           <small>{detail}</small>
         </div>
-        <Weather clock={now} data={data} departure end={exit} />
+        <Weather clock={now} data={data} departure end={exit} day={day} />
       </div>
     </header>
   );
@@ -275,6 +275,9 @@ export function ShiftJourney({
     <>
       <Panorama
         day={day}
+        origin={
+          !!d.personal_rail && inbound && depart != null && elapsed <= depart
+        }
         leave={depart}
         target={target}
         title={

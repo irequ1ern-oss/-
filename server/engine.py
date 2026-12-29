@@ -39,7 +39,8 @@ def planning_group(db, uid, rows=None):
 
     data = group(records(db, uid) if rows is None else rows)
     if semester.enabled() and eligible(lookup(db, uid)):
-        data["_personal_calendar"] = True
+        from . import rail_watch
+        data["_personal_calendar"] = rail_watch.snapshot
         if not data["travel"] and not any(p["mode"] == "duration" for p in data["commute"]):
             data["travel"].append(settings())
     return data

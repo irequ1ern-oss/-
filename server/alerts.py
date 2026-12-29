@@ -6,7 +6,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field
 
-from . import semester, shift_routes
+from . import semester, shift_routes, personal_rail
 from .auth import current
 from .calendar import BELLS, MSK, day_events, lessons, minute, school_now
 from .db import transaction
@@ -159,6 +159,7 @@ def moments(db, uid, day, opts, routes):
     if not opts.departures:
         return
     outbound = inbound = None
+    selected_in = None
     direct = next((p for p in routes["commute"] if p["mode"] == "duration"), None)
     if practice:
         rides = shift_routes.routes(routes, day, plan)
@@ -172,12 +173,20 @@ def moments(db, uid, day, opts, routes):
         if direct.get("outbound_minutes") is not None:
             outbound = end
     else:
-        if first is not None:
+        selected_in = personal_rail.saved_alarm(routes, day, "in")
+        selected_out = personal_rail.saved_alarm(routes, day, "out")
+        if selected_in:
+            inbound, service = selected_in
+            yield "departures", service, "Электричка", "rail-in"
+        elif first is not None:
             arrival = train_before(routes, day, first)
             if arrival:
                 inbound = arrival.get("leave")
                 yield "departures", arrival["dep"], "Электричка", "rail-in"
-        if end is not None:
+        if selected_out:
+            outbound, service = selected_out
+            yield "departures", service, "Электричка", "rail-out"
+        elif end is not None:
             train = train_after(routes, day, end)
             if train:
                 outbound = max(end, train["leave"])
@@ -187,15 +196,16 @@ def moments(db, uid, day, opts, routes):
         ready = schedule.get("ready_minutes", 0)
         if ready > opts.lead:
             yield "departures", inbound - ready, "Пора собираться", "ready"
-        yield "departures", inbound, "Выход на практику" if practice else "Выход на занятия", "in"
+        label = "Выход из дома" if selected_in else "Выход на практику" if practice else "Выход на занятия"
+        yield "departures", inbound, label, "in"
     if outbound is not None:
         yield "departures", outbound, "Выход домой", "out"
 
 
 def routes_for(db, uid, start, days):
     rows = db.execute("""SELECT kind,id,body FROM entries
-                         WHERE user_id=? AND kind IN ('trip','travel','commute','shift_ride')
-                         AND (kind NOT IN ('trip','shift_ride') OR json_extract(body,'$.date') BETWEEN ? AND ?)""",
+                         WHERE user_id=? AND kind IN ('trip','travel','commute','shift_ride','ride_alarm')
+                         AND (kind NOT IN ('trip','shift_ride','ride_alarm') OR json_extract(body,'$.date') BETWEEN ? AND ?)""",
                       (uid, str(max(start, date.min + timedelta(days=1)) - timedelta(days=1)), str(start + timedelta(days=days))))
     return planning_group(db, uid, [dict(kind=kind, id=key, data=json.loads(body)) for kind, key, body in rows])
 

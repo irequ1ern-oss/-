@@ -5,6 +5,8 @@ import { duration, travelSetup } from './HomeJourney';
 import { timeLabel } from './daily';
 import { useClock } from './useClock';
 import { railBoard, railTiming, type Way } from './railPlan';
+import { RideAlarm } from './RideHelp';
+import type { Advice } from './rideAdvice';
 import { Sheet } from './Sheet';
 import type { Edit } from './Desk';
 import './railBoard.css';
@@ -15,6 +17,9 @@ type Props = {
   edit: Edit;
   configure?: () => void;
   dayLabel: string;
+  advice?: Advice;
+  reload: () => Promise<void>;
+  reminders: () => void;
 };
 type Row = ReturnType<typeof railBoard>['all'][number];
 
@@ -64,7 +69,11 @@ function TrainLine({
           ? 'Отменён'
           : t.delay
             ? '+' + t.delay + ' мин'
-            : duration(t.arr - t.dep)}
+            : t.entry.data.verify
+              ? 'Уточнить'
+              : t.entry.data.published
+                ? 'Перенос'
+                : duration(t.arr - t.dep)}
       </span>
       <Icon name={expanded == null ? 'caret-right' : 'caret-down'} size={13} />
     </button>
@@ -76,6 +85,8 @@ function Details({
   way,
   edit,
   configure,
+  reload,
+  reminders,
   t,
   close,
 }: Props & { t: Row; close: () => void }) {
@@ -123,7 +134,13 @@ function Details({
   return (
     <div ref={detail} class="nr-info">
       <small>
-        {source}
+        {t.entry.data.reported
+          ? 'По сообщению СЗППК'
+          : t.entry.data.published
+            ? 'Изменено в календаре'
+            : t.entry.data.verify
+              ? 'Сверь рейс перед выходом'
+              : source}
         {t.delay ? ' · по плану в ' + String(t.entry.data.departure) : ''}
         {t.arr >= 1440 ? ' · прибытие ' + when(t.arr) : ''}
       </small>
@@ -162,6 +179,19 @@ function Details({
           <Icon name="caret-right" size={14} />
         </button>
       )}
+      {!site && (
+        <RideAlarm
+          d={d}
+          entry={t.entry}
+          way={way}
+          reload={reload}
+          leave={timing.leave}
+          settings={() => {
+            close();
+            reminders();
+          }}
+        />
+      )}
       <button
         class="nr-inline"
         type="button"
@@ -175,7 +205,7 @@ function Details({
 }
 
 export function RailBoard(props: Props) {
-  const { d, way, dayLabel } = props;
+  const { d, way, dayLabel, advice } = props;
   const clock = useClock();
   const [dialog, open] = useState<Way | null>(null);
   const [selected, select] = useState<string>();
@@ -184,15 +214,30 @@ export function RailBoard(props: Props) {
     dialog && dialog !== way ? railBoard(d, dialog, clock) : preview;
   const calendar = d.personal_rail?.timetable;
   const today = d.date === clock.date;
-  const title = !preview.active.length
-    ? 'Рейсы отменены'
-    : !preview.next
-      ? d.date < clock.date
-        ? 'Прошедшие'
-        : 'На сегодня всё'
-      : today
-        ? 'Ближайшие'
-        : 'Первые рейсы';
+  const picked = advice?.pick;
+  const alarm = d.records.find(
+    (r) => r.kind === 'ride_alarm' && r.id === d.date + '.' + way,
+  );
+  const title = picked
+    ? way === 'out'
+      ? 'Из колледжа'
+      : advice?.deadline
+        ? 'К занятиям'
+        : 'В город'
+    : !preview.active.length
+      ? 'Рейсы отменены'
+      : !preview.next
+        ? d.date < clock.date
+          ? 'Прошедшие'
+          : 'На сегодня всё'
+        : today
+          ? 'Ближайшие'
+          : 'Первые рейсы';
+  const visible = picked
+    ? preview.active.filter((t) => t.dep >= picked.dep).slice(0, 2)
+    : preview.preview;
+  const alarmRow =
+    alarm && preview.all.find((t) => t.entry.data.number === alarm.data.number);
   function show(id?: string) {
     select(id);
     open(way);
@@ -208,14 +253,32 @@ export function RailBoard(props: Props) {
             <Icon name="list-bullets" size={17} />
           </button>
         </div>
-        {preview.preview.map((t) => (
+        {visible.map((t) => (
           <TrainLine
             t={t}
             key={t.entry.id}
-            next={today && t === preview.next}
+            next={
+              picked
+                ? t.entry.id === picked.entry.id
+                : today && t === preview.next
+            }
             click={() => show(t.entry.id)}
           />
         ))}
+        {alarmRow && (
+          <button
+            class="nr-inline nr-pinned"
+            type="button"
+            onClick={() => show(alarmRow.entry.id)}
+          >
+            <Icon name="bell" size={16} />№ {String(alarm!.data.number)} ·{' '}
+            {alarmRow.cancelled
+              ? 'отменён'
+              : d.personal_rail?.reminders?.departures
+                ? 'выбран для напоминаний'
+                : 'напоминания выключены'}
+          </button>
+        )}
         {calendar && (
           <small>
             Базовое расписание от{' '}

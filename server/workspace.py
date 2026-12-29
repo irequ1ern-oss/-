@@ -34,7 +34,7 @@ from .models import MODELS, Model, Clock
 from .departure import connections, last_pair_options
 
 # Static form definitions are identical for every account and date.
-FORM_SCHEMAS = {k: v.model_json_schema() for k, v in MODELS.items()}
+FORM_SCHEMAS = {k: v.model_json_schema() for k, v in MODELS.items() if k != "ride_alarm"}
 SCHEMA_REVISION = hashlib.sha256(json.dumps(FORM_SCHEMAS, sort_keys=True).encode()).hexdigest()[:16]
 router = APIRouter(prefix="/api")
 KEY = r"^[A-Za-z0-9_.:-]{1,100}$"
@@ -65,6 +65,10 @@ def save_change(db, uid, change, *, restore_history=False):
     if change.photo is not None and (kind != "shift_log" or not change.data):
         reject("Фото доступно только внутри дневника")
     cls = MODELS.get(kind)
+    if kind == "ride_alarm":
+        alarm_user = personal_rail.lookup(db, uid)
+        if not personal_rail.eligible(alarm_user):
+            raise HTTPException(403, "Этот маршрут недоступен")
     if not cls:
         reject("Неизвестный тип записи")
     old = db.execute(
@@ -110,6 +114,23 @@ def save_change(db, uid, change, *, restore_history=False):
         reject("Неизвестный предмет")
     if kind == "subject" and data["subject"] != key:
         reject("Предмету соответствует одна карточка")
+    if kind == "ride_alarm":
+        if key != data["date"] + "." + data["direction"]:
+            reject("Проверь дату поездки")
+        if not restore_history:
+            from .alerts import read_settings
+            if not read_settings(db, alarm_user)["options"]["departures"]:
+                reject("Сначала включи напоминания о выходе")
+            day = date.fromisoformat(data["date"])
+            g = planning_group(db, uid)
+            g["ride_alarm"] = [data]
+            planned = personal_rail.saved_alarm(g, day, data["direction"])
+            now_msk = school_now()
+            when = (day - now_msk.date()).days * 1440 - now_msk.hour * 60 - now_msk.minute
+            if not planned or planned[0] + when <= 0:
+                reject("Время выхода прошло или рейс изменился. Обнови расписание.")
+            if semester.describe(db, uid, day, lessons(db, day))["status"] == "practice":
+                reject("Выбери рейс в графике практики")
     if kind == "shift_ride":
         if key != data["date"] + "." + data["direction"]:
             reject("Проверь дату поездки")
@@ -384,9 +405,13 @@ def workspace(day: date | None = None, user=Depends(current), schema_revision: s
             schemas=None if schema_revision == SCHEMA_REVISION else FORM_SCHEMAS,
             algorithm=VERSION,
         )
-    profile = personal_rail.profile(user, day, g)
-    if profile:
-        result["personal_rail"] = profile
+        profile = personal_rail.profile(user, day, g)
+        if profile:
+            from .alerts import read_settings
+            settings = read_settings(db, user)
+            profile["reminders"] = {k: settings["options"][k] for k in ("departures", "lead", "quiet", "start", "end")}
+            profile["reminders"]["version"] = settings["version"]
+            result["personal_rail"] = profile
     if any(not a["earned"] and a["value"] >= a["goal"] for a in result["achievements"].values()):
         result["achievements"] = unlock(user, today)
     return result

@@ -131,6 +131,15 @@ export interface Desk {
     defaults: Fields;
     in: string;
     out: string;
+    reminders?: { departures: boolean; lead: number; quiet: boolean; start: string; end: string; version: number };
+    watch?: {
+      revision: string;
+      checked: string | null;
+      source: 'channel' | 'press' | '';
+      reports: Array<{ kind: 'schedule' | 'restored' | 'possible' | 'delay' | 'cancelled'; at: string; url: string; numbers: string[] }>;
+      fetched: string | null;
+      calendars: Partial<Record<'in' | 'out', { published: string; url: string; usable: boolean; trips: number }>>;
+    };
     timetable?: {
       as_of: string;
       weekend: boolean;

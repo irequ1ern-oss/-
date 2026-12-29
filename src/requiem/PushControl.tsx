@@ -251,7 +251,7 @@ function CalendarCopy({
     </section>
   );
 }
-export function PushControl({ d }: { d: Desk }) {
+export function PushControl({ d, refresh }: { d: Desk; refresh?: () => Promise<void> }) {
   const username = d.username;
   const [saved, set] = useState<Settings>();
   const [busy, work] = useState(false),
@@ -282,6 +282,7 @@ export function PushControl({ d }: { d: Desk }) {
         options: { ...saved.options, ...change },
       });
       set(next);
+      if (refresh) void refresh().catch(() => fail('Настройки сохранены. Обнови страницу для пересчёта маршрута.'));
       show(undefined);
       haptic();
     } catch (e) {

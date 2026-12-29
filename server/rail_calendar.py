@@ -80,5 +80,5 @@ def for_day(g, day):
     saved = [t for t in g["trip"] if t["date"] == str(day)]
     yield from saved
     if g.get("_personal_calendar"):
-        for t in baseline(day, saved):
+        for t in g["_personal_calendar"].resolve(day, saved):
             yield dict(t, _id=base_id(t))

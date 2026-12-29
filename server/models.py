@@ -412,3 +412,12 @@ class ShiftRide(Model):
 
 
 MODELS["shift_ride"] = ShiftRide
+
+
+class RideAlarm(Model):
+    date: date
+    direction: Literal["in", "out"]
+    number: Title
+
+
+MODELS["ride_alarm"] = RideAlarm

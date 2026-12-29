@@ -41,3 +41,19 @@ it('avoids obsolete readings when refresh fails', () => {
   expect(outlook(old(4), clock)).toBeNull();
   expect(outlook(data, clockAt('2026-12-19', '13:32'))).toBeNull();
 });
+
+it('matches a departure tomorrow to its own date and leaves missing hours empty', () => {
+  const forecast = {
+    ...data,
+    hours: [
+      ...data.hours,
+      ...[6, 7].map((h) => ({
+        ...current,
+        time: '2026-12-19T0' + h + ':00',
+        temp: -h,
+      })),
+    ],
+  };
+  expect(outlook(forecast, clock, '06:42', '2026-12-19')?.exit?.temp).toBe(-7);
+  expect(outlook(forecast, clock, '06:42', '2026-12-20')?.exit).toBeUndefined();
+});

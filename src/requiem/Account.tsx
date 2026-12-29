@@ -401,6 +401,8 @@ export default function Account({
       try {
         const live = await api<{
           revision: string;
+          rail_revision?: string;
+          alarm_version?: number;
           today: string;
           username: string;
         }>('schedule/revision', undefined, controller.signal);
@@ -411,6 +413,8 @@ export default function Account({
           if (!editor) date(live.today);
         } else if (
           live.revision !== d.calendar_revision ||
+          (live.rail_revision ?? '') !== (d.personal_rail?.watch?.revision ?? '') ||
+          (live.alarm_version ?? 0) !== (d.personal_rail?.reminders?.version ?? 0) ||
           live.today !== d.today
         )
           await reload();
@@ -430,7 +434,7 @@ export default function Account({
       window.removeEventListener('focus', check);
       document.removeEventListener('visibilitychange', check);
     };
-  }, [d?.calendar_revision, d?.today, d?.date, u.username, reload, editor]);
+  }, [d?.calendar_revision, d?.personal_rail?.watch?.revision, d?.personal_rail?.reminders?.version, d?.today, d?.date, u.username, reload, editor]);
   const edit: Edit = (kind, id, initial) => {
     showMenu(null);
     open({ kind, id, initial });
@@ -897,7 +901,7 @@ export default function Account({
                   navigate('calendar');
                 }}
               >
-                <PushControl d={d} />
+                <PushControl d={d} refresh={d.personal_rail ? reload : undefined} />
                 <details
                   class="nt-disclosure nx-rules"
                   open={d.records.some((e) => e.kind === 'rule')}

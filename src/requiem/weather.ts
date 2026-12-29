@@ -9,9 +9,19 @@ export type Reading = {
   day: boolean;
   chance?: number | null;
 };
-export type Forecast = { current: Reading; hours: Reading[]; updated: string };
+export type Forecast = {
+  place?: string;
+  current: Reading;
+  hours: Reading[];
+  updated: string;
+};
 
-export function outlook(data: Forecast, clock: Clock, end?: string) {
+export function outlook(
+  data: Forecast,
+  clock: Clock,
+  end?: string,
+  day = clock.date,
+) {
   const age = Date.now() - Date.parse(data.updated);
   if (age >= 3 * 3600000) return null;
   const start = data.hours.findIndex(
@@ -25,11 +35,17 @@ export function outlook(data: Forecast, clock: Clock, end?: string) {
   const current = age < 3600000 ? data.current : hours[0];
   const now = { ...current, chance: hours[1]?.chance };
   let exit: Reading | undefined;
-  if (end && toMinutes(end) > clock.minutes) {
-    const minutes = toMinutes(end);
-    const index = Math.floor(minutes / 60) - Math.floor(clock.minutes / 60);
-    const nearest = hours[index + Math.round((minutes % 60) / 60)];
-    if (nearest) exit = { ...nearest, chance: hours[index + 1]?.chance };
+  if (
+    end &&
+    (day > clock.date || (day === clock.date && toMinutes(end) > clock.minutes))
+  ) {
+    const index = hours.findIndex(
+      (h) => h.time.slice(0, 13) === day + 'T' + end.slice(0, 2),
+    );
+    if (index >= 0) {
+      const nearest = hours[index + Math.round((toMinutes(end) % 60) / 60)];
+      if (nearest) exit = { ...nearest, chance: hours[index + 1]?.chance };
+    }
   }
   const future = hours
     .slice(1, 6)

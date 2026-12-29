@@ -7,7 +7,8 @@ import {
   nextConnection,
 } from './HomeJourney';
 import { panel } from './Panel';
-import { dayTrips, railBoard, type Way } from './railPlan';
+import { rideAdvice } from './rideAdvice';
+import { dayTrips, type Way } from './railPlan';
 import { timeLabel } from './daily';
 import { Panorama, ShiftJourney } from './Journey';
 import { duration } from './HomeJourney';
@@ -207,6 +208,17 @@ export function Transit({
       (d.date === clock.date && clock.minutes < toMinutes(first)))
       ? 'in'
       : 'out');
+  const [pickedPlan, setPlan] = useState<{ day: string; value: string }>();
+  const changePlan = (value: string) => setPlan({ day: d.date, value });
+  const advice =
+    d.personal_rail && route.scheduled && !placement
+      ? rideAdvice(
+          d,
+          way,
+          clock,
+          pickedPlan?.day === d.date ? pickedPlan.value : 'end',
+        )
+      : undefined;
   const personal = d.personal_rail
     ? (direction: Way) => (
         <RailPass
@@ -216,6 +228,9 @@ export function Transit({
           edit={edit}
           reload={reload}
           configure={practice}
+          reminders={reminders}
+          advice={advice}
+          choose={changePlan}
         />
       )
     : undefined;
@@ -228,23 +243,38 @@ export function Transit({
         ? toCollege
         : home;
   const { access, cushion } = travelSetup(d);
-  const board = personal ? railBoard(d, way, clock) : null;
-  const hasDayTrips = !!board?.all.length;
-  const next = board?.next;
-  const freeDay = !first && route.scheduled && hasDayTrips;
+  const hasDayTrips = !!advice?.board.all.length;
+  const ride = advice?.pick;
   const dayLabel = d.date.slice(5).split('-').reverse().join('.');
-  const summary = next
+  const exit = advice?.leave;
+  const timed = exit != null && clock.date === d.date && exit <= clock.minutes;
+  const summary = ride
     ? {
+        leave: exit,
+        origin: way === 'in',
         title:
-          d.date === clock.date ? 'Ближайшая электричка' : 'Первая электричка',
-        value: hm(next.dep),
-        detail: '№ ' + next.entry.data.number + ' · прибытие в ' + hm(next.arr),
+          exit == null
+            ? 'Электричка в город'
+            : timed
+              ? 'Пора выходить'
+              : way === 'in'
+                ? 'Выход из дома'
+                : 'Выход из колледжа',
+        value: hm(exit ?? ride.dep),
+        detail:
+          exit == null
+            ? '№ ' + ride.number + ' · прибытие в ' + hm(ride.arr)
+            : 'Выход в ' + hm(exit) + ' · рейс в ' + hm(ride.dep),
       }
     : {
         title: 'Расписание на день',
         value: dayLabel,
         detail:
-          d.date < clock.date ? 'Прошедшая дата' : 'Больше отправлений нет',
+          d.date < clock.date
+            ? 'Прошедшая дата'
+            : advice?.board.next
+              ? 'С учётом дороги не успеть'
+              : 'Больше отправлений нет',
       };
   const preset =
     personal &&
@@ -268,7 +298,7 @@ export function Transit({
         />
       ) : (
         <>
-          {freeDay ? (
+          {advice && hasDayTrips ? (
             <Panorama day={d.date} {...summary} />
           ) : (
             <Panorama
@@ -351,6 +381,14 @@ export function Transit({
               run={run}
               reload={reload}
               way={personal ? way : undefined}
+              releaseAt={advice?.release}
+              chooseTime={changePlan}
+              missed={
+                !!advice &&
+                (!ride ||
+                  !!advice.late ||
+                  (way === 'in' && advice.deadline == null))
+              }
             />
           ) : (
             <DirectJourney d={d} />
@@ -390,8 +428,14 @@ function ScheduledTransit({
   run,
   reload,
   way,
+  releaseAt,
+  chooseTime,
+  missed,
 }: {
   way?: Way;
+  releaseAt?: number;
+  chooseTime: (t: string) => void;
+  missed: boolean;
   d: Desk;
   edit: Edit;
   run: Runner;
@@ -401,7 +445,7 @@ function ScheduledTransit({
   const [manual, set] = useState<string>();
   const end = d.lessons.at(-1)?.end;
   const release =
-    manual ??
+    (releaseAt == null ? manual : hm(releaseAt)) ??
     (d.date === now.date
       ? hm(Math.max(end ? toMinutes(end) : 0, now.minutes))
       : (end ?? '00:00'));
@@ -410,7 +454,9 @@ function ScheduledTransit({
   const hasTrips = dayTrips(d).some((r) => !way || way === r.data.direction);
   const start = firstExam(d)?.start ?? d.lessons[0]?.start;
   const inbound =
-    start && way !== 'out' ? inboundConnection(d, toMinutes(start)) : null;
+    start && way !== 'out' && !missed
+      ? inboundConnection(d, toMinutes(start))
+      : null;
   const train =
     way === 'in' ? undefined : nextConnection(d, toMinutes(release));
   const fallback = train ? nextConnection(d, train.latest + 1) : undefined;
@@ -422,7 +468,11 @@ function ScheduledTransit({
           <TimeField
             aria-label="Выход с учёбы"
             value={release}
-            onChange={(e) => set(e.currentTarget.value || undefined)}
+            onChange={(e) =>
+              releaseAt == null
+                ? set(e.currentTarget.value || undefined)
+                : chooseTime(e.currentTarget.value || 'end')
+            }
           />
         </label>
       )}
@@ -431,7 +481,9 @@ function ScheduledTransit({
           <p>Пока нет рейсов на эту дату.</p>
         )
       ) : way === 'in' ? (
-        start && !inbound && <p>К началу занятий нет подходящего рейса.</p>
+        start &&
+        !inbound &&
+        !missed && <p>К началу занятий нет подходящего рейса.</p>
       ) : train ? (
         <RouteLine day={d.date} stops={stopsFor(d, train, toMinutes(release))}>
           <p>

@@ -47,12 +47,15 @@ def profile(user, day, g):
 
     home, city = "s9603881", "s9602497"
     result = {"defaults": settings(), "out": link(city, home), "in": link(home, city)}
-    if g.get("_personal_calendar") and rail_calendar.START <= day < rail_calendar.LIMIT:
+    watch = g.get("_personal_calendar")
+    if watch:
+        result["watch"] = watch.status(day)
+    if watch and rail_calendar.START <= day < rail_calendar.LIMIT:
         result["timetable"] = dict(
             as_of=rail_calendar.AS_OF,
             weekend=rail_calendar.weekend(day),
             services=[dict(id=rail_calendar.base_id(t), data=t)
-                      for t in rail_calendar.baseline(day, g["trip"])],
+                      for t in watch.resolve(day, g["trip"])],
         )
     return result
 
@@ -71,3 +74,21 @@ def check():
     size = sum(1 for _ in rail_calendar.baseline(school_now().date(), []))
     logging.getLogger("uvicorn.error").info(
         "NYX personal commute eligible accounts=%d baseline services=%d", count, size)
+
+
+def saved_alarm(g, day, way):
+    """Alarm for a chosen service, never a frozen departure minute."""
+    if not g.get("_personal_calendar"):
+        return None
+    r = next((a for a in g["ride_alarm"] if a["date"] == str(day) and a["direction"] == way), None)
+    if not r:
+        return None
+    from .engine import services, travel_config
+    t = next((t for t in services(g, day, way) if t["number"] == r["number"]), None)
+    if not t:
+        return None
+    route = travel_config(g)
+    access = route["last_mile"] if way == "in" else route["walk"] + route["metro"]
+    if access is None:
+        return None
+    return t["dep"] - access - route["cushion"], t["dep"]

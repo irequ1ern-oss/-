@@ -71,7 +71,7 @@ function chance(value: Reading) {
   return value.chance == null ? '' : ' · Осадки ' + value.chance + '%';
 }
 
-export function useOutlook(enabled: boolean) {
+export function useOutlook(enabled: boolean, origin = false) {
   const [data, setData] = useState<Forecast | null>(null);
   useEffect(() => {
     if (!enabled) return;
@@ -82,7 +82,7 @@ export function useOutlook(enabled: boolean) {
       next = Date.now() + 300000;
       try {
         const result = await api<Forecast | null>(
-          'weather',
+          origin ? 'weather/origin' : 'weather',
           undefined,
           controller.signal,
         );
@@ -102,26 +102,34 @@ export function useOutlook(enabled: boolean) {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', load);
     };
-  }, [enabled]);
-  return enabled ? data : null;
+  }, [enabled, origin]);
+  return enabled && !!data?.place === origin ? data : null;
 }
 export function Weather({
   data,
   clock,
   end,
   departure = false,
+  day = clock.date,
 }: {
   data: Forecast | null;
   clock: Clock;
   end?: string;
   departure?: boolean;
+  day?: string;
 }) {
   const [open, show] = useState(false);
   const [selected, select] = useState('');
-  const view = data && outlook(data, clock, end);
+  const view = data && outlook(data, clock, end, day);
   if (!view || !data) return null;
   const { now, exit, strip } = view;
   const shown = departure && exit ? exit : now;
+  const place = data.place ?? 'Санкт-Петербург';
+  const dateText =
+    day !== clock.date
+      ? day.slice(5).split('-').reverse().join('.') + ' · '
+      : '';
+  if (day !== clock.date && !exit) return null;
   const active = strip.find((h) => h.time === selected) ?? now;
   const label = (h: Reading) => (h === now ? 'Сейчас' : h.time.slice(11));
   return (
@@ -129,7 +137,9 @@ export function Weather({
       <button
         class="wx-button"
         aria-label={
-          'Погода в Петербурге, ' +
+          'Погода, ' +
+          place +
+          ', ' +
           degrees(shown.temp) +
           ', ' +
           condition(shown.code) +
@@ -147,12 +157,12 @@ export function Weather({
           {degrees(shown.temp)}
         </span>
         <small>
-          {shown === exit ? 'К выходу' : 'Петербург'}{' '}
+          {shown === exit ? 'К выходу' : data.place ? 'У дома' : 'Петербург'}{' '}
           <Icon name="caret-right" size={12} />
         </small>
       </button>
       {open && (
-        <Sheet title="Санкт-Петербург" close={() => show(false)}>
+        <Sheet title={place} close={() => show(false)}>
           <div class="wx-panel">
             <div aria-live="polite" aria-atomic="true">
               <div class="wx-focus">
@@ -181,7 +191,8 @@ export function Weather({
                 <Sky value={exit} />
                 <div>
                   <strong>
-                    {departure ? 'К выходу' : 'После пар'} · {end}
+                    {departure ? 'К выходу' : 'После пар'} · {dateText}
+                    {end}
                   </strong>
                   <small>
                     {condition(exit.code)}

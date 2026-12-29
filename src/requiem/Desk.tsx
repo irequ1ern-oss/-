@@ -111,11 +111,13 @@ export function Dashboard({
     d.lessons.length > 0 &&
     (route.scheduled || typeof route.outbound === 'number');
   const onDate = clock.date === d.date;
-  const forecast = useOutlook(onDate);
+  const focus = focusFor(d, clock, showTravel);
+  const leavingHome = !!d.personal_rail && !!focus && focus.type !== 'back' &&
+    focus.weatherAt != null && focus.points.some(p=> p.label === 'Выйти из дома' && p.at === focus.weatherAt);
+  const forecast = useOutlook(onDate, leavingHome);
   const sky = precipitation(
     forecast ? outlook(forecast, clock)?.now.code : undefined,
   );
-  const focus = focusFor(d, clock, showTravel);
   const items = priorities(d, clock, showTravel).filter(
     item => !(d.personal_rail && focus?.type === 'back' && item.kind === 'train'),
   );

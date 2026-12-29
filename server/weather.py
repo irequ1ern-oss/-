@@ -1,4 +1,4 @@
-"""One shared Petersburg forecast. No user or schedule data leaves NYX."""
+"""Area forecasts from fixed public coordinates. No user or schedule data leaves NYX."""
 import asyncio
 import logging
 import math
@@ -6,7 +6,7 @@ import time
 from datetime import datetime, timedelta
 
 import httpx
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 
 from .auth import current
 from .calendar import school_now
@@ -55,15 +55,16 @@ def decode(data, now):
     return dict(current=current_weather, hours=hours, updated=now.isoformat(timespec="minutes"))
 
 
-async def download():
+async def download(query=QUERY):
     async with httpx.AsyncClient(timeout=6) as client:
-        response = await client.get("https://api.open-meteo.com/v1/forecast", params=QUERY)
+        response = await client.get("https://api.open-meteo.com/v1/forecast", params=query)
         response.raise_for_status()
         return decode(response.json(), school_now())
 
 
 class Cache:
-    def __init__(self):
+    def __init__(self, query=QUERY):
+        self.query = query
         self.lock = asyncio.Lock()
         self.value = None
         self.refresh = self.expires = 0
@@ -72,7 +73,7 @@ class Cache:
         async with self.lock:
             if time.monotonic() >= self.refresh:
                 try:
-                    self.value = await asyncio.wait_for(download(), timeout=9)
+                    self.value = await asyncio.wait_for(download(self.query), timeout=9)
                 except (httpx.HTTPError, TimeoutError, ImportError, KeyError,
                         ValueError, TypeError, IndexError) as exc:
                     LOG.warning("NYX weather unavailable: %s", type(exc).__name__)
@@ -90,3 +91,16 @@ cache = Cache()
 @router.get("/weather")
 async def weather(user=Depends(current)):
     return await cache.get()
+
+
+# Approximate station area, never a user's address or GPS data.
+origin_cache = Cache(dict(QUERY, latitude=59.844, longitude=30.929))
+
+
+@router.get("/weather/origin")
+async def origin_forecast(user=Depends(current)):
+    from .personal_rail import eligible
+    if not eligible(user):
+        raise HTTPException(403, "Этот маршрут недоступен")
+    value = await origin_cache.get()
+    return dict(value, place="Невская Дубровка") if value else None
