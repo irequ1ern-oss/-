@@ -108,7 +108,7 @@ def save_change(db, uid, change, *, restore_history=False):
             + " · "
             + e.errors()[0]["msg"]
         )
-    if kind in {"layout", "commute", "travel", "chat_settings", "assistant_profile", "workshop", "placement"} and key != "default":
+    if kind in {"layout", "commute", "travel", "chat_settings", "assistant_profile", "workshop", "placement", "honors"} and key != "default":
         reject("Используй основную запись профиля")
     if "subject" in data and data["subject"] and data["subject"] not in subjects(db):
         reject("Неизвестный предмет")
@@ -378,10 +378,17 @@ def workspace(day: date | None = None, user=Depends(current), schema_revision: s
         stats = [
             dict(
                 academic(g, s, today + timedelta(days=1), strategy),
-                grades=grade_summary(g, s),
+                grades=grade_summary(g, s, today),
             )
             for s in catalog
         ]
+        # Keep raw status and the official credit separate. This is derived
+        # response metadata, never part of a persisted journal entry.
+        rules = {s["subject"]: s for s in g["subject"]}
+        for row in rows:
+            if row["kind"] == "attendance" and not row.get("schedule_conflict"):
+                mark = row["data"]
+                row["credit"] = attendance_units(mark, rules.get(mark["subject"], {}))
         info = lesson_details(db, g, ls, stats, day, today)
         tasks = recovery(g, today)
         plans = optimize(g, day, ls, strategy)

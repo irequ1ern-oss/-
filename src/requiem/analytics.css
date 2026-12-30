@@ -535,47 +535,6 @@
   max-width: 36rem;
   margin: auto;
 }
-.na-grades header {
-  display: flex;
-  gap: 20px;
-  align-items: center;
-  margin: 26px 0;
-}
-.na-grades header strong {
-  font: 300 4.5rem/1 Onest;
-  letter-spacing: -0.06em;
-}
-.na-grades header small {
-  display: block;
-}
-.na-hist {
-  display: flex;
-  height: 178px;
-  gap: 14px;
-  align-items: end;
-  margin: 1.5rem 0;
-}
-.na-hist > div {
-  display: grid;
-  text-align: center;
-  flex: 1;
-  gap: 7px;
-}
-.na-hist i {
-  min-height: 2px;
-  background: linear-gradient(0deg, var(--ny-tint), var(--glint));
-  border-radius: 8px 8px 1px 1px;
-  transform-origin: bottom;
-  animation: grow-bar 0.55s ease;
-}
-.na-hist b {
-  font-weight: 500;
-}
-@keyframes grow-bar {
-  from {
-    transform: scaleY(0);
-  }
-}
 .na-empty {
   text-align: center;
 }
@@ -621,16 +580,4 @@
 }
 .na-facts button[data-tone='excused'] span {
   font-size: clamp(0.67rem, 3vw, 0.78rem);
-}
-.na-hist small {
-  font-size: 1rem;
-}
-.na-hist > div:nth-child(2) i {
-  opacity: 0.82;
-}
-.na-hist > div:nth-child(3) i {
-  opacity: 0.64;
-}
-.na-hist > div:nth-child(4) i {
-  opacity: 0.49;
 }

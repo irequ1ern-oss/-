@@ -1,21 +1,29 @@
 import { SubjectGoals } from './SubjectGoals';
 import { useMemo, useState } from 'preact/hooks';
 import {
-  counted,
-  percentage,
+  creditOf,
+  creditScore,
+  type Counts,
   studyInsights,
   studyPeriod,
   attendanceTrend,
   attendanceTone,
   defaultTarget,
   groupTeachers,
-  type Counts,
 } from './studyInsights';
 import { weekdayIndex } from '../core/time';
 import { Icon } from '../ui/Icon';
 import { Sheet } from './Sheet';
 import type { Desk, Entry } from './client';
 import './analytics.css';
+import {
+  useOutlook,
+  WeekLink,
+  StudyWeek,
+  type WeekSelection,
+} from './StudyWeek';
+import { GradeProgress } from './GradeProgress';
+import './outlook.css';
 
 const fmt = (n: number) =>
   n.toLocaleString('ru-RU', { maximumFractionDigits: 1 });
@@ -407,7 +415,11 @@ function Trend({
                   />
                 )}
                 {n !== null && <i style={{ top: (y(n) / 124) * 100 + '%' }} />}
-                <small>{Number(b.from.slice(-2))}</small>
+                <small>
+                  {length > 35
+                    ? b.from.slice(8) + '.' + b.from.slice(5, 7)
+                    : Number(b.from.slice(-2))}
+                </small>
               </button>
             );
           })}
@@ -437,7 +449,7 @@ function Trend({
 }
 
 type Summary = {
-  counts: Counts;
+  score: ReturnType<typeof creditScore>;
   target: number;
   subject?: string;
   teacher?: string;
@@ -467,8 +479,8 @@ function DetailSheet({
   const [selected, pick] = useState(initial?.selected ?? null);
   const { summary } = detail;
   const week = summary?.week;
-  const total = summary ? counted(summary.counts) : 0;
-  const rate = summary ? percentage(summary.counts) : null;
+  const total = summary?.score.lessons ?? 0;
+  const rate = summary?.score.rate ?? null;
   return (
     <Sheet title={detail.title} close={close} scroll={initial?.top}>
       {summary && (
@@ -481,7 +493,15 @@ function DetailSheet({
             <strong>{pct(rate)}</strong>
             <div>
               {total
-                ? 'Посещено ' + (total - summary.counts.absent) + ' из ' + total
+                ? summary.subject &&
+                  summary.score.single &&
+                  summary.score.single.possible !== total
+                  ? 'Зачтено ' +
+                    summary.score.single.earned +
+                    ' из ' +
+                    summary.score.single.possible +
+                    ' мин'
+                  : 'Посещено ' + summary.score.attended + ' из ' + total
                 : 'Нет учтённых уроков'}
               <small>
                 {week ? 'Ориентир' : 'Цель'} · {summary.target}%
@@ -582,14 +602,14 @@ export function MiniAttendance({
   stats,
 }: {
   d: Desk;
-  length: number | 'month';
+  length: number | 'month' | 'term';
   stats: () => void;
 }) {
   const { start, current, end } = useMemo(() => {
     const data = studyPeriod(d, length);
     return studyInsights(data.records, data.end, data.days);
   }, [d, length]);
-  const rate = percentage(current.total);
+  const rate = current.score.rate;
   return (
     <button
       class="ny-pulse"
@@ -621,9 +641,10 @@ type Filter =
   | { kind: 'range'; from: string; to: string; title: string };
 
 export type Review = {
-  length: number | 'month';
+  length: number | 'month' | 'term';
   group: 'subject' | 'day';
   grades: boolean;
+  week?: WeekSelection;
   picked: number | null;
   missed: boolean;
   filter: Filter | null;
@@ -639,16 +660,53 @@ export function Statistics({
   editSubject,
   initial,
   journal: visit,
+  draft,
+  reload,
+  addGrade,
 }: {
   d: Desk;
-  length: number | 'month';
-  choose: (n: number | 'month') => void;
+  length: number | 'month' | 'term';
+  choose: (n: number | 'month' | 'term') => void;
   editSubject: (id: string) => void;
   initial?: Review;
+  draft: { current: { key: string; skip: Set<string> } | null };
+  reload: () => Promise<void>;
+  addGrade: () => void;
   journal: (when?: string, start?: string, view?: Review) => void;
 }) {
   const [group, by] = useState<'subject' | 'day'>(initial?.group ?? 'subject');
   const [grades, showGrades] = useState(initial?.grades ?? false);
+  const [weekly, showWeek] = useState(!!initial?.week);
+  const [selection, chooseWeek] = useState<WeekSelection>(
+    initial?.week ?? { offset: 0, day: 0 },
+  );
+  const draftKey = JSON.stringify([d.username, d.today, d.calendar_revision]);
+  const [choice, plan] = useState(() =>
+    initial?.week && draft.current?.key === draftKey ? draft.current : null,
+  );
+  const skip = choice?.key === draftKey ? choice.skip : new Set<string>();
+  const trial = (selected: Set<string>) => {
+    const value = { key: draftKey, skip: selected };
+    draft.current = value;
+    plan(value);
+  };
+  const source = useOutlook(d, !grades);
+  function changeTab(tab: 'attendance' | 'grades' | 'week') {
+    showGrades(tab === 'grades');
+    showWeek(tab === 'week');
+  }
+  const link = (
+    <WeekLink
+      source={source}
+      d={d}
+      reload={reload}
+      open={(day) => {
+        if (selection.offset) trial(new Set());
+        chooseWeek({ offset: 0, day });
+        changeTab('week');
+      }}
+    />
+  );
   const [picked, pick] = useState<number | null>(initial?.picked ?? null);
   const [missed, setMissed] = useState(initial?.missed ?? false);
   const [filter, show] = useState<Filter | null>(initial?.filter ?? null);
@@ -663,6 +721,7 @@ export function Statistics({
       length,
       group,
       grades,
+      week: weekly ? selection : undefined,
       picked,
       missed,
       goals,
@@ -673,14 +732,14 @@ export function Statistics({
   const [info, explain] = useState(false);
   const windowed = useMemo(() => studyPeriod(d, length), [d, length]);
   const { end } = windowed;
-  const periods: (number | 'month')[] = ['month', 7, 28, 90];
+  const periods: (number | 'month' | 'term')[] = ['term', 'month', 7, 28, 90];
   const { start, current, previous } = useMemo(
     () => studyInsights(windowed.records, end, windowed.days),
     [windowed, end],
   );
   const total = current.total,
-    rate = percentage(total),
-    prev = percentage(previous.total);
+    rate = current.score.rate,
+    prev = length === 'term' ? null : previous.score.rate;
   const delta =
     rate === null || prev === null ? null : Math.round((rate - prev) * 10) / 10;
   const rows = useMemo(
@@ -688,6 +747,24 @@ export function Statistics({
     [d.records, start, end],
   );
   const teachers = useMemo(() => groupTeachers(rows, d), [rows, d]);
+  const scores = useMemo(
+    () => ({
+      days: days.map((_, i) =>
+        creditScore(
+          rows.filter((r) => weekdayIndex(String(r.data.date)) === i),
+        ),
+      ),
+      bySubject: new Map(
+        teachers.flatMap((t) =>
+          Array.from(
+            t.subjects,
+            ([id, part]) => [id, creditScore(part.rows)] as const,
+          ),
+        ),
+      ),
+    }),
+    [teachers, rows],
+  );
   const entries = d.records.filter(
     (r) =>
       r.kind === 'grade' &&
@@ -709,7 +786,7 @@ export function Statistics({
           (r) =>
             String(r.data.date) >= f.from &&
             String(r.data.date) <= f.to &&
-            (missed ? r.data.status === 'absent' : r.data.status !== 'excused'),
+            (missed ? r.data.status === 'absent' : !!creditOf(r)[1]),
         ),
       };
     if (f.kind === 'day')
@@ -717,7 +794,7 @@ export function Statistics({
         title: days[f.index],
         rows: rows.filter((r) => weekdayIndex(String(r.data.date)) === f.index),
         summary: {
-          counts: current.weekdays[f.index],
+          score: scores.days[f.index],
           target: defaultTarget,
           week: current.weeklyDates[f.index],
         },
@@ -729,7 +806,7 @@ export function Statistics({
           title: d.subjects[f.id]?.short ?? f.id,
           rows: part.rows,
           summary: {
-            counts: part.counts,
+            score: scores.bySubject.get(f.id)!,
             subject: f.id,
             teacher: teacher?.name,
             target: targets.get(f.id) ?? defaultTarget,
@@ -754,7 +831,7 @@ export function Statistics({
     summary: Summary,
     query: Filter,
   ) {
-    const n = percentage(summary.counts);
+    const n = summary.score.rate;
     return (
       <li key={key} data-attendance={attendanceTone(n, summary.target)}>
         <button aria-haspopup="dialog" onClick={() => show(query)}>
@@ -774,12 +851,12 @@ export function Statistics({
       </li>
     );
   }
-  function subjectRow(id: string, c: Counts) {
+  function subjectRow(id: string) {
     return breakdown(
       id,
       d.subjects[id]?.short ?? id,
       {
-        counts: c,
+        score: scores.bySubject.get(id)!,
         target: targets.get(id) ?? defaultTarget,
       },
       { kind: 'subject', id },
@@ -797,48 +874,92 @@ export function Statistics({
         </button>
       </header>
       <div class="ny-stats-controls">
-        <div class="na-tabs">
-          <button aria-pressed={!grades} onClick={() => showGrades(false)}>
+        <div class="na-tabs" role="group" aria-label="Раздел аналитики">
+          <button
+            aria-pressed={!grades && !weekly}
+            onClick={() => changeTab('attendance')}
+          >
             Посещаемость
           </button>
-          <button aria-pressed={grades} onClick={() => showGrades(true)}>
+          <button aria-pressed={weekly} onClick={() => changeTab('week')}>
+            Неделя
+          </button>
+          <button aria-pressed={grades} onClick={() => changeTab('grades')}>
             Оценки
           </button>
         </div>
-        <div class="na-period" style={{ '--index': periods.indexOf(length) }}>
-          {periods.map((n) => (
-            <button
-              key={n}
-              aria-pressed={n === length}
-              onClick={() => {
-                if (n !== length) pick(null);
-                choose(n);
-              }}
-            >
-              {n === 'month' ? 'Месяц' : n + ' дней'}
-            </button>
-          ))}
+        {!weekly && (
+          <div
+            class="na-period"
+            role="group"
+            aria-label="Период отчёта"
+            style={{ '--index': periods.indexOf(length) }}
+          >
+            {periods.map((n) => (
+              <button
+                key={n}
+                aria-pressed={n === length}
+                aria-label={
+                  n === 'term'
+                    ? 'Семестр'
+                    : n === 'month'
+                      ? 'Месяц'
+                      : n + ' дней'
+                }
+                onClick={() => {
+                  if (n !== length) pick(null);
+                  choose(n);
+                }}
+              >
+                {n === 'term'
+                  ? 'Семестр'
+                  : n === 'month'
+                    ? 'Месяц'
+                    : n + ' дн.'}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {!weekly && (grades || !current.days) && (
+        <div class="na-range">
+          {dateLabel(start)}
+          {start.slice(0, 4) !== end.slice(0, 4)
+            ? ' ' + start.slice(0, 4)
+            : ''}{' '}
+          — {dateLabel(end)} {end.slice(0, 4)}
         </div>
-      </div>
-      <div class="na-range">
-        {dateLabel(start)}
-        {start.slice(0, 4) !== end.slice(0, 4)
-          ? ' ' + start.slice(0, 4)
-          : ''} — {dateLabel(end)} {end.slice(0, 4)}
-      </div>
-      {d.semester && !grades && end >= d.semester.first && (
+      )}
+      {d.semester && !weekly && !grades && end >= d.semester.first && (
         <div class="ny-semester">
           <button onClick={() => journal(d.semester?.last)}>
             Журнал за декабрь
           </button>
         </div>
       )}
-      {grades ? (
-        <Grades entries={entries} subjects={d.subjects} />
+      {weekly ? (
+        <StudyWeek
+          d={d}
+          reload={reload}
+          source={source}
+          selection={selection}
+          choose={chooseWeek}
+          skip={skip}
+          update={trial}
+          go={(date, start) => journal(date, start)}
+        />
+      ) : grades ? (
+        <GradeProgress
+          key={start + '|' + end}
+          d={d}
+          entries={entries}
+          reload={reload}
+          addGrade={addGrade}
+        />
       ) : !current.days ? (
         <>
-          {' '}
-          {goalLinks}{' '}
+          {link}
+          {goalLinks}
           <div class="na-empty">
             <p>Нет отметок за выбранный период</p>
             <button onClick={() => journal()}>Открыть журнал</button>
@@ -852,9 +973,9 @@ export function Statistics({
               data-attendance={attendanceTone(rate)}
               aria-label={
                 'Посещено ' +
-                (counted(total) - total.absent) +
+                current.score.attended +
                 ' из ' +
-                counted(total) +
+                current.score.lessons +
                 ' · ' +
                 pct(rate) +
                 '. Как рассчитана посещаемость'
@@ -862,7 +983,10 @@ export function Statistics({
               onClick={() => explain(true)}
             >
               <Orbit rate={rate} />
-              <span class="na-headline">
+              <span class="na-when">
+                {dateLabel(start)} — {dateLabel(end)} {end.slice(0, 4)}
+              </span>
+              <span key={String(length)} class="na-headline">
                 <strong>{pct(rate)}</strong>
                 {delta !== null && (
                   <small class="na-delta" data-direction={Math.sign(delta)}>
@@ -874,10 +998,7 @@ export function Statistics({
               <span class="na-count">
                 {rate === null
                   ? 'Нет учтённых уроков'
-                  : 'Посещено ' +
-                    (counted(total) - total.absent) +
-                    ' из ' +
-                    counted(total)}
+                  : 'Посещено · ' + current.score.attended}
                 <Icon name="info" size={16} />
               </span>
               {rate !== null && (
@@ -895,6 +1016,7 @@ export function Statistics({
                 </>
               )}
             </button>
+            {link}
             <div class="na-facts">
               {(['absent', 'late', 'excused'] as const).map((key) => (
                 <button
@@ -963,11 +1085,11 @@ export function Statistics({
                   <ul class="study-bars">
                     {[...t.subjects]
                       .sort(
-                        ([, a], [, b]) =>
-                          (percentage(a.counts) ?? 101) -
-                          (percentage(b.counts) ?? 101),
+                        ([a], [b]) =>
+                          (scores.bySubject.get(a)?.rate ?? 101) -
+                          (scores.bySubject.get(b)?.rate ?? 101),
                       )
-                      .map(([id, part]) => subjectRow(id, part.counts))}
+                      .map(([id]) => subjectRow(id))}
                   </ul>
                 </section>
               ))
@@ -975,12 +1097,12 @@ export function Statistics({
               <ul class="study-bars">
                 {current.weekdays.map(
                   (c, i) =>
-                    counted(c) + c.excused > 0 &&
+                    Object.values(c).some((v) => v > 0) &&
                     breakdown(
                       days[i],
                       days[i],
                       {
-                        counts: c,
+                        score: scores.days[i],
                         target: defaultTarget,
                         week: current.weeklyDates[i],
                       },
@@ -998,24 +1120,27 @@ export function Statistics({
             {dateLabel(start)} — {dateLabel(end)} · {pct(rate)}
           </p>
           <p>
-            В расчёт входят полные и частичные посещения, опоздания и пропуски.
-            Уважительные причины и уроки без отметок исключены. У отдельных
-            дисциплин могут быть свои правила. Общий ориентир — {defaultTarget}
-            %.
+            Процент учитывает правила каждого предмета, включая опоздания и
+            минуты. В общем результате вес предмета зависит от числа учтённых
+            уроков. Счётчик «Посещено» показывает уроки без отметки «Пропуск»
+            среди учтённых. Уроки без отметок исключены. Общий ориентир —{' '}
+            {defaultTarget}%.
             {delta !== null &&
               ' Изменение в процентных пунктах показано относительно предыдущего периода такой же длины.'}
           </p>
-          <p>
-            {prev === null
-              ? 'За предыдущий период нет данных.'
-              : 'Предыдущие ' +
-                windowed.days +
-                ' дн. · ' +
-                pct(prev) +
-                ' (' +
-                counted(previous.total) +
-                ' ур.)'}
-          </p>
+          {length !== 'term' && (
+            <p>
+              {prev === null
+                ? 'За предыдущий период нет данных.'
+                : 'Предыдущие ' +
+                  windowed.days +
+                  ' дн. · ' +
+                  pct(prev) +
+                  ' (' +
+                  previous.score.lessons +
+                  ' ур.)'}
+            </p>
+          )}
           {d.semester && end > d.semester.last && end < d.semester.first && (
             <p>
               Перед каникулами занятия закончились {dateLabel(d.semester.last)}
@@ -1071,66 +1196,5 @@ export function Statistics({
         />
       )}
     </section>
-  );
-}
-
-function Grades({
-  entries,
-  subjects,
-}: {
-  entries: Entry[];
-  subjects: Desk['subjects'];
-}) {
-  const mean = (values: Entry[]) =>
-    fmt(
-      values.reduce((sum, r) => sum + Number(r.data.grade), 0) / values.length,
-    );
-  const groups = [...new Set(entries.map((r) => String(r.data.subject)))];
-  return (
-    <div class="na-grades">
-      {entries.length ? (
-        <>
-          <header>
-            <strong>{mean(entries)}</strong>
-            <span>
-              Средний балл<small>Оценок за период · {entries.length}</small>
-            </span>
-          </header>
-          <div class="na-hist">
-            {[5, 4, 3, 2].map((n) => {
-              const count = entries.filter(
-                (r) => Number(r.data.grade) === n,
-              ).length;
-              return (
-                <div>
-                  <b>{count}</b>
-                  <i
-                    style={{ height: (112 * count) / entries.length + 'px' }}
-                  />
-                  <small>{n}</small>
-                </div>
-              );
-            })}
-          </div>
-          {groups.map((key) => {
-            const values = entries.filter((r) => r.data.subject === key);
-            return (
-              <details key={key}>
-                <summary>
-                  {subjects[key]?.short ?? key} · {mean(values)}
-                </summary>
-                {values.map((r) => (
-                  <p>
-                    {dateLabel(String(r.data.date))} · {r.data.grade}
-                  </p>
-                ))}
-              </details>
-            );
-          })}
-        </>
-      ) : (
-        <p>За выбранный период оценок пока нет.</p>
-      )}
-    </div>
   );
 }

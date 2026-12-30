@@ -6,7 +6,7 @@ from uuid import uuid4
 from .assistant_actions import MarkAttendance, prepare_marks, propose, study_batch
 from .calendar import BELLS, lessons, subjects
 from .db import audit, records
-from .engine import academic, grade_summary, planning_group, recovery, strategy_for
+from .engine import academic, grade_summary, term_grades, planning_group, recovery, strategy_for
 from .models import Grade, Task
 from .study_dates import DATE, mentioned_days
 from .workspace import Change
@@ -86,8 +86,8 @@ def tasks_card(items, *, subject="", title=""):
                       for t in items[:5]])
 
 
-def grades_card(g, subject, name):
-    s = grade_summary(g, subject)
+def grades_card(g, subject, name, today):
+    s = grade_summary(g, subject, today)
     return dict(kind="grades", subject=subject, title=name, mean=s["mean"], count=s["count"],
                 target=s["target"], rows=[dict(title=row["title"], day=row["date"], score=row["grade"])
                                           for row in reversed(s["grades"][-5:])])
@@ -179,9 +179,9 @@ def subject_query(db, uid, lower, turn, today):
         sid = last.get("subject") if lower.startswith(("а ", "тогда ")) or name else ""
     if not sid and kind != "tasks":
         if kind == "grades" and not name:
-            data = planning_group(db, uid)["grade"]
+            data = term_grades(planning_group(db, uid), today)
             rows = sorted(data, key=lambda g: g["date"], reverse=True)
-            return ("Последние оценки по всем предметам." if rows else "У тебя пока нет сохранённых оценок.",
+            return ("Последние оценки по всем предметам." if rows else "За этот семестр пока нет оценок.",
                     [dict(name="get_grades", card=dict(kind="grades", title="Все предметы", count=len(rows),
                         rows=[dict(day=g["date"], title=catalog.get(g["subject"], {}).get("short", g["title"]),
                                    score=g["grade"]) for g in rows[:5]]))])
@@ -203,14 +203,14 @@ def subject_query(db, uid, lower, turn, today):
             message += " Показываю первые пять."
         return message, [dict(name="get_tasks", card=card)]
     if kind == "grades":
-        card = grades_card(g, sid, title)
-        return ("Вот последние оценки." if card["rows"] else f"По предмету «{title}» оценок пока нет.",
+        card = grades_card(g, sid, title, today)
+        return ("Вот последние оценки." if card["rows"] else f"По предмету «{title}» за этот семестр оценок пока нет.",
                 [dict(name="get_grades", card=card)])
     strategy = strategy_for(g, (g["layout"] or [{}])[0].get("strategy", "Balance"))
     stat = academic(g, sid, today + timedelta(days=1), strategy)
     rows = [dict(title=title, percent=stat["percent"], unit=stat["unit"], target=stat["target"],
                  missed=stat["total"] - stat["attended"])] if stat["total"] else []
-    return (("Цель достигнута." if stat["percent"] >= stat["target"] else "Посещаемость ниже цели.")
+    return (("Цель достигнута." if 100 * stat["attended"] >= stat["target"] * stat["total"] else "Посещаемость ниже цели.")
             if rows else f"По предмету «{title}» пока нет отметок за семестр.",
             [dict(name="get_attendance", card=dict(kind="stats", subject=sid, rows=rows))])
 

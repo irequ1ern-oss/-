@@ -89,7 +89,7 @@ export function Dashboard({
 }: Props & {
   tasks: () => void;
   preview: () => void;
-  length: number | 'month';
+  length: number | 'month' | 'term';
   stats: () => void;
   travel: () => void;
   requested: string;

@@ -17,6 +17,7 @@ from .db import transaction, records, audit, now
 from .models import Model, Title, Clock, Grade
 from .engine import (
     planning_group,
+    term_grades,
     academic,
     simulate,
     optimize,
@@ -367,7 +368,7 @@ def tool(db, uid, name, raw):
         if not sid:
             raise ValueError("Уточни предмет по каталогу")
         if name == "get_grades":
-            return sorted((v for v in g["grade"] if v["subject"] == sid),
+            return sorted((v for v in term_grades(g, today) if v["subject"] == sid),
                           key=lambda v: v["date"], reverse=True)[:24]
         return academic(g, sid, today + timedelta(days=1), strategy)
     if name == "get_teacher_profile":
@@ -688,7 +689,7 @@ async def ask(form: Ask, user=Depends(ai_user)):
                             with transaction(True) as db:
                                 result = tool(db, uid, name, raw)
                                 if form.interactive and (name != "get_grades" or form.dialogue):
-                                    card = tool_card(db, uid, name, raw, result)
+                                    card = tool_card(db, uid, name, raw, result, clock.date())
                     except (ValidationError, TypeError, HTTPException, json.JSONDecodeError):
                         result = {
                             "error": "Инструмент не смог применить переданные аргументы"

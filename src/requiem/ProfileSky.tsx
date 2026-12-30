@@ -7,7 +7,6 @@ import { Medal } from './Achievements';
 import {
   studyPeriod,
   studyInsights,
-  percentage,
   attendanceTone,
 } from './studyInsights';
 
@@ -17,7 +16,7 @@ export function ProfileSummary({
   navigate,
 }: {
   d: Desk;
-  length: number | 'month';
+  length: number | 'month' | 'term';
   navigate: (k: string) => void;
 }) {
   const badges = awardsFor(d),
@@ -33,7 +32,7 @@ export function ProfileSummary({
       period.end,
       period.days,
     );
-    return { start, end, rate: percentage(current.total) };
+    return { start, end, rate: current.score.rate };
   }, [d, length]);
   const short = (date: string) => date.slice(5).split('-').reverse().join('.');
   return (

@@ -46,8 +46,13 @@ def planning_group(db, uid, rows=None):
     return data
 
 
+def percent(earned, total):
+    """Round once, with the same positive half-up rule as the client."""
+    return ((2000 * earned + total) // (2 * total)) / 10 if total else None
+
+
 def budget(attended, total, remaining, target, reserve):
-    pct = round(100 * attended / total, 1) if total else None
+    pct = percent(attended, total)
     if remaining is None or total + remaining == 0:
         return dict(percent=pct, required=None, reserve=None, attainable=None)
     needed = max(0, ceil((total + remaining) * target / 100) - attended)
@@ -110,14 +115,14 @@ def academic(g, subject, until, strategy, *, as_of=None):
     reserve = profile.get("reserve", strategy["reserve"])
     remaining = profile.get("remaining")
     projected = (
-        round(100 * (attended + remaining) / (total + remaining), 1)
+        percent(attended + remaining, total + remaining)
         if remaining is not None and total + remaining
         else None
     )
     return dict(
         last_loss=last_loss,
         projected_full=projected,
-        recent=round(100 * recent_attended / recent_total, 1) if recent_total else None,
+        recent=percent(recent_attended, recent_total),
         subject=subject,
         attended=attended,
         total=total,
@@ -241,16 +246,29 @@ def simulate(g, day, lessons, skips, strategy):
                 else len(ls)
             )
 
-        total = stat["total"] + units(upcoming)
-        attend = stat["attended"] + units(upcoming) - units(missed)
+        # Selected slots are hypothetical. Other marks on this date must
+        # retain their real credits, even for an excused or partial lesson.
+        actual = {m["start"]: m for m in g["attendance"]
+                  if m["subject"] == subject and m["date"] == str(day)}
+        total, full, attend = stat["total"], stat["attended"], stat["attended"]
+        for slot in upcoming:
+            missing = slot["start"] in skips
+            mark = actual.get(slot["start"])
+            if missing or not mark:
+                earned = possible = units([slot])
+            else:
+                earned, possible = attendance_units(mark, stat["profile"])
+            total += possible
+            full += earned
+            attend += 0 if missing else earned
         target = stat["target"]
         pct = 100 * attend / total
         impacts.append(
             dict(
                 subject=subject,
                 before=stat["percent"],
-                after=round(pct, 1),
-                full=round(100 * (stat["attended"] + units(upcoming)) / total, 1),
+                after=percent(attend, total),
+                full=percent(full, total),
                 target=target,
                 meets=attend * 100 >= target * total,
                 total=stat["total"],
@@ -311,7 +329,7 @@ def simulate(g, day, lessons, skips, strategy):
                     f"{teacher} · отработка или долг в {count} из {len(observations)} записанных наблюдений"
                 )
                 risk += round(8 * count / len(observations))
-        grades = grade_summary(g, subject)
+        grades = grade_summary(g, subject, day)
         if grades["mean"] is not None and grades["mean"] < grades["target"]:
             academic_cost += (
                 strategy["grade_weight"]
@@ -545,9 +563,14 @@ def optimize_period(db, g, start, days, strategy):
     )
 
 
-def grade_summary(g, subject):
+def term_grades(g, day):
+    first = semester.lower_bound(day)
+    return [v for v in g["grade"] if first <= v["date"] <= str(day)]
+
+
+def grade_summary(g, subject, day):
     grades = sorted(
-        [v for v in g["grade"] if v["subject"] == subject], key=lambda v: v["date"]
+        [v for v in term_grades(g, day) if v["subject"] == subject], key=lambda v: v["date"]
     )
     goal = next((s["goal_grade"] for s in g["subject"] if s["subject"] == subject), 4)
     avg = sum(v["grade"] for v in grades) / len(grades) if grades else None

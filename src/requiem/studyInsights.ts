@@ -96,7 +96,48 @@ export function groupTeachers(
   );
 }
 
+// Scores are computed from the server's actual credit in each discipline.
+// A 45-minute class must not outweigh 45 lesson-based classes in an overview.
+export function creditOf(row: Entry): [number, number] {
+  return (
+    row.credit ??
+    (row.data.status === 'excused'
+      ? [0, 0]
+      : [row.data.status === 'absent' ? 0 : 1, 1])
+  );
+}
+
+export function creditScore(rows: Entry[]) {
+  const groups = new Map<
+    string,
+    { earned: number; possible: number; count: number }
+  >();
+  let lessons = 0,
+    misses = 0;
+  for (const row of rows) {
+    if (row.kind !== 'attendance' || row.schedule_conflict) continue;
+    const [earned, possible] = creditOf(row);
+    if (!possible) continue;
+    const subject = String(row.data.subject);
+    const group = groups.get(subject) ?? { earned: 0, possible: 0, count: 0 };
+    group.earned += earned;
+    group.possible += possible;
+    group.count++;
+    groups.set(subject, group);
+    lessons++;
+    if (row.data.status === 'absent') misses++;
+  }
+  const credit = [...groups.values()].reduce(
+    (sum, g) => sum + (g.earned * g.count) / g.possible,
+    0,
+  );
+  const rate = lessons ? Math.round((1000 * credit) / lessons) / 10 : null;
+  const single = groups.size === 1 ? [...groups.values()][0] : null;
+  return { lessons, misses, rate, attended: lessons - misses, single };
+}
+
 function aggregate(records: Entry[], start: string, end: string) {
+  const included: Entry[] = [];
   const total = counts(),
     days = new Set<string>(),
     subjects = new Map<string, Counts>();
@@ -117,13 +158,15 @@ function aggregate(records: Entry[], start: string, end: string) {
     makeupCount++;
     makeupMinutes += Number(row.data.minutes ?? 0);
   }
-  for (const { kind, data, schedule_conflict } of records) {
+  for (const row of records) {
+    const { kind, data, schedule_conflict } = row;
     if (kind !== 'attendance' || schedule_conflict) continue;
     const day = String(data.date),
       status = String(data.status);
     if (day < start || day > end || !Object.hasOwn(total, status)) continue;
     const key = status as keyof Counts;
     const subject = String(data.subject);
+    included.push(row);
     days.add(day);
     total[key]++;
     const group = subjects.get(subject) ?? counts();
@@ -131,7 +174,7 @@ function aggregate(records: Entry[], start: string, end: string) {
     subjects.set(subject, group);
     const wd = weekdayIndex(day);
     weekdays[wd][key]++;
-    if (key !== 'excused') loggedDates[wd].add(day);
+    if (creditOf(row)[1]) loggedDates[wd].add(day);
     if (key === 'absent') missedDates[wd].add(day);
     if (isValidTime(data.start) && isValidTime(data.end)) {
       const duration = Math.max(0, toMinutes(data.end) - toMinutes(data.start));
@@ -146,6 +189,7 @@ function aggregate(records: Entry[], start: string, end: string) {
   }
   return {
     total,
+    score: creditScore(included),
     days: days.size,
     subjects,
     weekdays,
@@ -186,9 +230,33 @@ export function attendanceWindow(
 // In either case future lessons must not affect attendance.
 export function studyPeriod(
   d: Pick<Desk, 'records' | 'semester' | 'date' | 'today'>,
-  period: number | 'month',
+  period: number | 'month' | 'term',
 ) {
   let end = d.date < d.today ? d.date : d.today;
+  if (period === 'term') {
+    // Match the server's lower bound. Before the first recorded semester
+    // change, show the full journal from its earliest known entry.
+    const first = d.semester?.first;
+    const start =
+      first && end >= first
+        ? first
+        : d.records.reduce((min, r) => {
+            const date = String(r.data.date);
+            return ['attendance', 'makeup', 'grade'].includes(r.kind) &&
+              !r.schedule_conflict &&
+              date < min
+              ? date
+              : min;
+          }, end);
+    return {
+      end,
+      ...attendanceWindow(
+        d,
+        end,
+        1 + Math.round((Date.parse(end) - Date.parse(start)) / 86400000),
+      ),
+    };
+  }
   if (period === 'month' && end.slice(0, 7) < d.today.slice(0, 7)) {
     const next = addDays(end.slice(0, 7) + '-01', 32);
     end = addDays(next.slice(0, 7) + '-01', -1);
@@ -289,13 +357,13 @@ export function attendanceTrend(records: Entry[], end: string, length: number) {
   return Array.from({ length: Math.ceil(length / step) }, (_, i) => {
     const from = addDays(start, i * step),
       to = addDays(start, Math.min(length, (i + 1) * step) - 1);
-    const { total } = aggregate(records, from, to);
+    const { score } = aggregate(records, from, to);
     return {
       from,
       to,
-      rate: percentage(total),
-      attended: counted(total) - total.absent,
-      total: counted(total),
+      rate: score.rate,
+      attended: score.attended,
+      total: score.lessons,
     };
   });
 }

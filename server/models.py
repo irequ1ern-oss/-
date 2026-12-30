@@ -54,6 +54,22 @@ class Subject(Model):
     goal_grade: Level = 4
 
 
+class Honors(Model):
+    """Self-reported counts from the diploma supplement. Excludes day-to-day marks."""
+    fives: int = Field(ge=0, le=999)
+    fours: int = Field(ge=0, le=999)
+    lower: int = Field(ge=0, le=999)
+    left: int = Field(ge=0, le=999)
+    gia: int = Field(ge=0, le=99)
+    gia_status: Literal["pending", "excellent", "other"]
+
+    @model_validator(mode="after")
+    def check_gia(self):
+        if not self.gia and self.gia_status != "pending":
+            raise ValueError("Укажи число оценок ГИА")
+        return self
+
+
 class Grade(Model):
     subject: Title
     date: date
@@ -276,6 +292,7 @@ MODELS = dict(
     makeup=Makeup,
     subject=Subject,
     grade=Grade,
+    honors=Honors,
     observation=Observation,
     task=Task,
     commute=Commute,

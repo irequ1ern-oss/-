@@ -77,3 +77,31 @@ def calendar_period(start: date, end: date, user=Depends(current)):
             "subjects": list(dict.fromkeys(l["title"] for l in items)),
         })
     return {"days": result, "since": user["attendance_from"], "as_of": now.isoformat(timespec="minutes")}
+
+
+@router.get("/study/outlook")
+def study_outlook(user=Depends(current)):
+    """One bounded read for six editable weeks. No journal mutation or guessed classes."""
+    now = school_now()
+    today = now.date()
+    dates = day_range(today, 42)
+    with transaction() as db:
+        catalog = subjects(db)
+        plan = semester.placement(db, user["id"]) if semester.enabled() else None
+        revision = calendar_revision(db)
+        overrides = {row["date"]: json.loads(row["body"]) for row in db.execute(
+            "SELECT date,body FROM public_calendar WHERE date BETWEEN ? AND ?",
+            (str(today), str(dates[-1])),
+        )}
+    days = []
+    for day in dates:
+        raw = overrides.get(str(day))
+        slots = resolved_lessons(day, raw, catalog)
+        state = semester.status(day, slots, raw, plan) if plan is not None else "scheduled"
+        events = semester.personal_events(dict(status=state, plan=plan), special_events(day, raw))
+        days.append(dict(
+            date=str(day), state=state, events=events,
+            slots=[dict(start=s["start"], end=s["end"], subject=s["subject"]) for s in slots
+                   if day != today or s["end"] > now.strftime("%H:%M")],
+        ))
+    return dict(username=user["username"], today=str(today), revision=revision, days=days)

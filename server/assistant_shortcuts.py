@@ -33,14 +33,14 @@ def stats_card(db, stats):
     ])
 
 
-def tool_card(db, uid, name, raw, result):
+def tool_card(db, uid, name, raw, result, today):
     if name in {"get_schedule", "get_schedule_changes"}:
         return calendar_card(db, uid, date.fromisoformat(raw["day"]))
     if name == "get_grades":
         catalog = subjects(db)
         sid = course(catalog, raw["subject"])
         if sid:
-            return grades_card(planning_group(db, uid), sid, catalog[sid]["short"])
+            return grades_card(planning_group(db, uid), sid, catalog[sid]["short"], today)
     if name in {"get_tasks", "get_academic_debts"}:
         return task_card(result)
     if name in {"get_attendance", "get_subject_details", "forecast_attendance"}:
@@ -115,7 +115,10 @@ def attendance_stats(db, uid, day, lower):
     known = sorted((s for s in stats if s["total"]), key=lambda s: s["percent"])
     if not known:
         return "В журнале за этот семестр пока нет отметок для расчёта.", []
-    below = sorted((s for s in known if s["percent"] < s["target"]), key=lambda s: s["percent"] - s["target"])
+    def deficit(s):
+        return s["target"] - s["attended"] * 100 / s["total"]
+
+    below = sorted((s for s in known if deficit(s) > 0), key=deficit, reverse=True)
     if "больше пропусков" in lower:
         counts = Counter(m["subject"] for m in g["attendance"]
                          if m["status"] == "absent" and semester.lower_bound(day) <= m["date"] <= str(day))
@@ -128,7 +131,7 @@ def attendance_stats(db, uid, day, lower):
         text = "По всем предметам с отметками цель достигнута."
     else:
         key = below[0]["subject"]
-        gap = format(round(below[0]["target"] - below[0]["percent"], 1), "g").replace(".", ",")
+        gap = format(deficit(below[0]), ".1f").replace(".", ",") if deficit(below[0]) >= 0.1 else "менее 0,1"
         text = (f'Предметов ниже цели — **{len(below)}**. Самый большой разрыв по предмету '
                 f'«{catalog[key]["short"]}» — **{gap} п. п.**')
     risks = "ниже цели" in lower or "риски" in lower

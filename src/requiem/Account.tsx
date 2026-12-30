@@ -176,7 +176,7 @@ export default function Account({
   const config = settings?.data;
   const defaultDays = Number(config?.stats_days ?? 28);
   const [period, choosePeriod] = useState<{
-    days: number | 'month';
+    days: number | 'month' | 'term';
     preference: number;
   } | null>(null);
   const statsDays =
@@ -185,6 +185,8 @@ export default function Account({
   const directory = useRef<DirectoryView | null>(null);
   const [directoryKey, remountDirectory] = useState(0);
   const [review, resume] = useState<Review>();
+  // The tentative lesson choices stay in memory during a visit to the journal.
+  const forecastDraft = useRef<{key:string;skip:Set<string>}|null>(null);
   const [fromStats, cameFromStats] = useState(false);
   const position = useRef<number | null>(null);
   const openLesson = (
@@ -948,6 +950,9 @@ export default function Account({
               <>
                 <Statistics
                   initial={review}
+                  draft={forecastDraft}
+                  reload={reload}
+                  addGrade={() => edit('grade', undefined, {date: d.today})}
                   length={statsDays}
                   choose={(days) =>
                     choosePeriod({ days, preference: defaultDays })

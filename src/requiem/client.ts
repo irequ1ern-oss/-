@@ -8,6 +8,7 @@ export interface Identity {
 export type Value = string | number | boolean | null | string[];
 export type Fields = Record<string, Value>;
 export interface Entry {
+  credit?: [number, number];
   automatic?: boolean;
   schedule_conflict?: boolean;
   kind: string;
