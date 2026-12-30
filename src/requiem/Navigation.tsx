@@ -1,4 +1,14 @@
-import { matchesEntry, recordTitle } from './entries';
+import { displayDay, recordTitle } from './entries';
+import {
+  excerpt,
+  recordMatches,
+  schoolMatches,
+  scopes,
+  type Scope,
+} from './find';
+import { RoomResults } from './RoomResults';
+import { useSwipe } from '../ui/swipe';
+import './find.css';
 import { commute, showJourney } from './Commute';
 import { primary, dockIndex, dockPosition, releaseTab } from './routeMotion';
 import { haptic } from '../ui/haptics';
@@ -353,10 +363,13 @@ export function Dock({
     </nav>
   );
 }
-export type Feature = 'practice' | 'forecast' | 'route';
+export type Feature = 'practice' | 'forecast' | 'route' | 'diary';
 export function Search({
   feature,
   actionsFirst,
+  allActions,
+  openLesson,
+  diary,
   valid,
   openDirectory,
   navigate,
@@ -366,6 +379,9 @@ export function Search({
 }: {
   feature: (key: Feature) => void;
   actionsFirst: boolean;
+  allActions: () => void;
+  openLesson: (start: string) => void;
+  diary: (id?: string) => void;
   valid: string[];
   openDirectory: (target: DirectoryView['trail'][number]) => void;
   navigate: Navigate;
@@ -374,6 +390,19 @@ export function Search({
   close: () => void;
 }) {
   const [q, query] = useState('');
+  const [scope, choose] = useState<Scope>('all');
+  const [limit, show] = useState(12);
+  const swipe = useSwipe();
+  const term = clean(q);
+  const all = scope === 'all';
+  const landing = !term && all && !actionsFirst;
+  const actionsOnly = !term && actionsFirst;
+  const withRoom = (all || scope === 'room') && term.length >= 2 && !!d;
+  function reset() {
+    show(12);
+    const dialog = input.current?.closest('dialog');
+    if (dialog) dialog.scrollTop = 0;
+  }
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   function step(e: KeyboardEvent) {
@@ -393,32 +422,23 @@ export function Search({
     )?.focus();
   }
   const directory = useMemo(() => (d ? directoryData(d) : null), [d]);
-  const term = clean(q);
   const matches = (s: string | undefined) => clean(s).includes(term);
-  const links = valid.filter(
-    (k) => matches(sections[k]) || matches(aliases[k]),
+  const links =
+    all && term
+      ? valid.filter((k) => matches(sections[k]) || matches(aliases[k]))
+      : [];
+  const { lessons, people } = useMemo(
+    () =>
+      d && directory && (scope === 'school' || (all && term))
+        ? schoolMatches(d, term, directory)
+        : { lessons: [], people: [] },
+    [scope, d, term, directory],
   );
-  const matchesInDirectory: {
-    target: DirectoryView['trail'][number];
-    title: string;
-  }[] = [];
-  if (term && d && directory) {
-    for (const [key, name] of directory.staff) {
-      if (matches(name))
-        matchesInDirectory.push({
-          target: { kind: 'teacher', key },
-          title: name,
-        });
-    }
-    for (const subject of d.stats) {
-      const row = d.subjects[subject.subject];
-      if (row && matches(row.short + ' ' + row.full))
-        matchesInDirectory.push({
-          target: { kind: 'subject', key: subject.subject },
-          title: row.full,
-        });
-    }
-  }
+  const records = useMemo(
+    () =>
+      d && (scope === 'records' || (all && term)) ? recordMatches(d, term) : [],
+    [scope, d, term],
+  );
   type Action = [
     label: string,
     icon: IconName,
@@ -476,6 +496,13 @@ export function Search({
         'trend-up',
         () => feature('forecast'),
         'риски цель пропуски',
+      ]);
+    if (d.semester || d.records.some((r) => r.kind === 'shift_log'))
+      school.push([
+        'Дневник практики',
+        'notepad',
+        () => diary(),
+        'смены часы завод фото отчёт',
       ]);
     if (d.semester)
       school.push([
@@ -554,65 +581,90 @@ export function Search({
     );
   }
   const include = ([label, , , keys]: Action) => matches(label + ' ' + keys);
-  const visible = groups
-    .map((group) => ({ ...group, items: group.items.filter(include) }))
-    .filter((g) => g.items.length);
-  const results =
-    d?.records
-      .filter(
-        (r) =>
-          [
-            'task',
-            'grade',
-            'rule',
-            'trip',
-            'observation',
-            'critical',
-            'note',
-            'term',
-            'makeup',
-          ].includes(r.kind) &&
-          q.trim() &&
-          matchesEntry(d, r, term),
-      )
-      .slice(0, 12) ?? [];
-  const quick = actions.filter(include);
+  const visible =
+    all && !landing
+      ? groups
+          .map((group) => ({ ...group, items: group.items.filter(include) }))
+          .filter((g) => g.items.length)
+      : [];
+  const quick = all ? actions.filter(include) : [];
   const empty =
     !links.length &&
-    !matchesInDirectory.length &&
-    !results.length &&
+    !lessons.length &&
+    !people.length &&
+    !records.length &&
     !quick.length &&
-    !visible.length;
+    !visible.length &&
+    !withRoom;
+  const changeScope = (s: Scope) => {
+    choose(s);
+    reset();
+    if (!term) input.current?.focus({ preventScroll: true });
+  };
   return (
     <Sheet
       title={actionsFirst ? 'Все действия' : 'Поиск и команды'}
       close={close}
     >
-      <div class="nx-find">
-        <svg
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.7"
-          aria-hidden="true"
-        >
-          <circle cx="10" cy="10" r="7" />
-          <path d="M15 15l6 6" />
-        </svg>
-        <input
-          autoFocus={!actionsFirst}
-          ref={input}
-          onKeyDown={step}
-          type="search"
-          aria-label="Поиск"
-          placeholder="Что найти…"
-          value={q}
-          onInput={(e) => query(e.currentTarget.value)}
-        />
+      <div class="sf-head">
+        <div class="nx-find">
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            aria-hidden="true"
+          >
+            <circle cx="10" cy="10" r="7" />
+            <path d="M15 15l6 6" />
+          </svg>
+          <input
+            autoFocus={!actionsFirst}
+            ref={input}
+            onKeyDown={step}
+            type="search"
+            aria-label="Поиск"
+            placeholder={
+              scope === 'room'
+                ? 'Сообщение или автор'
+                : scope === 'school'
+                  ? 'Предмет, ФИО, кабинет'
+                  : scope === 'records'
+                    ? 'Задача, заметка, оценка'
+                    : 'Найти в NYX…'
+            }
+            maxLength={120}
+            value={q}
+            onInput={(e) => {
+              reset();
+              query(e.currentTarget.value);
+              if (actionsFirst && !e.currentTarget.value.trim()) choose('all');
+            }}
+          />
+        </div>
+        {!actionsOnly && (
+          <div
+            class="sf-filters"
+            role="group"
+            aria-label="Где искать"
+            {...swipe}
+          >
+            {(Object.keys(scopes) as Scope[]).map((k) => (
+              <button
+                key={k}
+                aria-pressed={scope === k}
+                onClick={() => changeScope(k)}
+              >
+                {scopes[k]}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
-      <div class="nx-matches" ref={list} onKeyDown={step}>
+      <div class="nx-matches sf-body" ref={list} onKeyDown={step}>
+        {landing && <h3>Быстрые действия</h3>}
         {!!quick.length && (
           <div class="nx-shortcuts">
             {quick.map(([label, icon, fn]) => (
@@ -629,52 +681,162 @@ export function Search({
             ))}
           </div>
         )}
-        {!!matchesInDirectory.length && <h3>Дисциплины и преподаватели</h3>}
-        {matchesInDirectory.slice(0, 8).map(({ target, title }) => (
-          <button
-            key={target.kind + target.key}
-            onClick={() => openDirectory(target)}
-          >
-            <Icon
-              name={
-                target.kind === 'teacher'
-                  ? 'chalkboard-teacher'
-                  : 'book-bookmark'
-              }
-              size={20}
-            />
-            {title}
-          </button>
-        ))}
-        {!!results.length && <h3>Записи</h3>}
-        {results.map((r) => (
-          <button
-            key={r.kind + r.id}
-            onClick={() => {
-              close();
-              edit(r.kind, r.id);
-            }}
-          >
-            <Icon
-              name={r.kind === 'task' ? 'check-square' : 'note'}
-              size={19}
-            />
-            <span>
-              {recordTitle(r).slice(0, 80)}
-              <small>
-                {[
-                  titles[r.kind],
-                  d?.subjects[String(r.data.subject)]?.short,
-                  r.data.grade,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-                {r.data.due &&
-                  ' · ' + String(r.data.due).split('-').reverse().join('.')}
-              </small>
-            </span>
-          </button>
-        ))}
+        {landing && (
+          <section class="sf-group sf-launch">
+            <button onClick={allActions}>
+              <Icon name="toolbox" size={20} />
+              <span>Все действия</span>
+              <Icon name="caret-right" size={16} />
+            </button>
+            {d?.semester && (
+              <button onClick={() => diary()}>
+                <Icon name="factory" size={20} />
+                <span>
+                  Дневник практики
+                  <small>
+                    {d.semester.plan.shift
+                      ? 'Смена ' + d.semester.plan.shift
+                      : 'График и часы'}
+                  </small>
+                </span>
+                <Icon name="caret-right" size={16} />
+              </button>
+            )}
+          </section>
+        )}
+        {!!lessons.length && d && (
+          <section class="sf-group">
+            <h3>Расписание · {displayDay(d.date, d.today)}</h3>
+            {lessons.slice(0, all ? 2 : lessons.length).map((l) => (
+              <button key={l.start} onClick={() => openLesson(l.start)}>
+                <b class="sf-time">{l.start}</b>
+                <span>
+                  {l.title}
+                  <small>
+                    {[l.room && 'Каб. ' + l.room, l.teacher]
+                      .filter(Boolean)
+                      .join(' · ') || 'До ' + l.end}
+                  </small>
+                </span>
+                <Icon name="caret-right" size={16} />
+              </button>
+            ))}
+            {all && lessons.length > 2 && (
+              <button class="sf-more" onClick={() => changeScope('school')}>
+                Все занятия · {lessons.length}
+              </button>
+            )}
+          </section>
+        )}
+        {!!people.length && (
+          <section class="sf-group">
+            <h3>Дисциплины и преподаватели</h3>
+            {people
+              .slice(0, all ? 3 : limit)
+              .map(({ kind, key, title, detail }) => (
+                <button
+                  key={kind + key}
+                  onClick={() => openDirectory({ kind, key })}
+                >
+                  <Icon
+                    name={
+                      kind === 'teacher'
+                        ? 'chalkboard-teacher'
+                        : 'book-bookmark'
+                    }
+                    size={20}
+                  />
+                  <span>
+                    {title}
+                    <small>{detail}</small>
+                  </span>
+                  <Icon name="caret-right" size={16} />
+                </button>
+              ))}
+            {people.length > (all ? 3 : limit) && (
+              <button
+                class="sf-more"
+                onClick={() =>
+                  all ? changeScope('school') : show((n) => n + 12)
+                }
+              >
+                Ещё в разделе «Учёба»
+              </button>
+            )}
+          </section>
+        )}
+        {!!records.length && (
+          <section class="sf-group">
+            <h3>Мои записи</h3>
+            {records.slice(0, all ? 3 : limit).map((r) => {
+              const shift = r.kind === 'shift_log';
+              return (
+                <button
+                  key={r.kind + r.id}
+                  onClick={() => {
+                    if (shift) diary(r.id);
+                    else edit(r.kind, r.id);
+                  }}
+                >
+                  <Icon
+                    name={
+                      shift
+                        ? 'factory'
+                        : r.kind === 'task'
+                          ? 'check-square'
+                          : r.kind === 'grade'
+                            ? 'graduation-cap'
+                            : 'notepad'
+                    }
+                    size={19}
+                  />
+                  <span>
+                    {shift
+                      ? 'Смена · ' + r.id.split('-').reverse().join('.')
+                      : excerpt(recordTitle(r), term, 80)}
+                    <small>
+                      {shift
+                        ? excerpt(
+                            String(r.data.work || 'Дневник практики'),
+                            term,
+                          )
+                        : [
+                            titles[r.kind],
+                            d?.subjects[String(r.data.subject)]?.short,
+                            r.data.grade,
+                            r.data.due &&
+                              String(r.data.due).split('-').reverse().join('.'),
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                    </small>
+                  </span>
+                  <Icon name="caret-right" size={16} />
+                </button>
+              );
+            })}
+            {records.length > (all ? 3 : limit) && (
+              <button
+                class="sf-more"
+                onClick={() =>
+                  all ? changeScope('records') : show((n) => n + 12)
+                }
+              >
+                Ещё записи
+              </button>
+            )}
+          </section>
+        )}
+        {d && withRoom && (
+          <RoomResults
+            key={JSON.stringify([d.username, term])}
+            user={d.username}
+            term={term}
+            full={scope === 'room'}
+            expand={() => changeScope('room')}
+            open={(id) => navigate('room/' + id)}
+          />
+        )}
         {visible.map(({ title, items }) => (
           <section class="bk-commands" key={title}>
             <h3>{title}</h3>
@@ -710,8 +872,20 @@ export function Search({
         {empty && (
           <div class="nx-nothing" role="status">
             <Icon name="moon-stars" size={36} />
-            <strong>Совпадений нет</strong>
-            <span>Попробуй часть названия или фамилии.</span>
+            <strong>
+              {scope === 'room'
+                ? 'Поиск в общем чате'
+                : scope === 'records' && !term
+                  ? 'Пока нет записей'
+                  : 'Совпадений нет'}
+            </strong>
+            <span>
+              {scope === 'room'
+                ? 'Введи хотя бы два символа.'
+                : scope === 'records' && !term
+                  ? 'Здесь будут твои задачи, заметки и оценки.'
+                  : 'Попробуй часть названия или фамилии.'}
+            </span>
           </div>
         )}
       </div>

@@ -51,7 +51,7 @@ import './commons.css';
 import './journey.css';
 import './notebook.css';
 import './lumen.css';
-import { ShiftLog } from './ShiftLog';
+import { ShiftLog, ShiftDiary } from './ShiftLog';
 import { returnRoute, useRouteMotion } from './routeMotion';
 import { lightAt } from './daily';
 import { useClock, refreshClock } from './useClock';
@@ -166,6 +166,7 @@ function Workspace({
       initial?: Fields;
     } | null>(null),
     [menu, showMenu] = useState<'search' | 'actions' | null>(null);
+  const diaryEntry = useRef<string>();
   const [feature, panel] = useState<Feature | null>(null);
   const [restore, stage] = useState<{
     format: number;
@@ -1251,6 +1252,16 @@ function Workspace({
       />
       {menu && (
         <Search
+          key={menu}
+          allActions={() => showMenu('actions')}
+          openLesson={(start) => {
+            if (d) openLesson(d.date, start);
+          }}
+          diary={(id) => {
+            diaryEntry.current = id;
+            showMenu(null);
+            panel('diary');
+          }}
           feature={panel}
           actionsFirst={menu === 'actions'}
           valid={valid}
@@ -1270,6 +1281,19 @@ function Workspace({
           d={d}
           edit={edit}
           close={() => showMenu(null)}
+        />
+      )}
+      {feature === 'diary' && d && (
+        <ShiftDiary
+          d={d}
+          reload={reload}
+          entryId={diaryEntry.current}
+          close={() => panel(null)}
+          plan={() => panel('practice')}
+          selectDay={(when) => {
+            navigate('desk');
+            date(when);
+          }}
         />
       )}
       {feature === 'practice' && d?.semester && (

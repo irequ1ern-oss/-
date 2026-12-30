@@ -290,11 +290,19 @@ export function SwipeRow({ leading, trailing = [], children, label }: Props) {
     }
 
     const detach = () => {
+      window.removeEventListener('nyx:hold', onHold);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onCancel);
       gesture = null;
     };
+
+    // A held row now belongs to the context menu. Never commit a mark on release.
+    function onHold(e: Event) {
+      if (!(e.target instanceof Element) || !root.current?.contains(e.target)) return;
+      detach();
+      close();
+    }
 
     function onMove(e: PointerEvent) {
       const g = gesture;
@@ -348,7 +356,7 @@ export function SwipeRow({ leading, trailing = [], children, label }: Props) {
       const g = gesture;
       if (!g || e.pointerId !== g.id) return;
       detach();
-      if (g.axis) settle(releaseOutcome(offset, 0, g.geom));
+      if (g.axis) close();
     }
 
     function settle(out: SwipeOutcome) {
@@ -362,6 +370,7 @@ export function SwipeRow({ leading, trailing = [], children, label }: Props) {
         if (e.button !== 0 || busy || gesture) return;
         suppressClick = false;
         gesture = { id: e.pointerId, x0: e.clientX, y0: e.clientY, axis: null, base: offset, geom: geom(), samples: [] };
+        window.addEventListener('nyx:hold', onHold);
         window.addEventListener('pointermove', onMove);
         window.addEventListener('pointerup', onUp);
         window.addEventListener('pointercancel', onCancel);

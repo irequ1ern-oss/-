@@ -1,6 +1,6 @@
 // Жесты: долгое нажатие.
 
-import { useRef } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { haptic } from './haptics';
 
 interface LongPressOptions {
@@ -17,6 +17,7 @@ interface LongPressOptions {
 function swallowReleaseClick(onDone: () => void) {
   let timer: number | undefined;
   const done = () => {
+    window.removeEventListener('pointerdown', done, true);
     window.removeEventListener('click', onClick, true);
     window.removeEventListener('pointerup', onUp, true);
     window.removeEventListener('pointercancel', done, true);
@@ -32,6 +33,7 @@ function swallowReleaseClick(onDone: () => void) {
     window.clearTimeout(timer);
     timer = window.setTimeout(done, 400);
   };
+  window.addEventListener('pointerdown', done, true);
   window.addEventListener('click', onClick, true);
   window.addEventListener('pointerup', onUp, true);
   window.addEventListener('pointercancel', done, true);
@@ -39,7 +41,7 @@ function swallowReleaseClick(onDone: () => void) {
 
 /**
  * Долгое нажатие (≈0,45 с) и обычное нажатие на одном элементе.
- * Сдвиг пальца больше 10 px отменяет долгое нажатие (значит, человек прокручивает список).
+ * Сдвиг пальца на 10 px отменяет долгое нажатие (значит, человек прокручивает список).
  * Правый клик мыши и системное долгое нажатие Android (событие contextmenu) тоже открывают меню.
  */
 export function useLongPress({ onLongPress, onPress, delay = 450 }: LongPressOptions) {
@@ -60,7 +62,9 @@ export function useLongPress({ onLongPress, onPress, delay = 450 }: LongPressOpt
     cancel();
   };
 
+  useEffect(() => () => window.clearTimeout(timer.current), []);
   const fire = (target: HTMLElement) => {
+    if (!target.isConnected || target.closest('[inert]') || target.matches(':disabled')) return;
     haptic('medium');
     // Палец ещё на экране: клик отпускания проглотим, а до тех пор fired не даёт открыть меню
     // второй раз (сработать могут и таймер, и contextmenu). Правый клик и клавиатура клика не шлют.
@@ -74,7 +78,8 @@ export function useLongPress({ onLongPress, onPress, delay = 450 }: LongPressOpt
 
   return {
     onPointerDown(e: PointerEvent) {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || !e.isPrimary) return;
+      cancel();
       fired.current = false;
       down.current = true;
       start.current = { x: e.clientX, y: e.clientY };
@@ -86,7 +91,7 @@ export function useLongPress({ onLongPress, onPress, delay = 450 }: LongPressOpt
     },
     onPointerMove(e: PointerEvent) {
       if (!start.current) return;
-      if (Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y) > 10) cancel();
+      if (Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y) >= 10) cancel();
     },
     onPointerUp: release,
     onPointerCancel: release,
@@ -94,7 +99,7 @@ export function useLongPress({ onLongPress, onPress, delay = 450 }: LongPressOpt
     onContextMenu(e: MouseEvent) {
       e.preventDefault();
       // Таймер уже открыл меню (или наоборот: contextmenu пришёл раньше таймера) — второй раз не открываем.
-      if (fired.current) return;
+      if (fired.current || (down.current && !start.current)) return;
       cancel();
       fire(e.currentTarget as HTMLElement);
     },

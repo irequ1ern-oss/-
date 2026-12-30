@@ -10,6 +10,7 @@ import { sections } from './Navigation';
 import { staticMotion } from './motion';
 import { NightRail, ToolArt, type ToolId } from './ToolArt';
 import { commute, showJourney } from './Commute';
+import { HoldButton, Shortcuts, type Shortcut } from './Shortcuts';
 import './toolkit.css';
 
 const tools: ToolId[] = ['subjects', 'tasks', 'transit', 'room', 'oracle'];
@@ -93,6 +94,7 @@ export function Launcher({
 }) {
   const key = 'nyx.tools.v1.' + d.username;
   const [pins, save] = useState<ToolId[]>(() => readPins(key));
+  const [quick, pick] = useState<ToolId | null>(null);
   const [arrange, toggle] = useState(false);
   const [draft, set] = useState(pins);
   const [limited, note] = useState(false);
@@ -168,6 +170,41 @@ export function Launcher({
           : typeof route.outbound === 'number'
             ? 'Домой · ' + duration(route.outbound)
             : 'Мой маршрут';
+  function shortcuts(id: ToolId): Shortcut[] {
+    const options: Record<ToolId, Shortcut[]> = {
+      subjects: [
+        ['Мои оценки', 'graduation-cap', () => navigate('records/grades')],
+        ['Мои заметки', 'notepad', () => navigate('records')],
+        ['Записать оценку', 'plus', () => edit('grade')],
+      ],
+      tasks: [
+        ['Новая задача', 'plus', () => edit('task')],
+        ['Задания группы', 'users-three', () => navigate('room/assignments')],
+      ],
+      room: [
+        ['Задания группы', 'check-square', () => navigate('room/assignments')],
+        ['Вопросы группы', 'users-three', () => navigate('room/questions')],
+        ['Закладки чата', 'book-bookmark', () => navigate('room/saved')],
+      ],
+      transit: [['Напоминания', 'bell', () => navigate('oracle/rules')]],
+      oracle: [
+        ['Создать напоминание', 'plus', () => edit('rule')],
+        ['Правила уведомлений', 'gear', () => navigate('oracle/rules')],
+        ['Полученные', 'bell', () => navigate('oracle/received')],
+      ],
+    };
+    if (route.scheduled)
+      options.transit.unshift([
+        'Добавить рейс',
+        'calendar-plus',
+        () => edit('trip'),
+      ]);
+    return [
+      ...options[id],
+      ['Открыть раздел', 'arrow-right', () => navigate(id)],
+      ['Настроить избранное', 'sparkle', change],
+    ];
+  }
   const changes = d.substitutions?.changes.length || 0;
   const captions: Record<ToolId, string> = {
     subjects: 'Преподаватели',
@@ -241,13 +278,14 @@ export function Launcher({
           .map((id) => {
             const chosen = (arrange ? draft : pins).includes(id);
             return (
-              <button
+              <HoldButton
                 key={id}
                 class="nt-tile"
                 data-tool={id}
                 aria-label={sections[id]}
                 aria-pressed={arrange ? chosen : undefined}
-                onClick={() =>
+                hold={arrange ? undefined : () => pick(id)}
+                open={() =>
                   arrange
                     ? set(
                         chosen ? draft.filter((v) => v !== id) : [...draft, id],
@@ -268,10 +306,18 @@ export function Launcher({
                 )}
                 <span class="nt-label">{sections[id]}</span>
                 <small>{captions[id]}</small>
-              </button>
+              </HoldButton>
             );
           })}
       </div>
+      {quick && quick !== omit && (
+        <Shortcuts
+          title={sections[quick]}
+          detail={captions[quick]}
+          close={() => pick(null)}
+          items={shortcuts(quick)}
+        />
+      )}
     </section>
   );
 }

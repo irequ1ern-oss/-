@@ -201,18 +201,6 @@
   font-size: clamp(1.3rem, 5.6vw, 1.65rem);
   margin-top: 0.23rem;
 }
-.rq-shell .sp-book button.sp-export {
-  align-items: center;
-  display: flex;
-  justify-content: center;
-  gap: 0.6rem;
-  background: #f9c8d6;
-  color: #40162c;
-  padding: 0.74rem;
-  border: 0;
-  border-radius: 1rem;
-  min-height: 48px;
-}
 .rq-shell .sp-book .sp-entry {
   border-top: 1px solid var(--line);
   padding: 0.93rem 0.12rem 0.25rem;
@@ -752,4 +740,135 @@
 }
 .rq-shell .ny-term .sp-days .ns-next {
   margin: 0.3rem 0 0.65rem;
+}
+
+/* Personal shift timeline and diary */
+.rq-shell .sp-progress {
+  width: 100%;
+  height: 5px;
+  appearance: none;
+  display: block;
+  background: #fff1f619;
+  border: none;
+  color: var(--rose);
+  margin: 0.68rem 0;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.rq-shell .sp-progress::-webkit-progress-bar {
+  background: transparent;
+}
+.rq-shell .sp-progress::-webkit-progress-value {
+  background: linear-gradient(90deg, #c294d3, var(--rose));
+  border-radius: 10px;
+}
+.rq-shell .sp-progress::-moz-progress-bar {
+  background: var(--rose);
+}
+.rq-shell .sp-jumps {
+  display: grid;
+  gap: 0.24rem;
+}
+.rq-shell .sp-jumps button {
+  justify-content: center;
+  border-radius: 1rem;
+  box-shadow: var(--rim);
+}
+.rq-shell .sp-jumps button.sp-new {
+  background: var(--lens);
+  box-shadow: var(--lens-rim);
+}
+.rq-shell .sp-jumps svg {
+  color: var(--rose);
+  flex-shrink: 0;
+}
+.rq-shell .ns-rail li:has(> .sp-progress)::before {
+  content: none;
+}
+.rq-shell .ns-rail li > .sp-progress {
+  position: absolute;
+  z-index: 0;
+  margin: 0;
+  left: 50%;
+  top: -1.5px;
+  height: 3px;
+  background: #ffced537;
+}
+.rq-shell .sp-book .sp-totals {
+  background:
+    radial-gradient(ellipse at 98% -50%, #da84aa2e, transparent 71%),
+    var(--ny-panel);
+  box-shadow: var(--rim);
+  border: none;
+  gap: 0.62rem 0.5rem;
+}
+.rq-shell .sp-earned {
+  display: flex;
+  gap: 0.8rem;
+  align-items: center;
+  grid-column: 1/-1;
+}
+.rq-shell .sp-earned span {
+  color: var(--rose);
+  font-weight: 560;
+}
+.rq-shell .sp-earned progress {
+  flex: 1;
+  margin: 0;
+  min-width: 0;
+}
+.rq-shell .sp-jumps:empty {
+  display: none;
+}
+.rq-shell .sp-jumps small {
+  color: var(--muted);
+  font-size: 0.87rem;
+}
+.sp-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.rq-shell .sp-book .sp-controls button {
+  min-height: 46px;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 0.32rem;
+  padding: 0.45rem 0.52rem;
+  font-size: clamp(0.8rem, 3.8vw, 0.9rem);
+  font-weight: 500;
+  color: var(--ink);
+  border-radius: 0.98rem;
+  background: #fff4fb06;
+  border: 0;
+  box-shadow: var(--rim);
+}
+.rq-shell .sp-book .sp-controls svg {
+  color: var(--rose);
+  flex-shrink: 0;
+}
+.rq-shell .sp-book .sp-controls button:hover {
+  background: #ffdae814;
+}
+.rq-shell .sp-book .sp-jumps button.sp-new svg {
+  color: inherit;
+}
+.rq-shell .sp-book > .sp-entry strong {
+  font-weight: 520;
+  color: var(--ink);
+}
+.rq-shell .sp-book .sp-entry:before {
+  content: '';
+  width: 0.42rem;
+  height: 0.42rem;
+  flex: none;
+  background: var(--visit);
+  box-shadow: 0 0 11px color-mix(in srgb, var(--visit), transparent 40%);
+  border-radius: 50%;
+}
+.rq-shell .sp-book > small {
+  font-size: 0.8rem;
+  line-height: 1.45;
 }

@@ -4,7 +4,7 @@ import { timeLabel } from './daily';
 import { Remaining } from './Journey';
 import { Icon } from '../ui/Icon';
 import { useClock } from './useClock';
-import { shiftTimeline } from './practice';
+import { shiftTimeline, shiftProgress } from './practice';
 import type { Desk } from './client';
 
 const dayName = (day: string) =>
@@ -47,6 +47,10 @@ export function ShiftBoard({
     remaining,
     next,
   } = shiftTimeline(when, plan, now, term.routes?.[when]);
+  const progress =
+    status === 'practice' && when === now.date
+      ? shiftProgress(when, plan, now)
+      : null;
   const [date, month] = dayName(when).split(' ');
   const jump = when !== d.date;
   const routes = term.routes?.[when];
@@ -121,6 +125,14 @@ export function ShiftBoard({
                 aria-current={i === next ? 'step' : undefined}
                 data-past={next < 0 || i < next}
               >
+                {progress && point.title === 'Начало' && (
+                  <progress
+                    class="sp-progress"
+                    aria-label="Время смены по графику"
+                    max={progress.total}
+                    value={progress.elapsed}
+                  />
+                )}
                 <span>{point.title}</span>
                 <b>{point.label}</b>
                 {point.offset !== 0 && <small>{dayName(point.day)}</small>}

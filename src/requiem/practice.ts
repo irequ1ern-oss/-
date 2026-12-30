@@ -118,3 +118,34 @@ export function shiftTimeline(
     remaining: point && point.at > elapsed ? duration(point.at - elapsed) : '',
   };
 }
+
+export function canRecordShift(
+  day: string,
+  start: string | null | undefined,
+  now: Pick<Clock, 'date' | 'minutes'>,
+) {
+  return (
+    day < now.date ||
+    (day === now.date && (!start || now.minutes >= toMinutes(start)))
+  );
+}
+
+// Scheduled time is a suggestion, never a saved attendance mark.
+export function shiftProgress(
+  day: string,
+  plan: Placement,
+  now: Pick<Clock, 'date' | 'minutes'>,
+) {
+  if (!plan.start || !plan.end) return null;
+  const start = toMinutes(plan.start);
+  const end = toMinutes(plan.end);
+  if (!(end > start)) return null;
+  const total = end - start;
+  const elapsed =
+    day < now.date
+      ? total
+      : day > now.date
+        ? 0
+        : Math.min(total, Math.max(0, now.minutes - start));
+  return { total, elapsed, finished: elapsed === total };
+}

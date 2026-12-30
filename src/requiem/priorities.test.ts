@@ -151,3 +151,28 @@ describe('Главная · что важно сейчас', () => {
     ).toEqual([]);
   });
 });
+it('выводит работу к текущей паре выше долгов и остальных дел на сегодня', () => {
+  const first = { ...task, _id: 'b', due: date };
+  const current = {
+    ...first,
+    _id: 'c',
+    subject: 'mss',
+    lesson: date + '.09:00',
+  };
+  const d = info({ tasks: [task, first, current] });
+  expect(priorities(d, now('09:05'), false)[0]).toMatchObject({
+    key: 'c',
+    label: 'Сегодня · МСС · 09:00',
+  });
+  expect(priorities(d, now('09:45'), false)[0].key).toBe('b');
+  d.tasks[2].blocked = true;
+  expect(priorities(d, now('09:05'), false)[0].key).toBe('b');
+});
+it('после последней пары предлагает завтрашнюю сдачу, в свободный день ждёт вечера', () => {
+  const d = info({ tasks: [{ ...task, _id: 'next', due: '2026-12-22' }] });
+  expect(priorities(d, now('09:44'), false)).toEqual([]);
+  expect(priorities(d, now('09:45'), false)[0].label).toBe('Сдать завтра');
+  d.lessons = [];
+  expect(priorities(d, now('16:59'), false)).toEqual([]);
+  expect(priorities(d, now('17:00'), false)[0].key).toBe('next');
+});

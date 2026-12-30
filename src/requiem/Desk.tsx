@@ -1,5 +1,6 @@
 import {Petersburg} from './Petersburg';
-import {LessonHub} from './LessonHub';
+import { HoldButton, Shortcuts, type Shortcut } from './Shortcuts';
+import { LessonHub, lessonDraft } from './LessonHub';
 import { haptic } from '../ui/haptics';
 import { DayMarks } from './DayMarks';
 import { useDateSwipe } from './motion';
@@ -126,6 +127,8 @@ export function Dashboard({
         key={d.date}
         d={d}
         items={items}
+        now={clock}
+        openLesson={openLesson}
         tasks={tasks}
         select={select}
         travel={travel}
@@ -346,6 +349,21 @@ export function Attendance({
     ...changes.filter((change) => !change.subject),
   ].sort((a, b) => a.start.localeCompare(b.start));
   const [active, setActive] = useState<string | null>(null);
+  const [quick, pick] = useState<string | null>(null);
+  const targetLesson = d.lessons.find((l) => l.start === quick);
+  function shortcuts(l: Desk['lessons'][number]): Shortcut[] {
+    const draft = (kind: 'task' | 'note' | 'grade') => () =>
+      edit(kind, undefined, lessonDraft(kind, d, l));
+    const actions: Shortcut[] = [
+      ['Новая заметка', 'notepad', draft('note')],
+      ['Новая задача', 'check-square', draft('task')],
+      ['Записать оценку', 'graduation-cap', draft('grade')],
+    ];
+    if (discuss)
+      actions.push(['Обсудить с группой', 'users-three', () => discuss(l)]);
+    actions.push(['Открыть занятие', 'calendar-dots', () => choose(l.start)]);
+    return actions;
+  }
   const [bulk, setBulk] = useState(false);
   const [markError, setMarkError] = useState('');
   function choose(start: string | null) {
@@ -647,11 +665,12 @@ export function Attendance({
                       aria-current={current ? 'time' : undefined}
                       data-tone={status}
                     >
-                      <button
+                      <HoldButton
                         class="ny-lesson"
-                        ref={initial === l.start ? target : undefined}
+                        anchor={initial === l.start ? target : undefined}
                         disabled={busy}
-                        onClick={() => choose(l.start)}
+                        open={() => choose(l.start)}
+                        hold={() => pick(l.start)}
                         aria-haspopup="dialog"
                       >
                         <time>
@@ -680,7 +699,7 @@ export function Attendance({
                           )}
                         </span>
                         <small class="ny-room">{roomLabel(l.room)}</small>
-                      </button>
+                      </HoldButton>
                       <div class="mark-actions">
                         <button
                           data-status={status}
@@ -740,6 +759,18 @@ export function Attendance({
         </>
       ) : (
         <p>В расписании на этот день нет уроков.</p>
+      )}
+      {targetLesson && (
+        <Shortcuts
+          close={() => pick(null)}
+          title={targetLesson.title}
+          detail={[
+            targetLesson.start + '–' + targetLesson.end,
+            targetLesson.room && roomLabel(targetLesson.room),
+            targetLesson.teacher,
+          ].filter(Boolean).join(' · ')}
+          items={shortcuts(targetLesson)}
+        />
       )}
       {lesson && (
         <Sheet title={lesson.title} back close={() => choose(null)}>

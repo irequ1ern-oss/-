@@ -1,4 +1,9 @@
-import { diaryStats, itinerary } from './practice';
+import {
+  diaryStats,
+  itinerary,
+  canRecordShift,
+  shiftProgress,
+} from './practice';
 import { uploadFor } from './GroupExtras';
 import { useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
@@ -6,7 +11,6 @@ import { haptic } from '../ui/haptics';
 import { api, apiResponse, download, type Desk, type Entry } from './client';
 import { Sheet } from './Sheet';
 import { useClock } from './useClock';
-import { toMinutes } from '../core/time';
 import { duration } from './HomeJourney';
 
 export const shiftLabel = {
@@ -77,10 +81,11 @@ function VisitForm({
       : image && 'data:image/jpeg;base64,' + image;
   const term = d.semester;
   const start = term?.plan.start;
-  const canWrite =
-    !!record ||
-    d.date < clock.date ||
-    (d.date === clock.date && (!start || clock.minutes >= toMinutes(start)));
+  const canWrite = !!record || canRecordShift(d.date, start, clock);
+  const progress =
+    term?.status === 'practice' && !record
+      ? shiftProgress(d.date, term.plan, clock)
+      : null;
   const plan = term?.plan;
   const expected =
     plan && !done ? itinerary(plan, term?.routes?.[d.date]).road : null;
@@ -236,6 +241,19 @@ function VisitForm({
                     />
                   </label>
                 </div>
+                {progress?.finished && (
+                  <button
+                    type="button"
+                    class="sv-use"
+                    disabled={busy || saved}
+                    onClick={() => {
+                      setHours(String(Math.floor(progress.total / 60)));
+                      setMinutes(String(progress.total % 60));
+                    }}
+                  >
+                    Подставить по графику · {duration(progress.total)}
+                  </button>
+                )}
                 <label>
                   Время в пути за весь день, мин
                   <input
@@ -259,7 +277,7 @@ function VisitForm({
                 disabled={busy || saved}
                 onClick={() => write(String(expected))}
               >
-                Взять из графика · {duration(expected)}
+                В пути по графику · {duration(expected)}
               </button>
             )}
             <label>
@@ -449,12 +467,26 @@ function photoUrl(d: Desk, day: string, version?: number) {
 export function ShiftDiary({
   d,
   reload,
+  close,
+  entryId,
+  plan,
+  selectDay,
 }: {
   d: Desk;
+  close?: () => void;
+  entryId?: string;
+  plan: () => void;
+  selectDay: (day: string) => void;
   reload: () => Promise<void>;
 }) {
-  const [shown, open] = useState(false),
-    [selected, select] = useState<string>();
+  const [shown, open] = useState(!!close),
+    [selected, select] = useState<string | undefined>(entryId);
+  const clock = useClock();
+  const dismiss = () => (close ? close() : open(false));
+  const term = d.semester;
+  const next =
+    term?.upcoming?.find((day) => day >= clock.date) ??
+    (term && !term.upcoming && term.first >= clock.date ? term.first : null);
   const [busy, work] = useState(false),
     [error, fail] = useState('');
   const { logs, minutes, completed, total, known } = diaryStats(
@@ -462,6 +494,9 @@ export function ShiftDiary({
     d.semester?.planned,
   );
   const entry = logs.find((r) => r.id === selected);
+  const pending =
+    term?.status === 'practice' && !logs.some((r) => r.id === d.date);
+  const writable = pending && canRecordShift(d.date, term?.plan.start, clock);
   const percent = total ? Math.round((completed / total) * 100) : null;
   const worked = known ? duration(minutes) : 'Часы не указаны';
   async function save() {
@@ -482,91 +517,140 @@ export function ShiftDiary({
   }
   return (
     <>
-      <button
-        class="sp-diary"
-        aria-haspopup="dialog"
-        onClick={() => open(true)}
-      >
-        <span class="sp-wheel">
-          <svg viewBox="0 0 56 56" aria-hidden="true">
-            <circle cx="28" cy="28" r="24" />
-            {percent !== null && (
-              <circle
-                pathLength="100"
-                cx="28"
-                cy="28"
-                r="24"
-                stroke-dasharray={percent + ' 100'}
-              />
+      {!close && (
+        <button
+          class="sp-diary"
+          aria-haspopup="dialog"
+          onClick={() => open(true)}
+        >
+          <span class="sp-wheel">
+            <svg viewBox="0 0 56 56" aria-hidden="true">
+              <circle cx="28" cy="28" r="24" />
+              {percent !== null && (
+                <circle
+                  pathLength="100"
+                  cx="28"
+                  cy="28"
+                  r="24"
+                  stroke-dasharray={percent + ' 100'}
+                />
+              )}
+            </svg>
+            {percent !== null ? (
+              <b>{percent}%</b>
+            ) : (
+              <Icon name="notepad" size={23} />
             )}
-          </svg>
-          {percent !== null ? (
-            <b>{percent}%</b>
-          ) : (
-            <Icon name="notepad" size={23} />
-          )}
-        </span>
-        <span>
-          <strong>Дневник практики</strong>
-          <small>
-            Смены · {completed}
-            {total ? ' из ' + total : ''}
-            {known ? '　' + worked : ''}
-          </small>
-        </span>
-        <Icon name="caret-right" size={17} />
-      </button>
+          </span>
+          <span>
+            <strong>Дневник практики</strong>
+            <small>
+              Смены · {completed}
+              {total ? ' из ' + total : ''}
+              {known ? '　' + worked : ''}
+            </small>
+          </span>
+          <Icon name="caret-right" size={17} />
+        </button>
+      )}
       {shown &&
-        (entry ? (
+        (entry || (writable && selected === d.date) ? (
           <VisitForm
-            key={entry.id}
-            d={{ ...d, date: entry.id }}
+            key={selected}
+            d={entry ? { ...d, date: entry.id } : d}
             record={entry}
             done={() => select(undefined)}
             reload={reload}
           />
         ) : (
-          <Sheet title="Дневник практики" close={() => open(false)}>
+          <Sheet title="Дневник практики" close={dismiss}>
             <div class="sp-book">
               <div class="sp-totals">
                 <span>
-                  По графику
+                  {total ? 'Смены по графику' : 'Смен пройдено'}
                   <b>{total ? completed + ' из ' + total : completed}</b>
                 </span>
                 <span>
                   Отработано<b>{known ? worked : '—'}</b>
                 </span>
-              </div>
-              <p>
-                Учтено смен с часами · {known}.{' '}
-                {total
-                  ? 'Прогресс рассчитан по текущему графику.'
-                  : 'Для расчёта процента задай дни и дату окончания практики.'}
-              </p>
-              {d.semester?.status === 'practice' &&
-                d.date >= d.today &&
-                !logs.some((r) => r.id === d.date) && (
-                  <small>
-                    Запись за {shortDate(d.date)} доступна с{' '}
-                    {d.semester.plan.start ?? 'начала дня'}.
-                  </small>
+                {total && (
+                  <div class="sp-earned">
+                    <progress
+                      class="sp-progress"
+                      aria-label="Смены по графику"
+                      max={total}
+                      value={completed}
+                    />
+                    <span>{percent}%</span>
+                  </div>
                 )}
-              {logs.length ? (
-                <>
-                  <button class="sp-export" disabled={busy} onClick={save}>
-                    <Icon name="tray" size={19} />
-                    {busy ? 'Готовлю файл…' : 'Скачать дневник с фото'}
-                  </button>
-                  <small>
-                    Все записи в одном HTML-файле. Открывается без интернета,
-                    можно распечатать или сохранить в PDF.
-                  </small>
-                </>
-              ) : (
+              </div>
+              {!total && (
                 <p>
-                  Здесь появятся твои записи. Чтобы добавить первую, открой день
-                  практики после начала смены.
+                  Укажи дни и дату окончания практики, чтобы видеть прогресс.
                 </p>
+              )}
+              {known > 0 &&
+                logs.some(
+                  (r) => visitType(r) === 'present' && !r.data.worked_minutes,
+                ) && <p>В сумму вошли только смены с указанным временем.</p>}
+              <div class="sp-jumps">
+                {writable ? (
+                  <button class="sp-new" onClick={() => select(d.date)}>
+                    <Icon name="calendar-plus" size={20} />
+                    Записать смену · {shortDate(d.date)}
+                  </button>
+                ) : (
+                  pending && (
+                    <small>
+                      Запись за {shortDate(d.date)} откроется{' '}
+                      {term?.plan.start
+                        ? 'в ' + term.plan.start
+                        : 'в день смены'}
+                      .
+                    </small>
+                  )
+                )}
+                {next && next !== d.date && (
+                  <button
+                    onClick={() => {
+                      dismiss();
+                      selectDay(next);
+                    }}
+                  >
+                    <Icon name="calendar-dots" size={19} />К смене ·{' '}
+                    {shortDate(next)}
+                    <Icon name="caret-right" size={16} />
+                  </button>
+                )}
+              </div>
+              <div class="sp-controls">
+                {term && (
+                  <button
+                    onClick={() => {
+                      dismiss();
+                      plan();
+                    }}
+                  >
+                    <Icon name="pencil-simple" size={18} />
+                    {term.plan.shift ? 'Настроить график' : 'Выбрать смену'}
+                  </button>
+                )}
+                {!!logs.length && (
+                  <button
+                    class="sp-export"
+                    disabled={busy}
+                    onClick={save}
+                    aria-label="Скачать дневник с фото"
+                    title="Офлайн-копия с фото для печати"
+                  >
+                    <Icon name="tray" size={19} />
+                    {busy ? 'Готовлю…' : 'Скачать'}
+                  </button>
+                )}
+              </div>
+              {!logs.length && (
+                <p>Здесь появятся твои записи и фотографии за каждую смену.</p>
               )}
               {error && <p role="alert">{error}</p>}
               {logs.map((r) => {
@@ -592,6 +676,12 @@ export function ShiftDiary({
                   </button>
                 );
               })}
+              {!!logs.length && (
+                <small>
+                  Дневник скачивается с фотографиями. HTML-файл можно открыть
+                  без интернета, распечатать или сохранить в PDF.
+                </small>
+              )}
             </div>
           </Sheet>
         ))}

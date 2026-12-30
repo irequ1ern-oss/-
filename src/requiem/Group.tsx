@@ -27,7 +27,7 @@ type Section =
   | 'file';
 export type View = { section: Section; parent?: number; text?: string };
 type Slot = { start: string; end: string; title: string; room?: string | null };
-type Result = Partial<Card> & {
+export type Result = Partial<Card> & {
   id: number;
   posted: string;
   text: string;

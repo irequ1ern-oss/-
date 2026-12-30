@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
-import type { Lesson, Desk } from './client';
+import type { Lesson, Desk, Fields } from './client';
 import type { Edit } from './Desk';
 import { deadline, lessonTasks } from './progress';
 import { notesFor } from './entries';
@@ -10,6 +10,19 @@ const rate = (n: number | null | undefined) =>
   n == null
     ? '—'
     : n.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + '%';
+export function lessonDraft(
+  kind: 'task' | 'note' | 'grade',
+  d: Desk,
+  l: Lesson,
+): Fields {
+  const subject = l.subject;
+  if (kind === 'grade')
+    return { subject, date: d.date > d.today ? d.today : d.date };
+  const lesson = d.date + '.' + l.start;
+  if (kind === 'note') return { subject, lesson };
+  return { subject, lesson, due: d.date < d.today ? d.today : d.date };
+}
+
 export function LessonHub({
   d,
   lesson,
@@ -36,12 +49,7 @@ export function LessonHub({
   const notes = notesFor(d.records, subject, key);
   const currentNotes = notes.filter((r) => r.data.lesson === key).length;
   const works = lessonTasks(d.records, subject, key);
-  const add = () =>
-    edit('task', undefined, {
-      subject,
-      due: d.date < d.today ? d.today : d.date,
-      lesson: key,
-    });
+  const add = () => edit('task', undefined, lessonDraft('task', d, lesson));
   const mean = stat?.grades.mean;
   const visible = more ? works : works.slice(0, 2);
   return (
@@ -97,10 +105,7 @@ export function LessonHub({
           ))}
           <button
             onClick={() =>
-              edit('grade', undefined, {
-                subject,
-                date: d.date > d.today ? d.today : d.date,
-              })
+              edit('grade', undefined, lessonDraft('grade', d, lesson))
             }
           >
             <Icon name="plus" size={17} />
@@ -135,7 +140,9 @@ export function LessonHub({
               </button>
             )}
             <button
-              onClick={() => edit('note', undefined, { subject, lesson: key })}
+              onClick={() =>
+                edit('note', undefined, lessonDraft('note', d, lesson))
+              }
             >
               <Icon name={notes.length ? 'plus' : 'notepad'} size={17} />
               {notes.length ? 'Заметка' : 'Заметка к уроку'}

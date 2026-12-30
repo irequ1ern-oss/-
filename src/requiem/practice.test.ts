@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { shiftTimeline } from './practice';
+import { shiftTimeline, shiftProgress, canRecordShift } from './practice';
 
 const day = '2027-01-12';
 const p = {
@@ -175,4 +175,28 @@ it('keeps logged hours when the plan changes and never infers hours for old visi
     minutes: 0,
     total: null,
   });
+});
+it('разрешает запись с начала смены по Москве, без графика — только со дня смены', () => {
+  const now = { date: day, minutes: 65 };
+  expect(canRecordShift(day, p.start, { ...now, minutes: 64 })).toBe(false);
+  expect(canRecordShift(day, p.start, now)).toBe(true);
+  expect(canRecordShift('2027-01-13', null, now)).toBe(false);
+  expect(canRecordShift(day, null, now)).toBe(true);
+  expect(canRecordShift('2027-01-11', '21:00', now)).toBe(true);
+});
+it('разделяет время по плану и фактическую работу и не додумывает конец смены', () => {
+  const plan = { ...p, start: '14:00', end: '21:00' };
+  const now = { date: day, minutes: 17 * 60 + 25 };
+  expect(shiftProgress(day, plan, now)).toEqual({
+    total: 420,
+    elapsed: 205,
+    finished: false,
+  });
+  expect(shiftProgress(day, plan, { ...now, minutes: 1260 })?.finished).toBe(
+    true,
+  );
+  expect(shiftProgress('2027-01-13', plan, now)?.elapsed).toBe(0);
+  expect(shiftProgress('2027-01-11', plan, now)?.finished).toBe(true);
+  expect(shiftProgress(day, { ...plan, end: null }, now)).toBeNull();
+  expect(shiftProgress(day, { ...plan, end: '13:00' }, now)).toBeNull();
 });

@@ -97,9 +97,36 @@ export function priorities(
       title: exam.title,
     });
   }
-  // recovery() already orders by overdue, deadline, priority and effort.
-  const due = d.tasks.filter((t) => !t.done && t.due <= date);
-  const task = due.find((t) => !t.blocked) ?? due[0];
+  // The server already orders by priority and effort inside a deadline.
+  // An old backlog should never hide the work for the class in front of us.
+  const tomorrow = addDays(date, 1);
+  const afterClass = last ? minutes >= toMinutes(last.end) : minutes >= 17 * 60;
+  const active = d.tasks.filter(
+    (t) =>
+      !t.done && t.due && (t.due <= date || (afterClass && t.due === tomorrow)),
+  );
+  const free = active.filter((t) => !t.blocked);
+  const today = free.filter((t) => t.due === date);
+  const [current, next] = d.lessons.filter((l) => toMinutes(l.end) > minutes);
+  const near =
+    current && toMinutes(current.start) <= minutes
+      ? [current, next]
+      : [current];
+  const related = near.flatMap((l) => {
+    if (!l) return [];
+    const exact = today.find(
+      (t) => t.lesson === date + '.' + l.start && t.subject === l.subject,
+    );
+    const match =
+      exact ?? today.find((t) => !t.lesson && t.subject === l.subject);
+    return match ? [{ match, lesson: l }] : [];
+  })[0];
+  const task =
+    related?.match ??
+    today[0] ??
+    free.find((t) => t.due === tomorrow) ??
+    free[0] ??
+    active[0];
   if (task) {
     const before =
       task.blocked &&
@@ -110,10 +137,25 @@ export function priorities(
         ? 'Задача заблокирована'
         : task.due < date
           ? 'Просрочено · ' + short(task.due)
-          : 'Сдать сегодня';
+          : task.due === tomorrow
+            ? 'Сдать завтра'
+            : related
+              ? 'Сегодня · ' +
+                related.lesson.title +
+                ' · ' +
+                related.lesson.start
+              : 'Сдать сегодня';
     items.push({
       kind: 'task',
-      rank: task.blocked ? 6 : task.due < date ? 2 : 3,
+      rank: task.blocked
+        ? 6
+        : related
+          ? 0
+          : task.due === date
+            ? 1
+            : task.due < date
+              ? 2
+              : 3,
       label,
       title: before ? before.title : task.title,
       key: before ? before._id : task._id,

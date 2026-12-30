@@ -158,8 +158,15 @@ export function TermPanel({
         <p>Пока расписание не опубликовано, пропуски не начисляются.</p>
       )}
       {practice && <ShiftLog d={d} reload={reload} />}
-      {(practice || d.records.some((r) => r.kind === 'shift_log')) && (
-        <ShiftDiary d={d} reload={reload} />
+      {(practice ||
+        holiday ||
+        d.records.some((r) => r.kind === 'shift_log')) && (
+        <ShiftDiary
+          d={d}
+          reload={reload}
+          plan={() => show(true)}
+          selectDay={select}
+        />
       )}
       {!practice && (
         <button

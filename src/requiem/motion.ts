@@ -6,7 +6,7 @@ import { staticMotion, useSwipe } from '../ui/swipe';
 export { staticMotion };
 
 const sources =
-  '.pw-status,.pw-summary,.pw-related button,.pw-grades button,.pw-actions button,.gr-digest,.goals-trigger,.goals-sim,.goal-open,.now-action,.settings-links button,.nt-action,.dir-card,.ny-change-shift,.pf-edit,.ny-placement,.room-content,.room-person,.ny-lesson,.cal-score,.ny-pulse,.dir-person';
+  '.pw-status,.pw-summary,.pw-related button,.pw-grades button,.pw-actions button,.gr-digest,.goals-trigger,.goals-sim,.goal-open,.now-action,.settings-links button,.nt-action,.dir-card,.ny-change-shift,.pf-edit,.ny-placement,.room-content,.room-person,.ny-lesson,.nt-tile,.sf-group button,.now-more,.sp-diary,.sp-jumps button,.cal-score,.ny-pulse,.dir-person';
 let tapped: HTMLElement | null = null;
 
 // Listen for motion only during a press. Measure once, coalesce pointer
@@ -153,10 +153,10 @@ export function revealSheet(el: HTMLDialogElement, trigger: Element | null) {
   el.animate(
     [
       { opacity: 0.12, transform: start },
-      { opacity: 1, offset: 0.66 },
+      { opacity: 1, offset: 0.74, transform:'translate3d(0,0,0) scale(1.012)' },
       { opacity: 1, transform: 'translate3d(0,0,0)' },
     ],
-    { duration: 285, easing: 'cubic-bezier(.2,.8,.21,1)' },
+    { duration: 315, easing: 'cubic-bezier(.21,.76,.28,1)' },
   );
 }
 
