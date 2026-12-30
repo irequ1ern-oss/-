@@ -1,13 +1,9 @@
-import { ProfileSummary } from './ProfileSky';
 import type { DirectoryView } from './Directory';
 import { useFeedback } from './motion';
 import { Practice, Advice, Plan } from './Semester';
 import type { SettingsDraft } from './Appearance';
 import type { Feature } from './Navigation';
 import { CommuteSettings, showJourney } from './Commute';
-import { DayPreview } from './DayPreview';
-import { Forecast } from './Forecast';
-import { AiUsage } from './AiUsage';
 import { Sheet } from './Sheet';
 import { colors, setDeviceLook } from './theme';
 import {
@@ -19,14 +15,20 @@ import {
   useState,
 } from 'preact/hooks';
 import { moscowClock } from '../core/time';
-import { api, download, type Identity, type Desk, type Fields } from './client';
+import {
+  api,
+  download,
+  type Identity,
+  type Desk,
+  type Fields,
+  type WorkspaceRead,
+  type InitialRead,
+} from './client';
 import { ArchiveList } from './RecordList';
-import { Editor } from './Editor';
 import { Attendance, Dashboard, type Edit } from './Desk';
-import { AdminCatalog, Journal, Transit, type Runner } from './Tools';
-import { MemoryReview } from './Resources';
+import type { Runner } from './Tools';
 import { opened, syncDrafts } from './vault';
-import { Room, RoomButton } from './Room';
+import { RoomButton } from './RoomEntry';
 import { Icon } from '../ui/Icon';
 import { DatePicker } from '../ui/DatePicker';
 import { Launcher } from './Launcher';
@@ -34,7 +36,7 @@ import { Dock, Search, sections } from './Navigation';
 import { StudyCalendar } from './StudyCalendar';
 import { Achievements, AwardNotice } from './Achievements';
 import { LessonTimer } from './LessonTimer';
-import { Statistics, type Review } from './Statistics';
+import type { Review } from './Statistics';
 import { Profile } from './Profile';
 import './overview.css';
 import './motion.css';
@@ -52,7 +54,32 @@ import { returnRoute, useRouteMotion } from './routeMotion';
 import { lightAt } from './daily';
 import { useClock, refreshClock } from './useClock';
 import { panel, Pending } from './Panel';
+import {
+  MemoryContext,
+  StudyMemory,
+  RecentDays,
+  useStudyMemory,
+} from './studyMemory';
 
+const statsModule = () => import('./Statistics');
+const roomModule = () => import('./Room');
+const Statistics = panel(() => statsModule().then((m) => m.Statistics));
+const Room = panel(() => roomModule().then((m) => m.Room));
+const ProfileSummary = panel(() =>
+  import('./ProfileSky').then((m) => m.ProfileSummary),
+);
+const AiUsage = panel(() => import('./AiUsage').then((m) => m.AiUsage));
+const DayPreview = panel(() =>
+  import('./DayPreview').then((m) => m.DayPreview),
+);
+const Forecast = panel(() => import('./Forecast').then((m) => m.Forecast));
+const MemoryReview = panel(() =>
+  import('./Resources').then((m) => m.MemoryReview),
+);
+const Journal = panel(() => import('./Tools').then((m) => m.Journal));
+const Transit = panel(() => import('./Tools').then((m) => m.Transit));
+const AdminCatalog = panel(() => import('./Tools').then((m) => m.AdminCatalog));
+const Editor = panel(() => import('./Editor').then((m) => m.Editor));
 const Notebook = panel(() => import('./Notebook').then((m) => m.Notebook));
 const Directory = panel(() => import('./Directory').then((m) => m.Directory));
 const Settings = panel(() => import('./Appearance').then((m) => m.Settings));
@@ -74,13 +101,30 @@ const redirects = new Map([
   ['chronos', 'stats'],
 ]);
 
-export default function Account({
+export default function Account(props: {
+  u: Identity;
+  logout: () => void;
+  first: InitialRead;
+}) {
+  const [memory] = useState(() => new StudyMemory());
+  useEffect(() => () => memory.clear(), [memory]);
+  return (
+    <MemoryContext.Provider value={memory}>
+      <Workspace {...props} />
+    </MemoryContext.Provider>
+  );
+}
+
+function Workspace({
+  first,
   u,
   logout,
 }: {
+  first: InitialRead;
   u: Identity;
   logout: () => void;
 }) {
+  const memory = useStudyMemory();
   const skyPhase = lightAt(useClock().minutes);
   const [question, prefill] = useState('');
   useFeedback();
@@ -95,10 +139,23 @@ export default function Account({
   const [staleCalendar, setStaleCalendar] = useState(false);
   const activeDay = useRef(day);
   activeDay.current = day;
-  const forms = useRef<{ revision: string; schemas: Desk['schemas'] } | null>(
-    null,
-  );
+  const payload = useRef<{
+    revision: string;
+    schemas: Desk['schemas'];
+    records: Desk['records'];
+    recordsRevision?: string;
+  } | null>(null);
   const pending = useRef<AbortController | null>(null);
+  const [recent] = useState(() => new RecentDays());
+  useEffect(() => {
+    const invalidate = () => recent.clear();
+    window.addEventListener('focus', invalidate);
+    document.addEventListener('visibilitychange', invalidate);
+    return () => {
+      window.removeEventListener('focus', invalidate);
+      document.removeEventListener('visibilitychange', invalidate);
+    };
+  }, [recent]);
   const [archive, showArchive] = useState(false);
   const [showAiUsage, setShowAiUsage] = useState(false);
   const [assistantPanel, showAssistant] = useState(false);
@@ -186,9 +243,19 @@ export default function Account({
   const [directoryKey, remountDirectory] = useState(0);
   const [review, resume] = useState<Review>();
   // The tentative lesson choices stay in memory during a visit to the journal.
-  const forecastDraft = useRef<{key:string;skip:Set<string>}|null>(null);
+  const forecastDraft = useRef<{ key: string; skip: Set<string> } | null>(null);
   const [fromStats, cameFromStats] = useState(false);
   const position = useRef<number | null>(null);
+  const lastStats = useRef<Review | undefined>(undefined);
+  const tabs = useRef(
+    new Map<string, { key: string; top: number; view?: Review }>(),
+  );
+  const tabKey = JSON.stringify([
+    day,
+    d?.today,
+    d?.calendar_revision,
+    statsDays,
+  ]);
   const openLesson = (
     when: string,
     start: string,
@@ -202,7 +269,25 @@ export default function Account({
   };
   const remember = useRouteMotion(selected);
   const previous = useRef('desk');
-  const navigate = (k: string, view?: Review) => {
+  // Prepare code, never personal data, after the journal is already visible.
+  useEffect(() => {
+    if (selected !== 'calendar' || !snapshot || document.hidden) return;
+    const link = (
+      navigator as Navigator & {
+        connection?: { saveData?: boolean; effectiveType?: string };
+      }
+    ).connection;
+    if (link?.saveData || link?.effectiveType?.includes('2g')) return;
+    const t = setTimeout(() => {
+      if (navigator.onLine && !document.hidden)
+        void statsModule().catch(() => {});
+    }, 450);
+    return () => clearTimeout(t);
+  }, [selected, !!snapshot]);
+  const navigate = (k: string, view?: Review, dock = false) => {
+    if (k === 'stats') void statsModule().catch(() => {});
+    if (k === 'room' || k.startsWith('room/'))
+      void roomModule().catch(() => {});
     if (
       (k === 'tools' || k === 'profile') &&
       history.state?.nyxFrom === k &&
@@ -235,6 +320,13 @@ export default function Account({
       refreshClock();
     }
     if (page !== k) {
+      if (['desk', 'calendar', 'stats', 'tools'].includes(selected) && d) {
+        tabs.current.set(selected, {
+          key: tabKey,
+          top: window.scrollY,
+          view: selected === 'stats' ? lastStats.current : undefined,
+        });
+      }
       remember(k);
       // Never store personal records, form data or search terms in browser history.
       const state = { nyxFrom: selected };
@@ -257,12 +349,19 @@ export default function Account({
         );
         history.pushState(state, '', '#' + k);
       }
-      resume(undefined);
+      const prior = dock ? tabs.current.get(k) : undefined;
+      const saved = prior?.key === tabKey ? prior : undefined;
+      // Start on explicit navigation, in parallel with the code download.
+      // The mounted tab joins the same request and handles retry/errors.
+      if (k === 'stats' && d && !saved?.view?.grades)
+        void memory.outlook(d).catch(() => {});
+      resume(saved?.view);
       cameFromStats(selected === 'stats' && k === 'calendar');
-      position.current = null;
+      position.current = saved?.top ?? null;
     }
     go(k);
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    if (page === k || !position.current)
+      window.scrollTo({ top: 0, behavior: 'instant' });
     showMenu(null);
   };
   const from = useMemo(() => history.state?.nyxFrom, [page]);
@@ -284,55 +383,85 @@ export default function Account({
       fail((e as Error).message);
     }
   }, []);
-  const reload = useCallback(async () => {
-    if (activeDay.current !== day) return;
-    pending.current?.abort();
-    const request = new AbortController();
-    pending.current = request;
-    const { signal } = request;
-    try {
-      // Synchronise first so a successful reconnect only needs one workspace read.
-      let syncError: unknown;
-      if (opened()?.user === u.username && opened()?.drafts.length) {
-        try {
-          await syncDrafts(u.username);
-        } catch (e) {
-          syncError = e;
+  const fetchDay = useCallback(
+    async (switching: boolean) => {
+      if (activeDay.current !== day) return;
+      if (!switching || opened()?.drafts.length) recent.clear();
+      pending.current?.abort();
+      const request = new AbortController();
+      pending.current = request;
+      const { signal } = request;
+      try {
+        // Synchronise first so a successful reconnect only needs one workspace read.
+        const initial = first.current;
+        first.current = null;
+        let syncError: unknown;
+        if (opened()?.user === u.username && opened()?.drafts.length) {
+          try {
+            await syncDrafts(u.username);
+          } catch (e) {
+            syncError = e;
+          }
         }
-      }
-      if (signal.aborted || activeDay.current !== day) return;
-      const cached = forms.current;
-      const query = new URLSearchParams({ day });
-      if (cached) query.set('schema_revision', cached.revision);
-      const data = await api<
-        Omit<Desk, 'schemas'> & {
-          schema_revision?: string;
-          schemas: Desk['schemas'] | null;
+        if (signal.aborted || activeDay.current !== day) return;
+        const cached = payload.current;
+        const query = new URLSearchParams({ day });
+        if (cached) query.set('schema_revision', cached.revision);
+        const startup =
+          !cached &&
+          initial?.user === u.username &&
+          initial.day === day &&
+          !syncError
+            ? await initial.data
+            : null;
+        if (signal.aborted || activeDay.current !== day) return;
+        const data =
+          startup ??
+          (await api<WorkspaceRead>(
+            'workspace?' + query,
+            undefined,
+            signal,
+            cached?.recordsRevision,
+          ));
+        if (signal.aborted || activeDay.current !== day) return;
+        if (data.username !== u.username) {
+          window.dispatchEvent(new Event('session-ended'));
+          return;
         }
-      >('workspace?' + query, undefined, signal);
-      if (signal.aborted || activeDay.current !== day) return;
-      if (data.username !== u.username) {
-        window.dispatchEvent(new Event('session-ended'));
-        return;
+        const schemas =
+          data.schemas ??
+          (cached?.revision === data.schema_revision ? cached?.schemas : null);
+        const records =
+          data.records ??
+          (data.records_revision &&
+          data.records_revision === cached?.recordsRevision
+            ? cached.records
+            : null);
+        if (!schemas || !records || data.date !== day) {
+          payload.current = null;
+          throw new Error('Данные изменились. Обнови страницу.');
+        }
+        if (data.schema_revision)
+          payload.current = {
+            revision: data.schema_revision,
+            schemas,
+            records,
+            recordsRevision: data.records_revision,
+          };
+        const next = { ...data, schemas, records };
+        recent.remember(next);
+        set(next);
+        setStaleCalendar(false);
+        if (syncError) throw syncError;
+      } catch (e) {
+        if (!signal.aborted && activeDay.current === day) throw e;
+      } finally {
+        if (pending.current === request) pending.current = null;
       }
-      const schemas =
-        data.schemas ??
-        (cached?.revision === data.schema_revision ? cached?.schemas : null);
-      if (!schemas) {
-        forms.current = null;
-        throw new Error('Не удалось загрузить формы. Обнови данные.');
-      }
-      if (data.schema_revision)
-        forms.current = { revision: data.schema_revision, schemas };
-      set({ ...data, schemas });
-      setStaleCalendar(false);
-      if (syncError) throw syncError;
-    } catch (e) {
-      if (!signal.aborted && activeDay.current === day) throw e;
-    } finally {
-      if (pending.current === request) pending.current = null;
-    }
-  }, [day, u.username]);
+    },
+    [day, u.username, recent, first],
+  );
+  const reload = useCallback(() => fetchDay(false), [fetchDay]);
   // A connected private feed is refreshed at most once per foreground window.
   // Refreshes are also throttled server-side across different devices.
   const railCheck = useRef(0);
@@ -362,12 +491,28 @@ export default function Account({
       document.removeEventListener('visibilitychange', update);
     };
   }, [personalSource, u.username, reload]);
+  // Restore a recently visited day before paint, so the calendar does not
+  // collapse to the loader and jump back to its previous height.
+  const recalled = useMemo(
+    () =>
+      !opened()?.drafts.length &&
+      navigator.onLine &&
+      !document.hidden &&
+      recent.find(day, u.username, moscowClock().date),
+    [day, u.username, recent],
+  );
+  useLayoutEffect(() => {
+    if (recalled) {
+      fail('');
+      set(recalled);
+    }
+  }, [recalled]);
   useEffect(() => {
-    void run(reload);
+    if (!recalled) void run(() => fetchDay(true));
     return () => {
       pending.current?.abort();
     };
-  }, [reload]);
+  }, [fetchDay, recalled]);
   useLayoutEffect(() => {
     const prior = history.scrollRestoration;
     history.scrollRestoration = 'manual';
@@ -546,8 +691,8 @@ export default function Account({
     navigate('room');
   };
   useEffect(() => {
-    discussion.current = undefined;
-  }, [page]);
+    if (selected !== 'room') discussion.current = undefined;
+  }, [selected]);
   if (selected === 'room')
     return (
       <div
@@ -950,9 +1095,10 @@ export default function Account({
               <>
                 <Statistics
                   initial={review}
+                  remember={lastStats}
                   draft={forecastDraft}
                   reload={reload}
-                  addGrade={() => edit('grade', undefined, {date: d.today})}
+                  addGrade={() => edit('grade', undefined, { date: d.today })}
                   length={statsDays}
                   choose={(days) =>
                     choosePeriod({ days, preference: defaultDays })
@@ -1098,7 +1244,10 @@ export default function Account({
           />
         </aside>
       )}
-      <Dock selected={selected} navigate={navigate} />
+      <Dock
+        selected={selected}
+        navigate={(k) => navigate(k, undefined, true)}
+      />
       {menu && (
         <Search
           feature={panel}

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Clock } from '../core/time';
 import { Icon } from '../ui/Icon';
 import { api } from './client';
+import { useStudyMemory } from './studyMemory';
 import { Sheet } from './Sheet';
 import { condition, outlook, type Reading, type Forecast } from './weather';
 import './weather.css';
@@ -72,37 +73,47 @@ function chance(value: Reading) {
 }
 
 export function useOutlook(enabled: boolean, origin = false) {
-  const [data, setData] = useState<Forecast | null>(null);
+  const { weather } = useStudyMemory();
+  const key = origin ? 'weather/origin' : 'weather';
+  const [data, setData] = useState<Forecast | null>(
+    () => weather.peek(key) ?? null,
+  );
   useEffect(() => {
     if (!enabled) return;
-    const controller = new AbortController();
+    let active = true;
     let next = 0;
+    let timer: number | undefined;
+    function schedule() {
+      clearTimeout(timer);
+      if (!active || document.hidden || !navigator.onLine) return;
+      timer = window.setTimeout(load, Math.max(0, next - Date.now()));
+    }
     async function load() {
-      if (document.hidden || Date.now() < next) return;
+      if (!active || document.hidden || !navigator.onLine) return;
       next = Date.now() + 300000;
       try {
-        const result = await api<Forecast | null>(
-          origin ? 'weather/origin' : 'weather',
-          undefined,
-          controller.signal,
+        const result = await weather.read(key, (signal) =>
+          api<Forecast | null>(key, undefined, signal),
         );
-        if (result && !controller.signal.aborted) {
+        if (result && active) {
           setData(result);
-          next = Math.max(next, Date.parse(result.updated) + 1800000);
+          next = Math.max(next, (Date.parse(result.updated) || 0) + 1800000);
         }
       } catch {
-        /* Keep the timer usable offline. */
+        /* The schedule still works without a forecast. */
       }
+      schedule();
     }
-    load();
-    const timer = window.setInterval(load, 60000);
-    document.addEventListener('visibilitychange', load);
+    schedule();
+    window.addEventListener('online', schedule);
+    document.addEventListener('visibilitychange', schedule);
     return () => {
-      controller.abort();
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', load);
+      active = false;
+      clearTimeout(timer);
+      window.removeEventListener('online', schedule);
+      document.removeEventListener('visibilitychange', schedule);
     };
-  }, [enabled, origin]);
+  }, [enabled, key, weather]);
   return enabled && !!data?.place === origin ? data : null;
 }
 export function Weather({

@@ -3,6 +3,7 @@ import { DatePicker } from '../ui/DatePicker';
 import { TimeField } from './TimeField';
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
+import { useStudyMemory, studyKey } from './studyMemory';
 import { api, type Desk, type Placement } from './client';
 import { Sheet } from './Sheet';
 import './semester.css';
@@ -345,6 +346,8 @@ export function Advice({
   d: Desk;
   ask: (question: string) => void;
 }) {
+  const { brief } = useStudyMemory();
+  const revision = studyKey(d);
   const [text, set] = useState('');
   const key = 'nyx.brief.' + d.username;
   const [hidden, hide] = useState(() => {
@@ -360,19 +363,24 @@ export function Advice({
   );
   useEffect(() => {
     if (hidden) return;
-    const c = new AbortController();
-    set('');
-    void api<{ text: string }>(
-      'ai/advice',
-      { username: d.username, day: d.today },
-      c.signal,
-    )
+    let active = true;
+    set(brief.peek(revision)?.text ?? '');
+    void brief
+      .read(revision, (signal) =>
+        api<{ text: string }>(
+          'ai/advice',
+          { username: d.username, day: d.today },
+          signal,
+        ),
+      )
       .then((result) => {
-        if (!c.signal.aborted) set(result.text);
+        if (active) set(result.text);
       })
       .catch(() => {});
-    return () => c.abort();
-  }, [d, hidden]);
+    return () => {
+      active = false;
+    };
+  }, [revision, brief, hidden]);
   if (!text || hidden) return null;
   function dismiss() {
     hide(true);

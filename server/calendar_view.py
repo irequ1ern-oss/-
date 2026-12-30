@@ -26,14 +26,17 @@ def get_revision(user=Depends(current)):
 
 
 @router.get("/study/calendar")
-def calendar_period(start: date, end: date, user=Depends(current)):
+def calendar_period(start: date, end: date, user=Depends(current), include_slots: bool = False):
     days = (end - start).days + 1
+    if include_slots and days > 7:
+        raise HTTPException(422, "Для офлайн-копии выбери до семи дней")
     if not 1 <= days <= 42:
         raise HTTPException(422, "Выбери период от одного до 42 дней")
     now = school_now()
     today, clock = now.date(), now.strftime("%H:%M")
     catch_up(user, today)
     with transaction() as db:
+        revision = calendar_revision(db)
         catalog = subjects(db)
         plan = semester.placement(db, user["id"]) if semester.enabled() else None
         overrides = {row["date"]: json.loads(row["body"]) for row in db.execute(
@@ -47,7 +50,7 @@ def calendar_period(start: date, end: date, user=Depends(current)):
             (user["id"], str(start), str(end)),
         ):
             mark = json.loads(row["body"])
-            marks[mark["date"], mark["start"], mark["end"], mark["subject"]] = (mark["status"], row["automatic"])
+            marks[mark["date"], mark["start"], mark["end"], mark["subject"]] = (mark["status"], row["automatic"], mark.get("minutes_present"))
     result = []
     for day in day_range(start, days):
         key = str(day)
@@ -62,7 +65,7 @@ def calendar_period(start: date, end: date, user=Depends(current)):
         for slot in items:
             value = marks.get((key, slot["start"], slot["end"], slot["subject"]))
             if value:
-                status, automatic = value
+                status, automatic, _ = value
                 counts[status if status in ("absent", "excused") else "present"] += 1
                 counts["automatic"] += automatic
             elif tracked and slot in ended:
@@ -76,7 +79,18 @@ def calendar_period(start: date, end: date, user=Depends(current)):
             "end": items[-1]["end"] if items else None,
             "subjects": list(dict.fromkeys(l["title"] for l in items)),
         })
-    return {"days": result, "since": user["attendance_from"], "as_of": now.isoformat(timespec="minutes")}
+        if include_slots:
+            # Offline packs project only the matching scheduled lessons. No notes,
+            # account records or orphaned marks from a superseded timetable.
+            slots = []
+            for slot in items:
+                value = marks.get((key, slot["start"], slot["end"], slot["subject"]))
+                slots.append(dict(slot, status=value[0] if value else None,
+                                  automatic=bool(value and value[1]),
+                                  minutes_present=value[2] if value else None))
+            result[-1]["slots"] = slots
+    return {"days": result, "since": user["attendance_from"], "as_of": now.isoformat(timespec="minutes"),
+            "username": user["username"], "revision": revision, "today": str(today)}
 
 
 @router.get("/study/outlook")

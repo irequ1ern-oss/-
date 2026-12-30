@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
-import { moscowClock, weekdayIndex } from '../core/time';
-import { api, type Desk } from './client';
+import { useClock } from './useClock';
+import { useStudyMemory, studyKey, ScheduleChanged } from './studyMemory';
+import { weekdayIndex } from '../core/time';
+import type { Desk } from './client';
 import {
   recoveryPath,
   planLessons,
@@ -42,57 +44,49 @@ const emptyLabel = (day: CalendarDay, today: string) => {
 };
 
 export function useOutlook(d: Desk, enabled: boolean) {
+  const memory = useStudyMemory();
+  const { week } = memory;
   const [attempt, retry] = useState(0);
-  const [state, set] = useState<{
+  const key = studyKey(d);
+  const [result, set] = useState<{
+    key: string;
     data?: Horizon;
     error?: string;
     stale?: boolean;
-  }>({});
-  const [tick, clock] = useState(() => moscowClock());
+  }>();
+  const tick = useClock();
+  const state = result?.key === key ? result : undefined;
+  const data = week.peek(key) ?? state?.data;
   useEffect(() => {
     if (!enabled) return;
-    const refresh = () => clock(moscowClock());
-    refresh();
-    const timer = setInterval(refresh, 30000);
-    document.addEventListener('visibilitychange', refresh);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', refresh);
-    };
+    const online = () => retry((x) => x + 1);
+    window.addEventListener('online', online);
+    return () => window.removeEventListener('online', online);
   }, [enabled]);
   useEffect(() => {
     if (!enabled) return;
-    const controller = new AbortController();
-    set({});
-    api<Horizon>('study/outlook', undefined, controller.signal)
-      .then((result) => {
-        if (controller.signal.aborted) return;
-        if (result.username !== d.username) {
-          window.dispatchEvent(new Event('session-ended'));
-          return;
-        }
-        if (
-          result.today !== d.today ||
-          (d.calendar_revision && result.revision !== d.calendar_revision)
-        ) {
-          set({
-            error: 'Расписание изменилось. Обнови данные перед расчётом.',
-            stale: true,
-          });
-        } else set({ data: result });
+    let active = true;
+    if (!week.peek(key)) set(undefined);
+    memory
+      .outlook(d)
+      .then((data) => {
+        if (active) set({ key, data });
       })
-      .catch(() => {
-        if (!controller.signal.aborted)
-          set({ error: 'Не получилось загрузить расписание.' });
+      .catch((e: unknown) => {
+        if (active)
+          set({
+            key,
+            stale: e instanceof ScheduleChanged,
+            error:
+              e instanceof ScheduleChanged
+                ? e.message
+                : 'Не получилось загрузить расписание.',
+          });
       });
-    return () => controller.abort();
-  }, [attempt, d.username, d.calendar_revision, d.today, enabled]);
-  const data =
-    state.data?.username === d.username &&
-    state.data.today === d.today &&
-    state.data.revision === d.calendar_revision
-      ? state.data
-      : undefined;
+    return () => {
+      active = false;
+    };
+  }, [attempt, key, enabled, memory]);
   const all = useMemo(
     () =>
       planLessons(

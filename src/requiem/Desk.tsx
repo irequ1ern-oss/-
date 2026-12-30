@@ -5,7 +5,7 @@ import { DayMarks } from './DayMarks';
 import { useDateSwipe } from './motion';
 import { commute, practiceRoute, showJourney } from './Commute';
 import { HomeJourney } from './HomeJourney';
-import { MiniAttendance } from './Statistics';
+import { MiniAttendance } from './MiniAttendance';
 import { AttendanceFacts } from './AttendanceFacts';
 import { changeLabel, ChangeNote, Substitutions } from './Substitutions';
 import { EventCover, EventList } from './StudyEvents';

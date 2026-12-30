@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from typing import Any, Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from pydantic import Field, ValidationError
 
 from .substitutions import bulletin, changed_week
@@ -352,7 +352,8 @@ def next_exam(db, today):
 
 
 @router.get("/workspace")
-def workspace(day: date | None = None, user=Depends(current), schema_revision: str | None = None):
+def workspace(day: date | None = None, user=Depends(current), schema_revision: str | None = None,
+              x_nyx_records: str | None = Header(default=None)):
     today = school_now().date()
     catch_up(user, today)
     day = day or today
@@ -389,6 +390,11 @@ def workspace(day: date | None = None, user=Depends(current), schema_revision: s
             if row["kind"] == "attendance" and not row.get("schedule_conflict"):
                 mark = row["data"]
                 row["credit"] = attendance_units(mark, rules.get(mark["subject"], {}))
+        # Signify exact row equality, including deletions, automatic marks, calendar
+        # conflicts and recalculated credit. Never reuse another account's snapshot.
+        records_revision = hashlib.sha256(json.dumps(
+            [user["id"], user["username"], rows], ensure_ascii=False, separators=(",", ":")
+        ).encode()).hexdigest()
         info = lesson_details(db, g, ls, stats, day, today)
         tasks = recovery(g, today)
         plans = optimize(g, day, ls, strategy)
@@ -399,7 +405,8 @@ def workspace(day: date | None = None, user=Depends(current), schema_revision: s
             calendar_revision=calendar_revision(db),
             date=str(day),
             today=str(today),
-            records=rows,
+            records_revision=records_revision,
+            records=None if x_nyx_records == records_revision else rows,
             transit_feed=bool(personal_rail.feed_url(user)),
             photo_days=[r[0] for r in db.execute("SELECT day FROM shift_photos WHERE user_id=?", (user["id"],))],
             subjects=catalog,

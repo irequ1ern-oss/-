@@ -5,7 +5,7 @@ import { haptic } from '../ui/haptics';
 import { staticMotion } from './motion';
 import { clean, directoryData } from './directoryData';
 import type { DirectoryView } from './Directory';
-import { useMemo, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/iconData';
 import { Sheet } from './Sheet';
@@ -144,10 +144,21 @@ export function Dock({
     velocity: number;
     moving: boolean;
     tick: number;
+    painted: number;
+    frame?: number;
     snap: boolean;
   } | null>(null);
   const suppress = useRef(false);
+  useLayoutEffect(
+    () => () => {
+      if (gesture.current?.frame !== undefined)
+        cancelAnimationFrame(gesture.current.frame);
+    },
+    [],
+  );
   function reset(node: HTMLElement) {
+    if (gesture.current?.frame !== undefined)
+      cancelAnimationFrame(gesture.current.frame);
     gesture.current = null;
     node.removeAttribute('data-slide');
     node.style.removeProperty('--slide');
@@ -166,7 +177,7 @@ export function Dock({
       g.snap || e.timeStamp - g.time > 85 ? 0 : g.velocity,
     );
     if (primary[next] !== selected) {
-      if (next !== g.tick) haptic();
+      if (next !== g.painted) haptic();
       navigate(primary[next]);
     }
   }
@@ -191,6 +202,7 @@ export function Dock({
           velocity: 0,
           moving: false,
           tick: index,
+          painted: index,
           snap: staticMotion(el),
         };
       }}
@@ -211,13 +223,19 @@ export function Dock({
         g.velocity = (value - g.last) / Math.max(1, e.timeStamp - g.time);
         g.time = e.timeStamp;
         g.last = value;
-        node.style.setProperty('--slide', String(g.snap ? tick : value));
-        if (tick !== g.tick) {
-          node.querySelector('[data-point]')?.removeAttribute('data-point');
-          node.children[tick]?.setAttribute('data-point', '');
-          g.tick = tick;
-          haptic();
-        }
+        g.tick = tick;
+        if (g.frame === undefined)
+          g.frame = requestAnimationFrame(() => {
+            g.frame = undefined;
+            if (gesture.current !== g) return;
+            node.style.setProperty('--slide', String(g.snap ? g.tick : g.last));
+            if (g.tick !== g.painted) {
+              node.children[g.painted]?.removeAttribute('data-point');
+              node.children[g.tick]?.setAttribute('data-point', '');
+              g.painted = g.tick;
+              haptic();
+            }
+          });
       }}
       onLostPointerCapture={(e) => {
         if (e.target === e.currentTarget && gesture.current?.moving) finish(e);

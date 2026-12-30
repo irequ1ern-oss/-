@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { addDays, weekdayIndex } from '../core/time';
 import { Icon } from '../ui/Icon';
 import { api, type Desk } from './client';
@@ -10,24 +10,27 @@ import { metrics, monthStats, type Metric, type Day } from './journal';
 const pct = (value: number | null) =>
   value === null ? '—' : value.toLocaleString('ru-RU') + '%';
 const numberOfDay = (date: string) => Number(date.slice(-2));
-interface Period {
-  days: Day[];
-  since: string | null;
-}
+import {
+  useStudyMemory,
+  studyKey,
+  matchStudy,
+  type Month,
+} from './studyMemory';
 const weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 function moveMonth(date: string, by: number) {
   const d = new Date(date.slice(0, 7) + '-01T12:00:00Z');
   d.setUTCMonth(d.getUTCMonth() + by);
   return d.toISOString().slice(0, 10);
 }
+const spokenDate = new Intl.DateTimeFormat('ru-RU', {
+  day: 'numeric',
+  month: 'long',
+  weekday: 'long',
+  timeZone: 'UTC',
+});
 function dayLabel(d: Day) {
   return [
-    new Date(d.date + 'T12:00:00Z').toLocaleDateString('ru-RU', {
-      day: 'numeric',
-      month: 'long',
-      weekday: 'long',
-      timeZone: 'UTC',
-    }),
+    spokenDate.format(new Date(d.date + 'T12:00:00Z')),
     d.events?.length
       ? d.events.map((e) => [e.when || e.start, e.title].join(' ')).join('. ')
       : d.state === 'break'
@@ -91,7 +94,8 @@ export function StudyCalendar({
   select: (d: string) => void;
   analytics: () => void;
 }) {
-  const [result, show] = useState<Period | null>(null);
+  const { month } = useStudyMemory();
+  const [result, show] = useState<Month | null>(null);
   const [error, fail] = useState('');
   const [details, expand] = useState(false);
   const [filter, setFilter] = useState<Metric | null>(null);
@@ -100,7 +104,9 @@ export function StudyCalendar({
   const touch = useRef<{ x: number; y: number } | null>(null);
   const start = date.slice(0, 7) + '-01';
   const end = addDays(moveMonth(start, 1), -1);
-  const period = result?.days[0]?.date === start ? result : null;
+  const key = desk ? studyKey(desk, start) : '';
+  const period =
+    month.peek(key) ?? (result?.days[0]?.date === start ? result : null);
   const visits =
     desk?.records.filter(
       (r) => r.kind === 'shift_log' && r.id >= start && r.id <= end,
@@ -120,34 +126,45 @@ export function StudyCalendar({
     if (period && filter && !matches.length) setFilter(null);
   }, [period, filter, matches.length]);
   const current = period?.days.find((day) => day.date === date);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!desk || desk.date !== date) return;
-    const controller = new AbortController();
+    let active = true;
     fail('');
-    api<Period>(
-      'study/calendar?start=' + start + '&end=' + end,
-      undefined,
-      controller.signal,
-    )
+    month
+      .read(key, async (signal) =>
+        matchStudy(
+          desk,
+          await api<Month>(
+            'study/calendar?start=' + start + '&end=' + end,
+            undefined,
+            signal,
+          ),
+        ),
+      )
       .then((p) => {
-        if (!controller.signal.aborted) show(p);
+        if (active) show(p);
       })
       .catch((e: Error) => {
-        if (!controller.signal.aborted) fail(e.message);
+        if (active) fail(e.message);
       });
-    return () => controller.abort();
-  }, [start, end, desk, date, retry]);
+    return () => {
+      active = false;
+    };
+  }, [start, end, desk, date, retry, key, month]);
   useEffect(() => {
     const refresh = () => {
-      if (!document.hidden) reload((n) => n + 1);
+      if (!document.hidden && navigator.onLine && !month.peek(key))
+        reload((n) => n + 1);
     };
     const timer = window.setInterval(refresh, 60000);
+    window.addEventListener('online', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => {
       clearInterval(timer);
+      window.removeEventListener('online', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, []);
+  }, [month, key]);
   const turn = (by: number) => {
     const target = moveMonth(start, by);
     select(today.slice(0, 7) === target.slice(0, 7) ? today : target);

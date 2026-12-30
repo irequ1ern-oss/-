@@ -1,3 +1,4 @@
+import { addDays } from '../core/time';
 import { dayTrips } from './railPlan';
 import { api, type Change, type Desk, type Identity } from './client';
 const STORAGE = 'requiem.offline.v1';
@@ -6,7 +7,45 @@ interface Box {
   iv: string;
   cipher: string;
 }
+export type OfflineDay = {
+  date: string;
+  state?: string;
+  events: NonNullable<Desk['events']>;
+  slots: (Desk['lessons'][number] & {
+    status: 'absent' | 'partial' | 'present' | 'late' | 'excused' | null;
+    automatic: boolean;
+    minutes_present: number | null;
+  })[];
+};
+// Only an explicit save/sync adds journal data to the existing protected copy.
+export async function savedWeek(u: Identity, d: Desk): Promise<OfflineDay[]> {
+  if (u.username !== d.username) throw Error('Аккаунт изменился');
+  const data = await api<{
+    username: string;
+    revision: string;
+    days: OfflineDay[];
+  }>(
+    'study/calendar?start=' +
+      d.date +
+      '&end=' +
+      addDays(d.date, 6) +
+      '&include_slots=true',
+  );
+  if (
+    data.username !== u.username ||
+    data.revision !== d.calendar_revision ||
+    data.days.length !== 7 ||
+    data.days.some(
+      (item, index) =>
+        item.date !== addDays(d.date, index) || !Array.isArray(item.slots),
+    )
+  )
+    throw Error('Данные изменились. Обнови расписание и повтори сохранение.');
+  return data.days;
+}
+
 export interface Snapshot {
+  week?: OfflineDay[];
   user: string;
   at: string;
   day: string;
@@ -87,25 +126,41 @@ async function commit(ctx: Opened, next: Snapshot) {
   ctx.box = box;
   changed();
 }
-function snapshot(u: Identity, d: Desk, drafts: Change[]): Snapshot {
+function snapshot(
+  u: Identity,
+  d: Desk,
+  drafts: Change[],
+  week?: OfflineDay[],
+): Snapshot {
+  if (d.username !== u.username) throw Error('Копия другого аккаунта');
   return {
     user: u.username,
     at: new Date().toISOString(),
     day: d.date,
+    week,
     lessons: d.lessons,
     tasks: d.tasks,
-    trips: !d.personal_rail && d.records.some(r=>r.kind==='commute' && r.data.mode==='duration')
-      ? []
-      : dayTrips(d).sort((a, b) => String(a.data.departure).localeCompare(String(b.data.departure))),
+    trips:
+      !d.personal_rail &&
+      d.records.some((r) => r.kind === 'commute' && r.data.mode === 'duration')
+        ? []
+        : dayTrips(d).sort((a, b) =>
+            String(a.data.departure).localeCompare(String(b.data.departure)),
+          ),
     drafts,
   };
 }
-export async function createVault(pw: string, u: Identity, d: Desk) {
+export async function createVault(
+  pw: string,
+  u: Identity,
+  d: Desk,
+  week?: OfflineDay[],
+) {
   if (pw.length < 12)
     throw Error('Для офлайн-копии нужна фраза длиной от 12 символов');
   if (hasVault()) throw Error('На устройстве уже есть офлайн-копия');
   const salt = crypto.getRandomValues(new Uint8Array(16));
-  const next = snapshot(u, d, []);
+  const next = snapshot(u, d, [], week);
   const ctx = {
     key: await derive(pw, salt),
     salt: base(salt),
@@ -135,9 +190,9 @@ export async function unlock(pw: string) {
     throw Error('Не удалось открыть копию. Проверь фразу.');
   }
 }
-export async function snapshotDesk(u: Identity, d: Desk) {
+export async function snapshotDesk(u: Identity, d: Desk, week?: OfflineDay[]) {
   if (open?.snapshot.user === u.username && d.username === u.username)
-    await commit(open, snapshot(u, d, open.snapshot.drafts));
+    await commit(open, snapshot(u, d, open.snapshot.drafts, week));
 }
 export async function writeDraft(change: Change) {
   if (!open) throw Error('Сначала открой копию');

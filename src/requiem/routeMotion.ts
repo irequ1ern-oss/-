@@ -78,6 +78,17 @@ export function useRouteMotion(page: string) {
           ? '.nt-tile[data-tool="' + mark.key + '"] .nt-label'
           : '.ny-subhead .page-title',
       );
+    // Collect geometry before starting any animation. Interleaving reads and
+    // writes forces layout repeatedly during a route change on mobile.
+    const blocks = Array.from(body.children)
+      .filter(
+        (el): el is HTMLElement =>
+          el instanceof HTMLElement &&
+          !el.matches('.rq-top,dialog,script') &&
+          !(el.contains(target) && page !== 'tools'),
+      )
+      .slice(0, 8)
+      .map((el) => ({ el, rect: el.getBoundingClientRect() }));
     if (target && mark && page !== 'tools') {
       const now = target.getBoundingClientRect();
       const dx = mark.rect.left - now.left,
@@ -100,16 +111,7 @@ export function useRouteMotion(page: string) {
       }
     }
     const distance = direction * Math.min(innerWidth * 0.073, 38);
-    const blocks = Array.from(body.children).filter(
-      (el) => !el.matches('.rq-top,dialog,script'),
-    );
-    for (const el of blocks.slice(0, 8)) {
-      if (
-        !(el instanceof HTMLElement) ||
-        (el.contains(target) && page !== 'tools')
-      )
-        continue;
-      const rect = el.getBoundingClientRect();
+    for (const { el, rect } of blocks) {
       if (rect.height === 0 || rect.top > innerHeight || rect.bottom < 0)
         continue;
       const into = mark && page !== 'tools';

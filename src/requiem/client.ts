@@ -159,6 +159,7 @@ export interface Desk {
   achievements?: Record<string, {value:number; goal:number; earned:string | null; subject:string|null}>;
   ai_models?: {provider:string; model:string}[];
   calendar_revision?: string;
+  records_revision?: string;
   username: string;
   date: string;
   today: string;
@@ -177,6 +178,17 @@ export interface Desk {
   strategies: string[];
   schemas: Record<string, Schema>;
 }
+export type WorkspaceRead = Omit<Desk,'schemas'|'records'> & {
+  records: Desk['records']|null;
+  schema_revision?: string;
+  schemas: Desk['schemas']|null;
+};
+export type InitialRead = { current: {
+  user:string;
+  day:string;
+  data:Promise<WorkspaceRead|null>;
+} | null };
+
 export class ApiError extends Error {
   constructor(readonly status:number, message:string) {super(message);}
 }
@@ -184,6 +196,7 @@ export async function apiResponse(
   path: string,
   body?: unknown,
   signal?: AbortSignal,
+  revision?: string,
 ): Promise<Response> {
   let r: Response;
   try {
@@ -192,7 +205,8 @@ export async function apiResponse(
       cache: 'no-store',
       signal,
       method: body === undefined ? 'GET' : 'POST',
-      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+      headers: body !== undefined ? { 'Content-Type': 'application/json' }
+        : revision && path.startsWith('workspace?') ? {'X-Nyx-Records':revision} : {},
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch (error) {
@@ -217,6 +231,7 @@ export async function api<T>(
   path: string,
   body?: unknown,
   signal?: AbortSignal,
+  revision?: string,
 ): Promise<T> {
   // Bound JSON requests through body consumption. The AI stream has its own lifecycle.
   const controller = new AbortController();
@@ -225,7 +240,7 @@ export async function api<T>(
   else signal?.addEventListener('abort', cancel, { once: true });
   const timer = setTimeout(cancel, body === undefined ? 20000 : 45000);
   try {
-    const response = await apiResponse(path, body, controller.signal);
+    const response = await apiResponse(path, body, controller.signal, revision);
     return await response.json();
   } catch (error) {
     if (controller.signal.aborted && !signal?.aborted)

@@ -1,7 +1,20 @@
 import { render } from 'preact';
 import { lazy, Suspense } from 'preact/compat';
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { api, ApiError, type Identity } from './client';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'preact/hooks';
+import { moscowClock } from '../core/time';
+import {
+  api,
+  ApiError,
+  type Identity,
+  type InitialRead,
+  type WorkspaceRead,
+} from './client';
 import { Gateway } from './Gateway';
 import { Core } from './Core';
 import { Password } from './Password';
@@ -93,6 +106,28 @@ function Root() {
       document.removeEventListener('visibilitychange', visibility);
     };
   }, [restore]);
+  // Start the authenticated day read while the account view downloads.
+  // Never run ahead of offline draft reconciliation or a password change.
+  const first: InitialRead = useRef(null);
+  const owner = user && !user.must_change ? user.username : null;
+  useLayoutEffect(() => {
+    if (!owner || opened()?.drafts.length) return;
+    const c = new AbortController();
+    const day = moscowClock().date;
+    first.current = {
+      user: owner,
+      day,
+      data: api<WorkspaceRead>(
+        'workspace?day=' + day,
+        undefined,
+        c.signal,
+      ).catch(() => null),
+    };
+    return () => {
+      c.abort();
+      first.current = null;
+    };
+  }, [owner]);
   if (user === undefined)
     return (
       <div class="gate-loading" role="status">
@@ -143,7 +178,7 @@ function Root() {
         </div>
       )}
       <Suspense fallback={<Loading />}>
-        <Account key={user.username} u={user} logout={logout} />
+        <Account key={user.username} u={user} logout={logout} first={first} />
       </Suspense>
     </>
   );

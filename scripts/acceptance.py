@@ -688,6 +688,11 @@ def check(page, context, origin, database):
     expect(stats.locator(".wk-days button")).to_have_count(7)
     stats.get_by_role("button", name="Следующие семь дней", exact=True).click()
     expect(stats.get_by_role("button", name="Предыдущие семь дней")).to_be_enabled()
+    # Switching dock tabs must keep the actual week, including its loaded data.
+    nav.get_by_role("button", name="Журнал",exact=True).click()
+    expect(page.locator(".calendar-body")).to_be_visible()
+    nav.get_by_role("button", name="Аналитика", exact=True).click()
+    expect(stats.get_by_role("button", name="Предыдущие семь дней")).to_be_enabled()
     stats.get_by_role("button", name="Оценки", exact=True).click()
     stats.locator(".gp-honors").click()
     diploma = page.get_by_role("dialog", name="Диплом с отличием")
@@ -1031,6 +1036,13 @@ def check(page, context, origin, database):
     page.reload(wait_until="domcontentloaded")
     page.get_by_label("Фраза офлайн-доступа").fill(phrase)
     page.get_by_role("button", name="Открыть сохранённую копию").click()
+    saved_days = page.locator(".off-days button")
+    expect(saved_days).to_have_count(7)
+    saved_days.last.click()
+    expect(saved_days.last).to_have_attribute("aria-pressed", "true")
+    saved_days.first.click()
+    expect(page.locator(".off-sheet h3")).to_contain_text(saved_days.first.get_attribute("aria-label"))
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.get_by_label("Задача в офлайн-черновики").fill(
         "Уникальная задача для проверки"
     )

@@ -127,6 +127,8 @@ export function useDateSwipe(
     at: number;
     active: boolean;
     motion: boolean;
+    frame?: number;
+    offset?: number;
   } | null>(null);
   const old = useRef(rendered);
   const root = useRef<HTMLDivElement>(null);
@@ -146,7 +148,16 @@ export function useDateSwipe(
     }
     old.current = rendered;
   }, [rendered]);
+  useLayoutEffect(
+    () => () => {
+      if (drag.current?.frame !== undefined)
+        cancelAnimationFrame(drag.current.frame);
+    },
+    [],
+  );
   function reset() {
+    if (drag.current?.frame !== undefined)
+      cancelAnimationFrame(drag.current.frame);
     drag.current = null;
     const el = root.current;
     if (el) {
@@ -191,11 +202,14 @@ export function useDateSwipe(
         g.active = true;
       }
       if (g.motion) {
-        el.dataset.moving = 'true';
-        el.style.setProperty(
-          '--offset',
-          Math.sign(dx) * Math.min(60, Math.abs(dx) * 0.39) + 'px',
-        );
+        g.offset = Math.sign(dx) * Math.min(60, Math.abs(dx) * 0.39);
+        if (g.frame === undefined)
+          g.frame = requestAnimationFrame(() => {
+            g.frame = undefined;
+            if (drag.current !== g) return;
+            if (!el.hasAttribute('data-moving')) el.dataset.moving = 'true';
+            el.style.setProperty('--offset', g.offset + 'px');
+          });
       }
     },
     onPointerUp(e: PointerEvent) {

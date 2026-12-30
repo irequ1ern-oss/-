@@ -219,8 +219,13 @@ class ClosedAccessTests(unittest.TestCase):
         self.assertEqual(at(lesson["start"])["completed"], 0)
         self.assertEqual(at(lesson["end"])["marked"], 1)
         self.assertEqual(at(lesson["end"])["completed"], 1)
+        self.assertNotIn("slots",at(lesson["end"]))
+        pack = url + "&include_slots=true"
+        self.assertEqual(self.client.get("/api/study/calendar?start=2026-01-01&end=2026-01-08&include_slots=true").status_code,422)
+        self.assertEqual(self.client.get(pack).json()["days"][0]["slots"][0]["status"], "absent")
         self.login("participant")
         self.assertEqual(at(lesson["end"])["marked"], 0)
+        self.assertIsNone(self.client.get(pack).json()["days"][0]["slots"][0]["status"])
         self.login("operator")
         self.assertEqual(self.client.post("/api/calendar", json=dict(day=DAY, version=0, lessons=[], reason="fixture")).status_code, 200)
         cancelled = at("23:59")
@@ -402,6 +407,33 @@ class ClosedAccessTests(unittest.TestCase):
         self.assertIsNone(cached["schemas"])
         updated = self.client.get("/api/workspace?schema_revision=old").json()
         self.assertEqual(updated["schemas"], first["schemas"])
+
+    def test_day_reuses_only_unchanged_private_records(self):
+        self.login("participant")
+        first = self.client.get('/api/workspace?day=2020-11-25').json()
+        token = {"X-Nyx-Records": first["records_revision"]}
+        url = "/api/workspace?day=2020-11-26"
+        result = self.client.get(url, headers=token)
+        self.assertIn("no-store", result.headers["cache-control"])
+        self.assertIsNone(result.json()["records"])
+        self.assertEqual(result.json()["date"], "2020-11-26")
+        self.assertEqual(result.json()["lessons"], self.client.get(url).json()["lessons"])
+        self.assertIsInstance(self.client.get(url).json()["records"], list)
+        self.login("operator")
+        self.assertIsInstance(self.client.get(url, headers=token).json()["records"], list)
+        self.login("participant")
+        for version, data in enumerate([{"title": "Семинар", "due": DAY}, {"title": "Сдать чертёж", "due": DAY}, None]):
+            change = dict(kind="task", id="test_revision", version=version, data=data)
+            self.assertEqual(self.client.post("/api/changes", json={"changes": [change]}).status_code, 200)
+            result = self.client.get(url, headers=token).json()
+            self.assertIsInstance(result["records"], list)
+            self.assertNotEqual(token["X-Nyx-Records"], result["records_revision"])
+            token = {"X-Nyx-Records": result["records_revision"]}
+            self.assertIsNone(self.client.get(url, headers=token).json()["records"])
+        period = self.client.get("/api/study/calendar?start=" + DAY + "&end=" + DAY).json()
+        self.assertEqual(period["username"], "participant")
+        self.assertEqual(period["revision"], result["calendar_revision"])
+        self.assertEqual(period["today"], result["today"])
 
     def test_backup_restores_records_on_fresh_database(self):
         from .manage import main

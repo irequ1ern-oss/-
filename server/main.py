@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.exceptions import RequestValidationError
 
 from . import auth, workspace, assistant, feed, oracle, push, resources, extras, accounts, calendar_view, schedule_edits
@@ -103,6 +104,9 @@ async def boundary(request: Request, call_next):
     result.headers["X-Frame-Options"] = "DENY"
     if api or request.url.path.startswith("/account"):
         result.headers["Cache-Control"] = "no-store"
+    elif request.url.path.startswith("/assets/") and result.status_code in (200, 304):
+        # Vite fingerprints this directory. The HTML, worker and API remain uncached.
+        result.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     if request.url.path.startswith("/account"):
         result.headers["Content-Security-Policy"] = (
             "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
@@ -128,7 +132,10 @@ def account():
 def mount_static():
     app.mount(
         "/",
-        StaticFiles(directory=ROOT / "dist", html=True, check_dir=False),
+        GZipMiddleware(
+            StaticFiles(directory=ROOT / "dist", html=True, check_dir=False),
+            minimum_size=768, compresslevel=5,
+        ),
         name="application",
     )
 

@@ -1,5 +1,5 @@
 import { SubjectGoals } from './SubjectGoals';
-import { useMemo, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useState } from 'preact/hooks';
 import {
   creditOf,
   creditScore,
@@ -25,15 +25,7 @@ import {
 import { GradeProgress } from './GradeProgress';
 import './outlook.css';
 
-const fmt = (n: number) =>
-  n.toLocaleString('ru-RU', { maximumFractionDigits: 1 });
-const pct = (n: number | null) => (n === null ? '—' : fmt(n) + '%');
-const dateLabel = (d: string) =>
-  new Date(d + 'T12:00Z').toLocaleDateString('ru-RU', {
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'UTC',
-  });
+import { dateLabel, pct, fmt } from './MiniAttendance';
 const statuses = {
   present: 'Был весь урок',
   absent: 'Пропуски',
@@ -596,44 +588,6 @@ function attendanceRows(records: Entry[], start: string, end: string) {
       ),
     );
 }
-export function MiniAttendance({
-  d,
-  length,
-  stats,
-}: {
-  d: Desk;
-  length: number | 'month' | 'term';
-  stats: () => void;
-}) {
-  const { start, current, end } = useMemo(() => {
-    const data = studyPeriod(d, length);
-    return studyInsights(data.records, data.end, data.days);
-  }, [d, length]);
-  const rate = current.score.rate;
-  return (
-    <button
-      class="ny-pulse"
-      onClick={stats}
-      data-attendance={attendanceTone(rate)}
-    >
-      <span>
-        Посещаемость
-        <small>
-          {dateLabel(start)} — {dateLabel(end)}
-        </small>
-      </span>
-      <strong>{rate === null ? 'Нет данных' : pct(rate)}</strong>
-      <Icon name="caret-right" size={17} />
-      {rate !== null && (
-        <span class="ny-meter" aria-hidden="true">
-          <i style={{ transform: 'scaleX(' + rate / 100 + ')' }} />
-          <b style={{ left: defaultTarget + '%' }} />
-        </span>
-      )}
-    </button>
-  );
-}
-
 type Filter =
   | { kind: 'status'; key: keyof Counts }
   | { kind: 'subject'; id: string }
@@ -659,6 +613,7 @@ export function Statistics({
   choose,
   editSubject,
   initial,
+  remember,
   journal: visit,
   draft,
   reload,
@@ -669,6 +624,7 @@ export function Statistics({
   choose: (n: number | 'month' | 'term') => void;
   editSubject: (id: string) => void;
   initial?: Review;
+  remember: { current: Review | undefined };
   draft: { current: { key: string; skip: Set<string> } | null };
   reload: () => Promise<void>;
   addGrade: () => void;
@@ -711,6 +667,18 @@ export function Statistics({
   const [missed, setMissed] = useState(initial?.missed ?? false);
   const [filter, show] = useState<Filter | null>(initial?.filter ?? null);
   const [goals, showGoals] = useState<Review['goals']>(initial?.goals ?? null);
+  useLayoutEffect(() => {
+    // Dock navigation remembers the chart or week, never an open sheet.
+    remember.current = {
+      length,
+      group,
+      grades,
+      week: weekly ? selection : undefined,
+      picked,
+      missed,
+      filter: null,
+    };
+  }, [remember, length, group, grades, weekly, selection, picked, missed]);
   const journal = (
     when?: string,
     start?: string,
@@ -765,13 +733,20 @@ export function Statistics({
     }),
     [teachers, rows],
   );
-  const entries = d.records.filter(
-    (r) =>
-      r.kind === 'grade' &&
-      String(r.data.date) >= start &&
-      String(r.data.date) <= end,
+  const entries = useMemo(
+    () =>
+      d.records.filter(
+        (r) =>
+          r.kind === 'grade' &&
+          String(r.data.date) >= start &&
+          String(r.data.date) <= end,
+      ),
+    [d.records, start, end],
   );
-  const targets = new Map(d.stats.map((stat) => [stat.subject, stat.target]));
+  const targets = useMemo(
+    () => new Map(d.stats.map((stat) => [stat.subject, stat.target])),
+    [d.stats],
+  );
   // Resolve a restored filter against the latest marks, including edits in the journal.
   function resolve(f: Filter): Detail | null {
     if (f.kind === 'status')
