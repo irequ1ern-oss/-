@@ -1,3 +1,4 @@
+import { useSwipe } from '../ui/swipe';
 import { ArchiveList } from './RecordList';
 import { TimeField } from './TimeField';
 import { Icon } from '../ui/Icon';
@@ -49,6 +50,7 @@ export function Transit({
   const { toCollege, home } = departures(d, clock);
   const placement = d.semester?.status === 'practice';
   const previous = view.current?.day === d.date ? view.current : null;
+  const swipe = useSwipe();
   const [picked, choose] = useState<Way | undefined>(previous?.way);
   const first = firstExam(d)?.start ?? d.lessons[0]?.start;
   const way =
@@ -192,7 +194,7 @@ export function Transit({
           )}
           {personal && (
             <>
-              <div class="sp-switch" role="group" aria-label="Направление">
+              <div class="sp-switch" {...swipe} role="group" aria-label="Направление">
                 {(['in', 'out'] as const).map((v) => (
                   <button
                     type="button"

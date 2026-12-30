@@ -57,7 +57,7 @@ export const Nightscape = memo(function Nightscape({
   const cover = feature === 'cover',
     midnight = light === 'night';
   const x = cover ? 321 : feature === 'live' ? 346 : 230;
-  const y = cover ? 64 : feature === 'live' ? 65 : 61;
+  const y = cover ? 64 : feature === 'live' ? 58 : 61;
   const radius = cover ? 33 : 23;
   return (
     <svg

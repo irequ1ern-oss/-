@@ -1,3 +1,4 @@
+import { useSwipe } from '../ui/swipe';
 import { useId, useMemo, useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
 import { titles } from './client';
@@ -277,11 +278,12 @@ export function Notebook({
           undefined,
           !study && chosen && chosen !== '-' ? { subject: chosen } : undefined,
         );
+  const swipe = useSwipe();
   const clear = () => update({ query: '', subject: '', kind: '' });
   const active = !!(chosen || filters.query.trim());
   return (
     <section class="bk-home" aria-label="Личные записи">
-      <nav class="nt-tabs bk-tabs" aria-label="Виды записей">
+      <nav class="nt-tabs bk-tabs" {...swipe} aria-label="Виды записей">
         {(Object.keys(tabs) as BookTab[]).map((t) => (
           <button
             key={t}

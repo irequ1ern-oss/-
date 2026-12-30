@@ -1,3 +1,4 @@
+import { useSwipe } from '../ui/swipe';
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
@@ -141,6 +142,7 @@ export function ShiftJourney({
   const elapsed =
     Math.round((Date.parse(now.date) - Date.parse(day)) / 86400000) * 1440 +
     now.minutes;
+  const swipe = useSwipe();
   const [direction, choose] = useState<Way>();
   const way =
     direction ??
@@ -300,7 +302,7 @@ export function ShiftJourney({
         }
         detail={detail}
       />
-      <div class="sp-switch" role="group" aria-label="Направление">
+      <div class="sp-switch" {...swipe} role="group" aria-label="Направление">
         {(['in', 'out'] as const).map((v) => (
           <button
             type="button"

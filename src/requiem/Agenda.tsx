@@ -1,3 +1,4 @@
+import { useSwipe } from '../ui/swipe';
 import { haptic } from '../ui/haptics';
 import { useState, useEffect } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
@@ -44,6 +45,7 @@ export function Agenda({
       filters.current?.tab ?? 'Все',
     ),
     [filter, search] = useState(filters.current?.filter ?? '');
+  const swipe = useSwipe();
   const [overview, showOverview] = useState(false);
   const [subject, setSubject] = useState<string | null>(
     filters.current?.subject ?? null,
@@ -176,7 +178,7 @@ export function Agenda({
         </p>
       )}
       <div
-        class="nt-tabs nx-segment"
+        class="nt-tabs nx-segment" {...swipe}
         style={{ '--pick': tabs.indexOf(tab) }}
         role="group"
         aria-label="Список задач"

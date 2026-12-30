@@ -1,3 +1,4 @@
+import { useSwipe } from '../ui/swipe';
 import type { DirectoryView } from './Directory';
 import { useFeedback } from './motion';
 import { Practice, Advice, Plan } from './Semester';
@@ -49,6 +50,7 @@ import './study.css';
 import './commons.css';
 import './journey.css';
 import './notebook.css';
+import './lumen.css';
 import { ShiftLog } from './ShiftLog';
 import { returnRoute, useRouteMotion } from './routeMotion';
 import { lightAt } from './daily';
@@ -69,9 +71,6 @@ const ProfileSummary = panel(() =>
   import('./ProfileSky').then((m) => m.ProfileSummary),
 );
 const AiUsage = panel(() => import('./AiUsage').then((m) => m.AiUsage));
-const DayPreview = panel(() =>
-  import('./DayPreview').then((m) => m.DayPreview),
-);
 const Forecast = panel(() => import('./Forecast').then((m) => m.Forecast));
 const MemoryReview = panel(() =>
   import('./Resources').then((m) => m.MemoryReview),
@@ -127,6 +126,8 @@ function Workspace({
   const memory = useStudyMemory();
   const skyPhase = lightAt(useClock().minutes);
   const [question, prefill] = useState('');
+
+  const swipeBack = useSwipe(back, true);
   useFeedback();
   const initial = 'desk',
     [page, go] = useState(location.hash.slice(1) || initial),
@@ -796,7 +797,7 @@ function Workspace({
           </header>
         )}
         {secondary && (
-          <div class="ny-subhead">
+          <div class="ny-subhead" {...swipeBack}>
             <button class="ny-up" aria-label={upLabel} onClick={back}>
               <Icon name="caret-left" size={19} />
             </button>
@@ -1014,7 +1015,6 @@ function Workspace({
           !(selected === 'desk' && snapshot) && <Pending />}
         {selected === 'desk' && snapshot && (
           <Dashboard
-            preview={() => panel('preview')}
             tasks={() => navigate('tasks')}
             discuss={discuss}
             d={snapshot}
@@ -1245,6 +1245,7 @@ function Workspace({
         </aside>
       )}
       <Dock
+        actions={() => showMenu('actions')}
         selected={selected}
         navigate={(k) => navigate(k, undefined, true)}
       />
@@ -1271,7 +1272,6 @@ function Workspace({
           close={() => showMenu(null)}
         />
       )}
-      {feature === 'preview' && <DayPreview close={() => panel(null)} />}
       {feature === 'practice' && d?.semester && (
         <Sheet title="Практика на заводе" close={() => panel(null)}>
           <Plan

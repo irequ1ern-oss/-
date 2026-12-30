@@ -1,3 +1,4 @@
+import { useSwipe } from '../ui/swipe';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
 import { ICONS, type IconName } from '../ui/iconData';
@@ -78,6 +79,7 @@ export function Directory({
   initial: DirectoryView | null;
   journal: (day: string, start: string, view: DirectoryView) => void;
 }) {
+  const swipe = useSwipe();
   const [teachers, mode] = useState(initial?.teachers ?? false);
   const [allTasks, expandTasks] = useState(false);
   const [query, search] = useState(initial?.query ?? '');
@@ -212,7 +214,7 @@ export function Directory({
     <section class="ny-directory">
       <div class="dir-tools">
         <div
-          class="dir-switch"
+          class="dir-switch" {...swipe}
           role="group"
           aria-label="Справочник"
           style={{ '--pane': teachers ? 1 : 0 }}

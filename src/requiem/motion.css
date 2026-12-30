@@ -8,8 +8,6 @@
 }
 .rq-cover,.pf-card,.dir-hero,.room-head,.ns-collection {isolation:isolate;overflow:clip}
 @media (prefers-reduced-motion:no-preference) and (update:fast) {
-  .rq-shell:not(.still) :is(.rq-cover,.ny-week) {translate:var(--offset,0px) 0;transition:translate .24s var(--ease-ios)}
-  .rq-shell:not(.still) :is(.rq-cover,.ny-week)[data-moving] {transition:none}
   .ns-clock b {animation:ny-reveal .24s var(--ease-ios)}
 }
 /* A short drag must not select the clock text and turn the next swipe into a text drag. */

@@ -1,3 +1,4 @@
+import { useSwipe } from '../ui/swipe';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
 import { useClock } from './useClock';
@@ -193,6 +194,11 @@ export function StudyWeek(props: Props & { source: Source }) {
   const { d, source, selection, choose, skip, update } = props;
   const [expanded, expand] = useState(false);
   const data = source.data;
+  const swipe = useSwipe((step) => {
+    const next = selection.offset + step * 7;
+    if (!data || next < 0 || next >= data.days.length) return false;
+    jump(step * 7);
+  });
   if (!data) return <Waiting source={source} reload={props.reload} />;
   const { offset, day } = selection;
   const result = weekPlan(d, source.all, data.days, offset, skip);
@@ -242,7 +248,7 @@ export function StudyWeek(props: Props & { source: Source }) {
           <Icon name="caret-right" size={18} />
         </button>
       </div>
-      <div class="wk-days" role="group" aria-label="День прогноза">
+      <div class="wk-days" {...swipe} role="group" aria-label="День прогноза">
         {week.map((date, i) => {
           const rows = slots.filter((s) => s.date === date.date);
           const status = rows.some((s) => active.has(s.id))

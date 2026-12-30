@@ -1,3 +1,4 @@
+import { useSwipe } from '../ui/swipe';
 import { SubjectGoals } from './SubjectGoals';
 import { useLayoutEffect, useMemo, useState } from 'preact/hooks';
 import {
@@ -630,6 +631,8 @@ export function Statistics({
   addGrade: () => void;
   journal: (when?: string, start?: string, view?: Review) => void;
 }) {
+  const swipe = useSwipe();
+  const periodSwipe = useSwipe();
   const [group, by] = useState<'subject' | 'day'>(initial?.group ?? 'subject');
   const [grades, showGrades] = useState(initial?.grades ?? false);
   const [weekly, showWeek] = useState(!!initial?.week);
@@ -849,7 +852,7 @@ export function Statistics({
         </button>
       </header>
       <div class="ny-stats-controls">
-        <div class="na-tabs" role="group" aria-label="Раздел аналитики">
+        <div class="na-tabs" {...swipe} role="group" aria-label="Раздел аналитики">
           <button
             aria-pressed={!grades && !weekly}
             onClick={() => changeTab('attendance')}
@@ -866,6 +869,7 @@ export function Statistics({
         {!weekly && (
           <div
             class="na-period"
+            {...periodSwipe}
             role="group"
             aria-label="Период отчёта"
             style={{ '--index': periods.indexOf(length) }}

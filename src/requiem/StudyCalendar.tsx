@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useSwipe } from '../ui/swipe';
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { addDays, weekdayIndex } from '../core/time';
 import { Icon } from '../ui/Icon';
 import { api, type Desk } from './client';
@@ -101,7 +102,6 @@ export function StudyCalendar({
   const [filter, setFilter] = useState<Metric | null>(null);
   const [info, explain] = useState(false);
   const [retry, reload] = useState(0);
-  const touch = useRef<{ x: number; y: number } | null>(null);
   const start = date.slice(0, 7) + '-01';
   const end = addDays(moveMonth(start, 1), -1);
   const key = desk ? studyKey(desk, start) : '';
@@ -169,6 +169,7 @@ export function StudyCalendar({
     const target = moveMonth(start, by);
     select(today.slice(0, 7) === target.slice(0, 7) ? today : target);
   };
+  const swipe = useSwipe(turn);
   const title = new Date(start + 'T12:00:00Z').toLocaleDateString('ru-RU', {
     month: 'long',
     timeZone: 'UTC',
@@ -266,26 +267,7 @@ export function StudyCalendar({
           <div
             class="calendar-body month"
             key={start}
-            onTouchStart={(e) => {
-              touch.current =
-                e.touches.length === 1
-                  ? { x: e.touches[0].clientX, y: e.touches[0].clientY }
-                  : null;
-            }}
-            onTouchCancel={() => {
-              touch.current = null;
-            }}
-            onTouchEnd={(e) => {
-              const p = touch.current;
-              touch.current = null;
-              if (!p || !e.changedTouches.length) return;
-              const dx = e.changedTouches[0].clientX - p.x,
-                dy = e.changedTouches[0].clientY - p.y;
-              if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 2) {
-                e.preventDefault();
-                turn(dx < 0 ? 1 : -1);
-              }
-            }}
+            {...swipe}
           >
             {weekdays.map((s) => (
               <small key={s}>{s}</small>

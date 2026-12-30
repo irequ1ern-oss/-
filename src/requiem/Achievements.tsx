@@ -1,3 +1,4 @@
+import { useSwipe } from '../ui/swipe';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Desk } from './client';
 import { Icon } from '../ui/Icon';
@@ -91,6 +92,9 @@ export function Achievements({
   back: () => void;
   backLabel: string;
 }) {
+  const swipeBack = useSwipe(back, true);
+  const swipe = useSwipe();
+  const filterSwipe = useSwipe();
   const [board, showBoard] = useState(false);
   const badges = awardsFor(d);
   const rank = levelFor(badges);
@@ -108,7 +112,7 @@ export function Achievements({
   );
   return (
     <section class="ach" aria-label="Коллекция достижений">
-      <div class="ach-heading">
+      <div class="ach-heading" {...swipeBack}>
         <button onClick={back} aria-label={backLabel}>
           <Icon name="caret-left" size={20} />
         </button>
@@ -117,7 +121,7 @@ export function Achievements({
           {rank.count} / {badges.length}
         </span>
       </div>
-      <div class="ol-switch" role="group" aria-label="Раздел достижений">
+      <div class="ol-switch" {...swipe} role="group" aria-label="Раздел достижений">
         <button aria-pressed={!board} onClick={() => showBoard(false)}>
           Коллекция
         </button>
@@ -152,7 +156,7 @@ export function Achievements({
                 : ' · Коллекция собрана'}
             </span>
           </div>
-          <div class="ach-tabs" role="group" aria-label="Показать достижения">
+          <div class="ach-tabs" {...filterSwipe} role="group" aria-label="Показать достижения">
             {filters.map((f) => (
               <button
                 key={f}

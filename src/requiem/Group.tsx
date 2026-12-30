@@ -1,3 +1,4 @@
+import { useSwipe } from '../ui/swipe';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
 import { DatePicker } from '../ui/DatePicker';
@@ -83,9 +84,10 @@ export function Tabs({
   view: View | null;
   open: (v: View | null) => void;
 }) {
+  const swipe = useSwipe();
   const selection = view?.section;
   return (
-    <nav class="gr-tabs" aria-label="Разделы чата">
+    <nav class="gr-tabs" {...swipe} aria-label="Разделы чата">
       <button aria-pressed={!view} onClick={() => open(null)}>
         Беседа
       </button>

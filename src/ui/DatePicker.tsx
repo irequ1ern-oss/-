@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { addDays, isValidDate, moscowClock, startOfWeek } from '../core/time';
 import { Icon } from './Icon';
+import { useSwipe, usePullDown } from './swipe';
 import './date-picker.css';
 
 const weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
@@ -54,6 +55,12 @@ export function DatePicker({
     setOpen(false);
     trigger.current?.focus({ preventScroll: true });
   }
+  const pull = usePullDown(close, 760);
+  const swipe = useSwipe((step) => {
+    const next = limit(shiftMonth(cursor, step));
+    if (next.slice(0, 7) === cursor.slice(0, 7)) return false;
+    move(next);
+  });
   function select(day: string) {
     if (day && limit(day) !== day) return;
     close();
@@ -134,7 +141,7 @@ export function DatePicker({
             }
           }}
         >
-          <div class="date-heading">
+          <div class="date-heading" {...pull}>
             <small>{label}</small>
             <button
               type="button"
@@ -222,7 +229,7 @@ export function DatePicker({
                   <span key={w}>{w}</span>
                 ))}
               </div>
-              <div class="date-days">
+              <div class="date-days" {...swipe}>
                 {calendarDays(cursor).map((day) => (
                   <button
                     key={day}

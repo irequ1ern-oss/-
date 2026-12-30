@@ -1,18 +1,8 @@
 /* Shared surfaces for the signed-in workspace. Keep the gateway and chat independent. */
 .rq-shell:has(> .rq-body:not([data-page="shay"])) {
-  --rose: #f2a7c2;
-  --muted: #bcaab5;
-  --ink: #f4edf1;
-  --line: #96738438;
   --mint: #82d7af;
   --ruby: #8b3158;
   --amber: #f2ca85;
-  --ny-panel: linear-gradient(145deg, #211820, #19131a);
-  --ny-surface: #fff1f408;
-  --ny-active: linear-gradient(140deg, #a4385e, #76213f);
-  background:
-    radial-gradient(ellipse 52rem 25rem at 65% 0, #4a0b204f, transparent 90%),
-    linear-gradient(#160e16, #110d12 31rem, #0e0b0f);
 }
 .rq-shell .rq-body:not([data-page="shay"]) {
   --edge: clamp(1rem, 5vw, 2.25rem);
@@ -30,15 +20,6 @@
 }
 .rq-top .date-trigger svg { color: var(--rose); }
 .rq-body .rq-top { margin-bottom: .85rem; }
-.rq-shell .rq-dock {
-  background: linear-gradient(155deg,#271b22ed,#130f15ee 85%);
-  box-shadow: inset 0 1px #ffefef0e, 0 10px 32px #000b;
-}
-.rq-shell .rq-dock::before {
-  background: linear-gradient(160deg,#92204382,#67203c42);
-  box-shadow: inset 0 1px #ffacbf25;
-}
-.rq-shell .rq-dock button[aria-current="page"] { color: #ffbdd0; }
 .rq-shell :is(button,input,select,a,textarea):focus-visible {
   outline: 2px solid #ffc1d0;
   outline-offset: 2px;
@@ -606,11 +587,6 @@
 .ny-return .home-line::after { right: 6%; bottom: 15px; border: 1.5px solid var(--rose); background: #1b121c; }
 .rq-shell .home-route .home-line svg { overflow: visible; }
 .rq-shell .home-line path { vector-effect: non-scaling-stroke; }
-.rq-shell .rq-dock:after {
-  content: ""; position: absolute; z-index: -2; inset: -14px -24px -35px;
-  pointer-events: none; border-radius: 50% 50% 0 0;
-  background: linear-gradient(transparent, #100c117a 50%, #100c11cc);
-}
 .rq-shell .rq-dock button:has(.ny-star)::before { inset-inline: 0; }
 @media (max-width: 959px) {
   .rq-shell .ny-subhead { max-width: 36rem; margin-inline: auto; }

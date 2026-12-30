@@ -2,7 +2,7 @@ import { matchesEntry, recordTitle } from './entries';
 import { commute, showJourney } from './Commute';
 import { primary, dockIndex, dockPosition, releaseTab } from './routeMotion';
 import { haptic } from '../ui/haptics';
-import { staticMotion } from './motion';
+import { crossed, staticMotion, swipeAxis } from '../ui/swipe';
 import { clean, directoryData } from './directoryData';
 import type { DirectoryView } from './Directory';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -57,7 +57,7 @@ const aliases: Record<string, string> = {
   profile: 'ник фото аватар пароль практика смены',
   tasks: 'задания дедлайны домашние работы сроки',
   workshop:
-    'вибрация движение офлайн отклик анимации подсказки свободные окна период аналитики',
+    'жесты свайпы вибрация движение офлайн отклик анимации подсказки свободные окна период аналитики',
 };
 type Navigate = (id: string) => void;
 function AssistantMark() {
@@ -125,10 +125,12 @@ const dockPaths: Record<string, string> = {
     'M3 6.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0M14 6.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0M3 17.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0M14 17.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0',
 };
 export function Dock({
+  actions,
   selected,
   navigate,
 }: {
   selected: string;
+  actions: () => void;
   navigate: Navigate;
 }) {
   const index = dockIndex(selected);
@@ -142,7 +144,8 @@ export function Dock({
     last: number;
     time: number;
     velocity: number;
-    moving: boolean;
+    axis: 'x' | 'y' | null;
+    ready: boolean;
     tick: number;
     painted: number;
     frame?: number;
@@ -161,6 +164,10 @@ export function Dock({
       cancelAnimationFrame(gesture.current.frame);
     gesture.current = null;
     node.removeAttribute('data-slide');
+    node.removeAttribute('data-tip');
+    node.removeAttribute('data-lift');
+    node.removeAttribute('data-armed');
+    node.style.removeProperty('--lift');
     node.style.removeProperty('--slide');
     node.querySelector('[data-point]')?.removeAttribute('data-point');
   }
@@ -168,13 +175,24 @@ export function Dock({
     const g = gesture.current;
     if (!g || g.id !== e.pointerId) return;
     const node = e.currentTarget as HTMLElement;
+    // A visible destination wins over flick inertia. A quick release
+    // between frames can still use the velocity of the last movement.
+    const previewed = node.hasAttribute('data-tip') && g.painted === g.tick;
     reset(node);
-    if (!g.moving) return;
+    if (!g.axis) return;
     suppress.current = true;
-    if (e.type !== 'pointerup' || Math.abs(e.clientY - g.y) > 78) return;
+    if (e.type !== 'pointerup') return;
+    if (g.axis === 'y') {
+      if (crossed(g.y - e.clientY, e.clientX - g.start, e.timeStamp - g.time)) {
+        if (!g.ready) haptic();
+        actions();
+      }
+      return;
+    }
+    if (Math.abs(e.clientY - g.y) > 78) return;
     const next = releaseTab(
       dockPosition(e.clientX, g.left, g.step),
-      g.snap || e.timeStamp - g.time > 85 ? 0 : g.velocity,
+      previewed || g.snap || e.timeStamp - g.time > 85 ? 0 : g.velocity,
     );
     if (primary[next] !== selected) {
       if (next !== g.painted) haptic();
@@ -186,7 +204,11 @@ export function Dock({
       class="rq-dock"
       style={{ '--tab': index }}
       onPointerDown={(e) => {
-        if (!e.isPrimary || e.button !== 0) return;
+        if (!e.isPrimary) {
+          suppress.current = true;
+          return reset(e.currentTarget);
+        }
+        if (e.button !== 0) return;
         suppress.current = false;
         const el = e.currentTarget,
           r = el.querySelector('button')!.getBoundingClientRect();
@@ -200,7 +222,8 @@ export function Dock({
           last: pos,
           time: e.timeStamp,
           velocity: 0,
-          moving: false,
+          axis: null,
+          ready: false,
           tick: index,
           painted: index,
           snap: staticMotion(el),
@@ -210,13 +233,32 @@ export function Dock({
         const g = gesture.current;
         if (!g || g.id !== e.pointerId || !e.buttons) return;
         const node = e.currentTarget;
-        if (!g.moving) {
-          if (Math.abs(e.clientX - g.start) < 8) return;
-          if (Math.abs(e.clientY - g.y) > Math.abs(e.clientX - g.start))
-            return reset(node);
-          g.moving = true;
+        const dx = e.clientX - g.start,
+          up = g.y - e.clientY;
+        if (!g.axis) {
+          const axis = swipeAxis(dx, up);
+          if (axis === 'pending') return;
+          suppress.current = true;
+          if (axis === 'cancel' || (axis === 'y' && up < 0)) return reset(node);
+          g.axis = axis;
           node.setPointerCapture(e.pointerId);
-          node.dataset.slide = '';
+          if (axis === 'x') node.dataset.slide = '';
+          else {
+            node.dataset.lift = '';
+            node.dataset.tip = 'Все действия';
+          }
+        }
+        if (g.axis === 'y') {
+          const armed = up > 53 && up > Math.abs(dx) * 1.4;
+          if (armed && !g.ready) haptic();
+          g.ready = armed;
+          node.toggleAttribute('data-armed', armed);
+          if (!g.snap)
+            node.style.setProperty(
+              '--lift',
+              Math.min(42, Math.max(0, up) * 0.41) + 'px',
+            );
+          return;
         }
         const value = dockPosition(e.clientX, g.left, g.step);
         const tick = Math.round(value);
@@ -228,6 +270,7 @@ export function Dock({
           g.frame = requestAnimationFrame(() => {
             g.frame = undefined;
             if (gesture.current !== g) return;
+            node.dataset.tip = sections[primary[g.tick]];
             node.style.setProperty('--slide', String(g.snap ? g.tick : g.last));
             if (g.tick !== g.painted) {
               node.children[g.painted]?.removeAttribute('data-point');
@@ -238,7 +281,7 @@ export function Dock({
           });
       }}
       onLostPointerCapture={(e) => {
-        if (e.target === e.currentTarget && gesture.current?.moving) finish(e);
+        if (e.target === e.currentTarget && gesture.current?.axis) finish(e);
       }}
       onPointerCancel={finish}
       onPointerUp={finish}
@@ -251,6 +294,11 @@ export function Dock({
       }}
       onKeyDown={(e) => {
         if (e.altKey || e.ctrlKey || e.metaKey) return;
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          actions();
+          return;
+        }
         const i = Array.from(e.currentTarget.children).indexOf(
           e.target as Element,
         );
@@ -272,6 +320,7 @@ export function Dock({
         if (primary[next] !== selected) navigate(primary[next]);
       }}
       aria-label="Основная навигация"
+      aria-description="Проведи вверх или нажми стрелку вверх, чтобы открыть все действия"
     >
       {primary.map((id) => (
         <button
@@ -304,7 +353,7 @@ export function Dock({
     </nav>
   );
 }
-export type Feature = 'practice' | 'preview' | 'forecast' | 'route';
+export type Feature = 'practice' | 'forecast' | 'route';
 export function Search({
   feature,
   actionsFirst,
@@ -494,12 +543,6 @@ export function Search({
       {
         title: 'Приложение',
         items: [
-          [
-            'Режимы дня',
-            'moon-stars',
-            () => feature('preview'),
-            'демо пример просмотр экзамен погода',
-          ],
           [
             'Настройки приложения',
             'gear-six',

@@ -358,25 +358,6 @@
   transition: none;
   user-select: none;
 }
-.room-msg.swiping::after {
-  content: '↩';
-  position: absolute;
-  left: calc(100% + 10px);
-  top: calc(50% - 17px);
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: #492334;
-  display: grid;
-  place-items: center;
-  opacity: 0.5;
-  font-size: 22px;
-}
-.room-msg.swiping.ready::after {
-  background: #ffc2d2;
-  color: #500e25;
-  opacity: 1;
-}
 .rq-shell .room button.room-person {
   min-width: 0;
   min-height: 0;

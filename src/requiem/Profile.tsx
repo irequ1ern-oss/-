@@ -1,3 +1,4 @@
+import { useSwipe } from '../ui/swipe';
 import { Nightscape } from './Nightscape';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -299,6 +300,7 @@ export function Profile({
   backLabel: string;
   navigate: (page: string) => void;
 }) {
+  const swipeBack = useSwipe(back, true);
   const [profile, set] = useState<AccountProfile | null>(null),
     [error, fail] = useState(''),
     [attempt, retry] = useState(0);
@@ -324,7 +326,7 @@ export function Profile({
   }, [attempt, u.username]);
   return (
     <section class="pf-page">
-      <div class="pf-title">
+      <div class="pf-title" {...swipeBack}>
         <button class="ny-up" aria-label={backLabel} onClick={back}>
           <Icon name="caret-left" size={19} />
         </button>

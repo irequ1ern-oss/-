@@ -71,7 +71,6 @@ export function layout(d: Desk) {
 }
 export function Dashboard({
   tasks,
-  preview,
   discuss,
   d,
   edit,
@@ -88,7 +87,6 @@ export function Dashboard({
   failed,
 }: Props & {
   tasks: () => void;
-  preview: () => void;
   length: number | 'month' | 'term';
   stats: () => void;
   travel: () => void;
@@ -172,16 +170,6 @@ export function Dashboard({
       >
         <span class="ny-light" aria-hidden="true" />
         {term?.status==='practice'? <Petersburg light={lightAt(clock.minutes)} sky={sky} train={showTravel && (!!term.plan.rail || !!d.personal_rail)}/> : <DaySky light={lightAt(clock.minutes)} sky={sky} live={live} />}
-        {!live && !d.events?.length && (
-          <button
-            class="v7-preview"
-            onClick={preview}
-            aria-label="Режимы дня"
-            title="Режимы дня"
-          >
-            <Icon name="moon-stars" size={20} />
-          </button>
-        )}
         {term?.status!=='practice' && (focus ? <RailSky /> : <Silk />)}
         <h1 class="ny-day-label">
           Расписание · {d.date.split('-').reverse().join('.')}

@@ -1,3 +1,4 @@
+import { useSwipe } from '../ui/swipe';
 import { showJourney } from './Commute';
 import { haptic, setTouch, touchEnabled } from '../ui/haptics';
 import { useState, useLayoutEffect } from 'preact/hooks';
@@ -83,6 +84,7 @@ export function Settings({
   navigate: (k: string) => void;
   canAdmin: boolean;
 }) {
+  const swipeBack = useSwipe(back, true);
   const defaults: SettingsDraft = {
     user: u.username,
     version: entry?.version ?? 0,
@@ -158,7 +160,7 @@ export function Settings({
   }
   return (
     <section class="pf-page nx-settings">
-      <div class="pf-title">
+      <div class="pf-title" {...swipeBack}>
         <button class="ny-up" aria-label={backLabel} onClick={back}>
           <Icon name="caret-left" size={19} />
         </button>
@@ -346,6 +348,29 @@ export function Settings({
             </label>
           )}
         </div>
+        <details class="ny-gestures">
+          <summary>
+            <Icon name="hand-tap" size={20} /> Жесты
+            <Icon name="caret-down" size={16} />
+          </summary>
+          <dl>
+            <dt>Вверх от нижней панели</dt>
+            <dd>
+              Открыть все действия. Веди вдоль панели, чтобы выбрать раздел.
+            </dd>
+            <dt>Влево или вправо</dt>
+            <dd>
+              На обложке листай дни, на полоске дат — недели, в календаре —
+              месяцы. На полоске вкладок переключай разделы.
+            </dd>
+            <dt>Вправо по заголовку со стрелкой</dt>
+            <dd>Вернуться назад.</dd>
+            <dt>Влево по сообщению</dt>
+            <dd>Подготовить ответ в общем чате.</dd>
+            <dt>Вниз за верхний край окна</dt>
+            <dd>Закрыть окно. Чтобы отменить жест, верни палец назад.</dd>
+          </dl>
+        </details>
         {(dirty || busy) && (
           <div class="settings-save">
             <button

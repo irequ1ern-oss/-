@@ -1,0 +1,44 @@
+[data-swipe] {
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+}
+@media (prefers-reduced-motion: no-preference) and (update: fast) {
+  [data-swipe] {
+    translate: var(--offset, none);
+    transition: translate 0.24s var(--ease-ios, ease-out);
+  }
+  [data-swipe][data-moving] {
+    transition: none;
+  }
+}
+@media (max-width: 760px) {
+  .date-panel .date-heading {
+    touch-action: none;
+    user-select: none;
+    cursor: grab;
+    position: relative;
+  }
+  .date-heading::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: calc(50% - 20px);
+    width: 40px;
+    height: 4px;
+    border-radius: 2rem;
+    background: currentColor;
+    opacity: 0.56;
+  }
+  .date-panel[open] {
+    translate: 0 var(--pull, 0);
+    transition: translate 0.19s ease-out;
+  }
+  .date-panel[open][data-drag] {
+    animation: none;
+    transition: none;
+  }
+  .date-panel[open][data-drag]::backdrop {
+    opacity: var(--dimmer, 1);
+  }
+}

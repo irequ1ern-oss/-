@@ -861,6 +861,37 @@ def check(page, context, origin, database):
     page.mouse.up()
     expect(hub).to_be_visible()
     expect(page.locator(".rq-dock[data-slide]")).to_have_count(0)
+    # Lifting from any dock item must not activate that item on release.
+    def glide(control, dx, dy, undo=False):
+        box = control.bounding_box()
+        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + dx, y + dy, steps=6)
+        if undo:
+            page.mouse.move(x, y, steps=6)
+        page.mouse.up()
+
+    commands = page.get_by_role("dialog", name="Все действия")
+    glide(nav, 0, -85, undo=True)
+    expect(commands).to_have_count(0)
+    expect(hub).to_be_visible()
+    glide(nav, 2, -88)
+    expect(commands).to_be_visible()
+    expect(commands).not_to_contain_text("Режимы дня")
+    glide(commands.locator(".ny-handle"), 1, 84)
+    expect(commands).to_have_count(0)
+    expect(hub).to_be_visible()
+    page.locator(".rq-top .date-trigger").click()
+    date_panel = page.locator(".date-panel[open]")
+    month_button = date_panel.locator(".date-month button").first
+    initial_month = month_button.inner_text()
+    glide(date_panel.locator(".date-days"), -94, 2)
+    expect(month_button).not_to_have_text(initial_month)
+    glide(date_panel.locator(".date-heading"), 0, 90)
+    expect(date_panel).to_have_count(0)
+    expect(hub).to_be_visible()
+    print("Verified dock actions, cancellation and noncommitting month gestures", flush=True)
     page.emulate_media(reduced_motion="no-preference")
     page.set_viewport_size({"width":1500,"height":900})
     hub.get_by_role("button",name="Настроить избранное").click()

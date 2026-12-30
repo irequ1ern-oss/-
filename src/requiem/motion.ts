@@ -2,24 +2,69 @@ import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { addDays } from '../core/time';
 import { haptic } from '../ui/haptics';
 
-export function staticMotion(el: Element) {
-  return (
-    !!el.closest('.still, .quiet-motion, .nx-preview-still') ||
-    matchMedia('(prefers-reduced-motion: reduce), (update: slow)').matches
-  );
-}
+import { staticMotion, useSwipe } from '../ui/swipe';
+export { staticMotion };
 
 const sources =
   '.pw-status,.pw-summary,.pw-related button,.pw-grades button,.pw-actions button,.gr-digest,.goals-trigger,.goals-sim,.goal-open,.now-action,.settings-links button,.nt-action,.dir-card,.ny-change-shift,.pf-edit,.ny-placement,.room-content,.room-person,.ny-lesson,.cal-score,.ny-pulse,.dir-person';
 let tapped: HTMLElement | null = null;
 
+// Listen for motion only during a press. Measure once, coalesce pointer
+// events and let the rim fade in place after the pointer is released.
+function reflection(host: HTMLElement, event: PointerEvent, done: () => void) {
+  const box = host.getBoundingClientRect();
+  let x = event.clientX - box.left;
+  let frame = 0;
+  function paint() {
+    frame = 0;
+    host.style.setProperty('--glint-x', Math.round(x) + 'px');
+  }
+  function move(e: PointerEvent) {
+    if (e.pointerId !== event.pointerId) return;
+    x = e.clientX - box.left;
+    if (!frame) frame = requestAnimationFrame(paint);
+  }
+  function stop(e?: PointerEvent) {
+    if (e && e.pointerId !== event.pointerId) return;
+    cancelAnimationFrame(frame);
+    host.removeAttribute('data-lit');
+    window.removeEventListener('pointermove', move, true);
+    window.removeEventListener('pointerup', stop, true);
+    window.removeEventListener('pointercancel', stop, true);
+    window.removeEventListener('blur', blur);
+    done();
+  }
+  function blur() {
+    stop();
+  }
+  paint();
+  host.dataset.lit = '';
+  window.addEventListener('pointermove', move, {
+    capture: true,
+    passive: true,
+  });
+  window.addEventListener('pointerup', stop, true);
+  window.addEventListener('pointercancel', stop, true);
+  window.addEventListener('blur', blur);
+  return blur;
+}
+
 // Keep a pointer trigger for just this dispatch on browsers that don't focus tapped buttons.
 export function useFeedback() {
   useEffect(() => {
     let glow: Animation | undefined;
+    let release: (() => void) | undefined;
     function press(e: PointerEvent) {
       if (!e.isPrimary || e.button !== 0 || !(e.target instanceof Element))
         return;
+      release?.();
+      const pane = e.target.closest<HTMLElement>(
+        '.rq-dock,.rq-sheet,.date-panel,.nt-tile,.ny-week,.date-trigger,.nt-hero',
+      );
+      if (pane && !staticMotion(pane))
+        release = reflection(pane, e, () => {
+          release = undefined;
+        });
       const host = e.target.closest<HTMLElement>(
         '.rq-cover,.pf-card,.dir-hero,.room-head,.ns-collection,.nt-hero,.nt-tile',
       );
@@ -63,6 +108,7 @@ export function useFeedback() {
     });
     document.addEventListener('click', click, true);
     return () => {
+      release?.();
       glow?.cancel();
       tapped = null;
       document.removeEventListener('pointerdown', press, true);
@@ -120,16 +166,6 @@ export function useDateSwipe(
   days: number,
   rendered = date,
 ) {
-  const drag = useRef<{
-    id: number;
-    x: number;
-    y: number;
-    at: number;
-    active: boolean;
-    motion: boolean;
-    frame?: number;
-    offset?: number;
-  } | null>(null);
   const old = useRef(rendered);
   const root = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -148,89 +184,6 @@ export function useDateSwipe(
     }
     old.current = rendered;
   }, [rendered]);
-  useLayoutEffect(
-    () => () => {
-      if (drag.current?.frame !== undefined)
-        cancelAnimationFrame(drag.current.frame);
-    },
-    [],
-  );
-  function reset() {
-    if (drag.current?.frame !== undefined)
-      cancelAnimationFrame(drag.current.frame);
-    drag.current = null;
-    const el = root.current;
-    if (el) {
-      el.removeAttribute('data-moving');
-      el.style.removeProperty('--offset');
-    }
-  }
-  return {
-    ref: root,
-    onPointerDown(e: PointerEvent) {
-      if (!e.isPrimary) {
-        reset();
-        return;
-      }
-      if (
-        e.button !== 0 ||
-        e.clientX < 20 ||
-        e.clientX > innerWidth - 20 ||
-        !(e.target instanceof Element) ||
-        e.target.closest('dialog,input,textarea,select')
-      )
-        return;
-      drag.current = {
-        id: e.pointerId,
-        x: e.clientX,
-        y: e.clientY,
-        at: e.timeStamp,
-        active: false,
-        motion: !staticMotion(e.target),
-      };
-    },
-    onPointerMove(e: PointerEvent) {
-      const g = drag.current,
-        el = root.current;
-      if (!g || !el || e.pointerId !== g.id) return;
-      const dx = e.clientX - g.x,
-        dy = Math.abs(e.clientY - g.y);
-      if (!g.active) {
-        if (dy > 9 && dy >= Math.abs(dx) * 0.8) return reset();
-        if (Math.abs(dx) < 11 || Math.abs(dx) < dy * 1.5) return;
-        el.setPointerCapture(e.pointerId);
-        g.active = true;
-      }
-      if (g.motion) {
-        g.offset = Math.sign(dx) * Math.min(60, Math.abs(dx) * 0.39);
-        if (g.frame === undefined)
-          g.frame = requestAnimationFrame(() => {
-            g.frame = undefined;
-            if (drag.current !== g) return;
-            if (!el.hasAttribute('data-moving')) el.dataset.moving = 'true';
-            el.style.setProperty('--offset', g.offset + 'px');
-          });
-      }
-    },
-    onPointerUp(e: PointerEvent) {
-      const g = drag.current;
-      if (!g || e.pointerId !== g.id) return;
-      const dx = e.clientX - g.x,
-        dy = Math.abs(e.clientY - g.y);
-      const velocity = Math.abs(dx) / Math.max(1, e.timeStamp - g.at);
-      reset();
-      if (
-        g.active &&
-        Math.abs(dx) > dy * 1.4 &&
-        (Math.abs(dx) > 53 || (Math.abs(dx) > 32 && velocity > 0.44))
-      ) {
-        haptic();
-        select(addDays(date, dx < 0 ? days : -days));
-      }
-    },
-    onPointerCancel: reset,
-    onLostPointerCapture(e: PointerEvent) {
-      if (e.target === root.current) reset();
-    },
-  };
+  const swipe = useSwipe((step) => select(addDays(date, step * days)));
+  return { ref: root, ...swipe };
 }

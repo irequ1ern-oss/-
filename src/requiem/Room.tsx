@@ -10,7 +10,7 @@ import {
   type Highlight,
 } from './GroupExtras';
 import { haptic } from '../ui/haptics';
-import { staticMotion } from './motion';
+import { staticMotion, swipeAxis } from '../ui/swipe';
 import {
   useEffect,
   useLayoutEffect,
@@ -135,9 +135,21 @@ export function Room({
   const [unread, setUnread] = useState(0);
   const [reaction, pendingReaction] = useState<number | null>(null);
   const posting = useRef(false);
-  const swipe = useRef<{ id: number; x: number; y: number; dx: number } | null>(
-    null,
-  );
+  const swipe = useRef<{
+    id: number;
+    x: number;
+    y: number;
+    el: HTMLElement;
+    motion: boolean;
+  } | null>(null);
+  const dragged = useRef(false);
+  function resetReply() {
+    const el = swipe.current?.el;
+    if (!el) return;
+    el.classList.remove('ready', 'swiping', 'reply-still');
+    el.style.transform = '';
+    swipe.current = null;
+  }
   const emojis = ['❤️', '👍', '😂', '🔥', '💀', '👀'];
   const name = (m: Message) => m.person?.nickname || m.author;
   useEffect(() => {
@@ -820,12 +832,17 @@ export function Room({
                       data-arrival={m.id === arrival.current}
                       aria-busy={reaction === m.id}
                       onPointerDown={(e) => {
+                        resetReply();
                         if (!e.isPrimary || e.button !== 0) return;
+                        dragged.current = false;
+                        if (e.clientX < 20 || e.clientX > innerWidth - 20)
+                          return;
                         swipe.current = {
                           id: e.pointerId,
                           x: e.clientX,
                           y: e.clientY,
-                          dx: 0,
+                          el: e.currentTarget,
+                          motion: !staticMotion(e.currentTarget),
                         };
                       }}
                       onPointerMove={(e) => {
@@ -834,41 +851,46 @@ export function Room({
                         const dx = start.x - e.clientX,
                           dy = Math.abs(start.y - e.clientY);
                         const el = e.currentTarget;
-                        if (!start.dx) {
-                          if (dy > 9 || dx < -9) {
-                            swipe.current = null;
-                            return;
-                          }
-                          if (dx < 10 || dx < dy * 1.35) return;
+                        if (!dragged.current) {
+                          const axis = swipeAxis(dx, dy);
+                          if (axis === 'pending') return;
+                          if (axis !== 'x' || dx <= 0) return resetReply();
+                          dragged.current = true;
                           el.setPointerCapture(e.pointerId);
                           el.classList.add('swiping');
+                          if (!start.motion) el.classList.add('reply-still');
                         }
-                        start.dx = Math.max(0, dx);
-                        if (dx >= 54 && !el.classList.contains('ready'))
-                          haptic();
-                        el.classList.toggle('ready', dx >= 54);
-                        if (staticMotion(el)) return;
-                        el.style.transform =
-                          'translateX(-' + Math.min(78, start.dx) + 'px)';
+                        const ready = dx >= 54 && dx > 1.4 * dy;
+                        if (ready && !el.classList.contains('ready')) haptic();
+                        el.classList.toggle('ready', ready);
+                        if (!start.motion) return;
+                        const offset =
+                          dx < 54
+                            ? Math.max(0, dx)
+                            : 54 + Math.min(24, (dx - 54) * 0.28);
+                        el.style.transform = 'translateX(-' + offset + 'px)';
                       }}
                       onLostPointerCapture={(e) => {
-                        if (e.target !== e.currentTarget) return;
-                        e.currentTarget.classList.remove('ready', 'swiping');
-                        e.currentTarget.style.transform = '';
-                        swipe.current = null;
+                        if (e.target === e.currentTarget) resetReply();
                       }}
-                      onPointerCancel={(e) => {
-                        e.currentTarget.classList.remove('ready', 'swiping');
-                        e.currentTarget.style.transform = '';
-                        swipe.current = null;
-                      }}
+                      onPointerCancel={resetReply}
                       onPointerUp={(e) => {
                         const start = swipe.current;
                         if (!start || start.id !== e.pointerId) return;
-                        swipe.current = null;
-                        if (start.dx >= 54) respond(m);
-                        e.currentTarget.classList.remove('ready', 'swiping');
-                        e.currentTarget.style.transform = '';
+                        const dx = start.x - e.clientX;
+                        resetReply();
+                        if (
+                          dragged.current &&
+                          dx >= 54 &&
+                          dx > 1.4 * Math.abs(e.clientY - start.y)
+                        )
+                          respond(m);
+                      }}
+                      onClickCapture={(e) => {
+                        if (!dragged.current || !e.detail) return;
+                        dragged.current = false;
+                        e.preventDefault();
+                        e.stopPropagation();
                       }}
                     >
                       {start &&

@@ -1,6 +1,6 @@
 /* Touch, keyboard and section changes share one feedback language. */
 .rq-shell[data-travel] {overflow-x:clip}
-.rq-shell .rq-dock { touch-action:pan-y pinch-zoom; user-select:none; -webkit-user-select:none; }
+.rq-shell .rq-dock { touch-action:pinch-zoom; user-select:none; -webkit-user-select:none; }
 .rq-shell .rq-dock[data-slide]::before {
   transition:none; opacity:1; transform:translateX(calc(var(--slide) * 100%)) scaleX(1.02);
   background:linear-gradient(155deg,#ae3f6b95,#82244663);

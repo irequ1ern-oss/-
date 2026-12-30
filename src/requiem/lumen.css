@@ -1,0 +1,610 @@
+/* NYX • light on smoked glass. Only the floating controls sample the page.
+   Lists, artwork and cards get light from the sky without per-row blur. */
+.rq-shell[data-sky] {
+  overflow-x: clip;
+  --ink: #fff5f9;
+  --rose: #ffb1c9;
+  --muted: #cbbac9;
+  --line: #e8c1da22;
+  --ny-panel: linear-gradient(132deg, #f8d7f413, #c0aaff06 68%), #130e18ad;
+  --ny-surface: #fff4fc0b;
+  --ny-active: linear-gradient(150deg, #ba4169, #852449 63%, #671d42);
+  --rim:
+    inset 0 0 0 1px #fff2fc1c, inset 0 1px 0.5px #fff4f224,
+    inset 0 -1px 0.6px #bfadff12;
+  --round-rim:
+    inset 0 1px 0.7px #fff6f359, inset 0.8px 0 1.1px #ffdbef2a,
+    inset -1px -0.8px 1.4px #b6baff33, inset 0 -3px 8px #f7c3ff06;
+  --lift-shadow: 0 12px 32px -10px #020007be, 0 2px 6px #05000840;
+  --lens:
+    radial-gradient(83% 130% at 15% -34%, #ffebdc8f, transparent 58%),
+    radial-gradient(85% 130% at 86% 142%, #dfa1ffa8, transparent 60%),
+    linear-gradient(145deg, #d95277, #9e2854 56%, #731947);
+  --lens-rim:
+    inset 0 0.9px 0.7px #fff6ec96, inset 0.9px 0 1px #ffd6e547,
+    inset -0.9px -1px 1px #ffcded57, inset 0 0 7px #ffc0e22e,
+    0 2px 12px #fa18562e;
+  --surface-fill: #160f1df5;
+  --float-fill: #19131ff5;
+  --frost: linear-gradient(137deg, #fff1fc14, #ffe7fa03 47%, #afa1ff0d);
+  background:
+    radial-gradient(
+      ellipse 32rem 24rem at 13% -7rem,
+      #8c153d6e,
+      transparent 96%
+    ),
+    radial-gradient(
+      ellipse 33rem 26rem at 94% 7rem,
+      var(--pw-veil),
+      transparent 90%
+    ),
+    radial-gradient(
+      ellipse 35rem 30rem at 106% 46rem,
+      #39143547,
+      transparent 92%
+    ),
+    linear-gradient(#140911, #09070d 39rem, #09070c);
+}
+@supports (
+  (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
+) {
+  .rq-shell[data-sky] {
+    --surface-fill: #110c17bd;
+    --float-fill: #140c19a6;
+  }
+}
+
+/* The upper edge catches the light at the point of contact. */
+@property --gleam {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+.rq-shell
+  :is(
+    .rq-dock,
+    .rq-sheet,
+    .date-panel,
+    .nt-tile,
+    .ny-week,
+    .date-trigger,
+    .nt-hero
+  ) {
+  --shine: radial-gradient(
+    7rem 3.8rem at var(--glint-x, 50%) 0,
+    rgb(255 227 239 / calc(var(--gleam) * 0.28)),
+    transparent 100%
+  );
+}
+.rq-shell [data-lit] {
+  --gleam: 1;
+}
+.rq-shell .rq-top .date-trigger {
+  background: var(--shine), var(--frost), #24132350;
+  border-color: #ffdeef21;
+  box-shadow:
+    inset 0 1px 0.5px #fff1e625,
+    inset 0 -1px 0.6px #c499fb1c;
+  color: #fff5f9;
+}
+.rq-shell .rq-top .wordmark {
+  color: #ffeff3;
+  text-shadow: 0 0 1.1rem #ff769e57;
+}
+.rq-shell .rq-top .room-launch b {
+  box-shadow: 0 0 12px #fa457756;
+}
+
+/* Five equally sized native buttons. The lens moves separately beneath them. */
+.rq-shell[data-sky] .rq-dock {
+  background:
+    var(--shine),
+    radial-gradient(80% 130% at 0 -35%, #fff5ed50, transparent 80%),
+    radial-gradient(58% 100% at 84% 132%, #b5a8fb36, transparent 83%),
+    linear-gradient(113deg, #ebbed618, #fff5ff05 48%, #eba0b512),
+    var(--float-fill);
+  border-color: #ffe6fa36;
+  box-shadow:
+    var(--round-rim),
+    inset 0 0 14px #f3def412,
+    0 12px 28px #0300069c,
+    0 3px 7px #0007;
+  -webkit-backdrop-filter: blur(21px) saturate(175%) brightness(0.86);
+  backdrop-filter: blur(21px) saturate(175%) brightness(0.86);
+}
+.rq-shell[data-sky] .rq-dock::before {
+  background: var(--lens);
+  box-shadow: var(--lens-rim);
+}
+.rq-shell[data-sky] .rq-dock button {
+  color: #ebdce7;
+}
+.rq-shell[data-sky] .rq-dock :is([aria-current], [data-point]) {
+  color: white;
+}
+.rq-shell[data-sky] .rq-dock[data-slide] button:not([data-point]) {
+  color: #e4d7e2;
+}
+.rq-shell .rq-dock .ny-star {
+  filter: drop-shadow(0 1px 7px #ff69937a);
+}
+.rq-shell .rq-dock[data-tip]::after {
+  content: attr(data-tip);
+  pointer-events: none;
+  position: absolute;
+  z-index: 1;
+  inset: auto auto calc(100% + 0.52rem) 50%;
+  transform: translate(-50%, calc(0px - var(--lift, 0px)));
+  width: max-content;
+  max-width: 90%;
+  border-radius: 2rem;
+  padding: 0.62rem 1rem;
+  text-align: center;
+  color: #fff5fa;
+  font:
+    540 0.86rem/1.26 Onest,
+    sans-serif;
+  background: var(--frost), #251725f5;
+  box-shadow: var(--round-rim), var(--lift-shadow);
+}
+.rq-shell .rq-dock[data-lift]::after {
+  content: '↑  ' attr(data-tip);
+}
+.rq-shell .rq-dock[data-armed]::after {
+  background: var(--lens);
+  box-shadow: var(--lens-rim), var(--lift-shadow);
+}
+
+/* The landscape is continuous to the edge of the phone. */
+.rq-shell .ny-day .rq-cover[data-live='true'] .ny-sky {
+  opacity: 0.94;
+  mask-image: linear-gradient(90deg, #0001, #0005 41%, black 79%);
+}
+@media (max-width: 959px) {
+  .rq-shell .ny-sky .v7-neva {
+    mask-image: linear-gradient(transparent, black 24%, black 73%, transparent);
+  }
+}
+.rq-shell .ny-day .rq-cover .ny-silk {
+  opacity: 0.33;
+}
+.rq-shell .ny-live .lesson-hero {
+  text-shadow: 0 2px 16px #0e050cca;
+}
+.rq-shell .ny-live .lesson-hero span {
+  color: #fff1f7;
+}
+.rq-shell .ny-live .lesson-hero small {
+  color: #f5d6e1;
+}
+.rq-shell .ny-clock-track i {
+  background: linear-gradient(90deg, #ea3469, #ffacbc 70%, #ffe8d9);
+  box-shadow: 0 0 12px #ff7b9580;
+}
+.rq-shell .ny-day .ny-live .wx-button {
+  background: var(--frost), #1b0e1e70;
+  -webkit-backdrop-filter: blur(11px) saturate(145%);
+  backdrop-filter: blur(11px) saturate(145%);
+  border: 1px solid #fff1f62e;
+  border-radius: 1.45rem;
+  box-shadow:
+    var(--round-rim),
+    0 6px 16px #08041038;
+  padding: 0.48rem 0.4rem;
+  margin-right: 0;
+  align-self: end;
+}
+.rq-shell .ny-day .ny-live .wx-button small {
+  color: #fff0eb;
+}
+.rq-shell .ny-day .ny-week {
+  background:
+    var(--shine),
+    radial-gradient(70% 160% at 74% -50%, #bfa3f331, transparent 90%),
+    linear-gradient(124deg, #ffbbd614, #ffd6e905 67%), #19101d69;
+  box-shadow:
+    var(--rim),
+    0 6px 20px -8px #0006;
+  border: 0;
+  border-radius: 1.48rem;
+}
+.rq-shell .ny-week-focus::before,
+.rq-shell .ny-stats-controls .na-period::before,
+.rq-shell .date-panel .date-days button[aria-pressed='true'],
+.rq-shell .ny-return .home-when::before {
+  background: var(--lens);
+  box-shadow: var(--lens-rim);
+}
+.rq-shell .ny-day .ny-week button {
+  color: #d7c6d3;
+}
+.rq-shell .ny-day .ny-week button b {
+  color: #f9edf5;
+}
+.rq-shell .ny-day .ny-week [aria-pressed='true'] {
+  color: white;
+}
+.rq-shell .ny-rows .swipe-row:has(.journal-row.is-now) {
+  background: linear-gradient(108deg, #ad2a505c, #6616322e), #24101a78;
+  box-shadow:
+    inset 1px 0 0 #ffadc43b,
+    inset 0 0 0 1px #ff8cb132,
+    inset 0 1px 0.8px #ff9baa20;
+}
+.rq-shell .ny-rows .ny-lesson .ny-room {
+  color: #c6b5c5;
+}
+.rq-shell .ny-rows .journal-row.is-now .ny-lesson > i {
+  box-shadow: 0 0 10px 2px #fc6583a1;
+}
+.rq-shell .ny-day :is(.now-priority, .ny-pulse),
+.rq-shell .study-calendar .cal-totals,
+.rq-shell .rq-body .rq-journal.ny-term {
+  background: var(--ny-panel);
+  box-shadow: var(--rim);
+  border-color: transparent;
+}
+.rq-shell .ny-day .now-priority {
+  background: linear-gradient(112deg, #9d375632, #5634471a 52%, #fff0f90b);
+}
+@media (max-width: 720px) {
+  .rq-shell .ny-day .rq-cover:not([data-focus]) {
+    overflow: clip;
+    margin-inline: calc(-1 * var(--edge));
+    padding-inline: var(--edge);
+  }
+  .rq-shell .ny-day .rq-cover[data-live='true']:not([data-focus]) .ny-sky {
+    top: 0;
+    bottom: 7%;
+  }
+  .rq-shell .ny-day .rq-cover:not([data-focus]) .ny-sky {
+    left: 0;
+    right: 0;
+  }
+}
+
+/* Reflections over the illustrated covers, deliberately behind all labels. */
+.rq-shell .ny-tools .nt-grid .nt-tile {
+  background:
+    var(--shine),
+    radial-gradient(
+      75% 72% at 70% 22%,
+      color-mix(in srgb, var(--nt-mid) 85%, transparent),
+      transparent 98%
+    ),
+    radial-gradient(
+      65% 87% at -15% 13%,
+      color-mix(in srgb, var(--nt-bright) 21%, transparent),
+      transparent 82%
+    ),
+    linear-gradient(147deg, var(--nt-deep), #100e19c9 89%);
+  box-shadow: var(--lift-shadow);
+}
+.rq-shell .ny-tools .nt-tile::after,
+.rq-shell .ny-tools .nt-hero::after {
+  background:
+    linear-gradient(
+      125deg,
+      #fff8eb12,
+      transparent 28%,
+      transparent 68%,
+      #afaeff07
+    ),
+    radial-gradient(85% 13% at 32% -6%, #ffdfec32, transparent 85%);
+  box-shadow:
+    var(--round-rim),
+    inset 0 0 0 1px #fff0fb17;
+}
+.rq-shell .ny-tools .nt-tile[aria-pressed='true']::after {
+  box-shadow:
+    var(--round-rim),
+    inset 0 0 0 2px var(--nt-tint);
+}
+.rq-shell .ny-tools .nt-hero::after {
+  background: var(--shine);
+}
+.rq-shell .ny-tools .nt-tile small {
+  color: #dfcfdf;
+}
+.rq-shell .ny-tools .nt-label {
+  letter-spacing: -0.025em;
+}
+.rq-shell .ny-tools .nt-tile .nt-etching {
+  filter: saturate(1.09);
+}
+.rq-shell .ny-tools .v7-quick button,
+.rq-shell .ny-personal .v7-personal button,
+.rq-shell
+  .rq-body
+  :is(
+    .settings-links button,
+    .pf-edit,
+    .dir-icon,
+    .wk-link,
+    .v7-cross,
+    .goals-trigger,
+    .goals-sim,
+    .nt-day-actions .nt-action
+  ),
+.rq-shell .rq-sheet :is(.pw-actions, .nx-shortcuts) button {
+  background: var(--frost), #24192a58;
+  border-color: #ffecf412;
+  box-shadow: var(--rim);
+}
+.rq-shell .ny-tools .v7-quick button:last-child {
+  background: linear-gradient(140deg, #8e3557b8, #5e213d8c);
+  box-shadow: var(--round-rim);
+}
+.rq-shell
+  .rq-body
+  :is(
+    .pf-list,
+    .ns-collection,
+    .offline-copy,
+    .bk-row,
+    .nr-pass,
+    .nt-summary,
+    .na-summary,
+    .ach-card,
+    .bk-cover,
+    .nx-identity,
+    .sp-panorama
+  ) {
+  border-color: #ffeef925;
+  box-shadow:
+    var(--rim),
+    0 6px 25px -14px #000b;
+}
+.rq-shell
+  .rq-body
+  :is(
+    .pf-list,
+    .offline-copy,
+    .bk-row,
+    .ny-placement,
+    .nr-train,
+    .ns-collection
+  ),
+.rq-shell .rq-body[data-page='admin'] .rq-card {
+  background: var(--ny-panel);
+}
+.rq-shell .rq-body .pf-card:has(.v7-neva) {
+  background:
+    radial-gradient(ellipse at 32% 38%, #80255036, transparent 70%),
+    linear-gradient(142deg, #261624 33%, #150f1bec);
+  box-shadow: var(--round-rim), var(--lift-shadow);
+}
+.rq-shell
+  .rq-body
+  :is(.nt-tabs, .na-period, .dir-switch, .ol-switch, .home-when, .sp-switch) {
+  background: #08050b63;
+  box-shadow:
+    inset 0 0 0 1px #ffedfa10,
+    inset 0 2px 6px #0003;
+}
+.rq-shell .rq-body .bk-tabs button[aria-pressed='true'],
+.rq-shell .rq-body .nx-segment::before,
+.rq-shell
+  .rq-body
+  :is(.ol-switch, .dir-switch, .sp-switch)
+  button[aria-pressed='true'] {
+  background: var(--lens);
+  box-shadow: var(--lens-rim);
+}
+.rq-shell
+  .rq-body
+  :is(.nt-tabs, .na-tabs, .dir-switch)
+  button[aria-pressed='true'] {
+  color: white;
+}
+.rq-shell .rq-body .na-summary {
+  box-shadow: var(--round-rim), var(--lift-shadow);
+}
+.rq-shell .rq-body .ny-gestures {
+  margin-top: 0.75rem;
+  border-radius: 1.28rem;
+  background: var(--ny-panel);
+  box-shadow: var(--rim);
+  padding-inline: 1rem;
+}
+.rq-shell .ny-gestures summary {
+  display: flex;
+  align-items: center;
+  gap: 0.72rem;
+  min-height: 3.4rem;
+  cursor: pointer;
+  list-style: none;
+  font:
+    490 0.96rem/1.26 Onest,
+    sans-serif;
+}
+.ny-gestures summary::-webkit-details-marker {
+  display: none;
+}
+.ny-gestures summary svg {
+  color: var(--rose);
+}
+.ny-gestures summary svg:last-child {
+  margin-left: auto;
+}
+.ny-gestures[open] summary svg:last-child {
+  rotate: 180deg;
+}
+.ny-gestures dl {
+  margin: 0;
+  padding: 0 0 0.86rem;
+  font-size: 0.9rem;
+  line-height: 1.42;
+}
+.ny-gestures dt {
+  color: #ffd7e7;
+  font-weight: 550;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--line);
+}
+.ny-gestures dd {
+  margin: 0.22rem 0 0.72rem;
+  color: var(--muted);
+}
+.ny-gestures dd:last-child {
+  margin-bottom: 0;
+}
+
+/* Keep long messages cheap to scroll. Tint each bubble without blurring the log. */
+.rq-shell.room-shell .room {
+  background:
+    radial-gradient(ellipse 75% 47% at 4% 2%, #9f28502b, transparent),
+    radial-gradient(ellipse 78% 59% at 100% 16%, var(--pw-halo), transparent),
+    linear-gradient(#1b101c, #09070d 86%);
+}
+.rq-shell.room-shell .room .room-msg {
+  background: linear-gradient(127deg, #ffffff0c, #e6d4ff04 69%), #211c2ac9;
+  box-shadow:
+    var(--rim),
+    0 4px 14px -7px #02000569;
+}
+.rq-shell.room-shell .room .mine .room-msg {
+  background: linear-gradient(131deg, #983659, #7a244e 55%, #5a1a45);
+  box-shadow:
+    inset 0 0 0 1px #ffbdd326,
+    inset 0 1px #ffd0d82b;
+}
+.rq-shell.room-shell .room .bot .room-msg {
+  background: linear-gradient(130deg, #492035, #211930);
+}
+.rq-shell .room .room-msg.swiping::after {
+  /* Draw the same return arrow on every platform, including emoji keyboards. */
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  left: calc(100% + 9px);
+  top: calc(50% - 17px);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Cpath d='M14 8l-5 5 5 5M10 13h9a6 6 0 0 1 0 12h-6' fill='none' stroke='%23fff3f6' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E");
+  background: var(--arrow), #392237;
+  box-shadow: var(--round-rim);
+}
+.rq-shell .room .room-msg.swiping.ready::after {
+  background: var(--arrow), var(--lens);
+  box-shadow: var(--lens-rim);
+}
+.rq-shell .room .room-msg.reply-still::after {
+  left: calc(100% - 38px);
+}
+.rq-shell .ny-chat :is(.nc-hint, .ny-prompts button),
+.rq-shell .room :is(.gr-digest, .gr-pin) {
+  box-shadow: var(--rim);
+  border-color: #ffeff709;
+}
+.rq-shell .room .room-form,
+.rq-shell .ny-chat .nc-compose {
+  background: var(--frost), #241725d6;
+  box-shadow: var(--round-rim), var(--lift-shadow);
+  border-color: #ffe8fe26;
+}
+.rq-shell .room .room-form:focus-within,
+.rq-shell .ny-chat .nc-compose:focus-within {
+  border-color: #ffb1d0a6;
+}
+
+/* Native dialogs remain in the top layer. The dimmer is separate from the
+   material so the underlying screen stays legible while dragging down. */
+.rq-shell[data-sky] :is(dialog.rq-sheet.rq-modal, dialog.date-panel) {
+  border-color: #ffe1ee30;
+  background:
+    var(--shine),
+    radial-gradient(ellipse 80% 18rem at 10% -4rem, #be3b644d, transparent 86%),
+    radial-gradient(
+      ellipse 63% 15rem at 100% -1rem,
+      var(--pw-veil),
+      transparent 100%
+    ),
+    var(--frost), var(--surface-fill);
+  -webkit-backdrop-filter: blur(24px) saturate(155%);
+  backdrop-filter: blur(24px) saturate(155%);
+  box-shadow:
+    var(--round-rim),
+    0 -12px 64px #01000466;
+}
+.rq-shell[data-sky] :is(.rq-sheet, .date-panel)::backdrop {
+  background: #07040b69;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.rq-shell .rq-sheet .ny-handle {
+  height: 1.85rem;
+  cursor: grab;
+}
+.rq-shell .rq-sheet .ny-handle::before {
+  width: 2.55rem;
+  background: linear-gradient(100deg, #ffdfed61, #fff5f7ad, #e1caff69);
+  box-shadow: 0 1px 5px #ffbfd22e;
+}
+.rq-shell .rq-sheet[data-drag] .ny-handle::before {
+  background: #ffe5ef;
+}
+.rq-shell[data-sky] .rq-sheet.rq-modal > header > button,
+.rq-shell .date-panel .date-heading button {
+  color: #ffe7f1;
+  background: radial-gradient(
+    circle,
+    #fff7ff11 51%,
+    #fffaff21 52%,
+    transparent 57%
+  );
+}
+.rq-shell
+  .rq-sheet
+  :is(
+    input:not([type='checkbox'], [type='radio'], [type='range']),
+    textarea,
+    select
+  ):not(:focus) {
+  border-color: #ffe2f52b;
+}
+@media (prefers-reduced-motion: no-preference) and (update: fast) {
+  .rq-shell:not(.still, .quiet-motion)
+    :is(
+      .rq-dock,
+      .rq-sheet,
+      .date-panel,
+      .nt-tile,
+      .ny-week,
+      .date-trigger,
+      .nt-hero
+    ) {
+    transition-property: transform, opacity, translate, --gleam;
+    transition-duration: 0.2s, 0.18s, 0.24s, 0.25s;
+    transition-timing-function: var(--ease-ios);
+  }
+  .rq-shell:not(.still, .quiet-motion) [data-lit] {
+    transition-duration: 0.2s, 0.18s, 0.24s, 0.07s;
+  }
+  .rq-shell:not(.still, .quiet-motion) :is([data-drag], [data-moving]) {
+    transition: none;
+  }
+  .rq-shell .room .room-msg.swiping::after {
+    scale: 0.8;
+    transition: scale 0.16s var(--ease-ios);
+  }
+  .rq-shell .room .room-msg.swiping.ready::after {
+    scale: 1;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (update: slow) {
+  .rq-shell[data-sky] {
+    --surface-fill: #19131f;
+    --float-fill: #1a121d;
+    --ny-panel: #19131f;
+  }
+  .rq-shell[data-sky]
+    :is(.rq-dock, .rq-modal.rq-sheet, .date-panel, .ny-live .wx-button) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .rq-shell .ny-day .ny-live .wx-button {
+    background: #211623;
+  }
+}

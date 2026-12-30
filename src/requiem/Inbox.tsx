@@ -1,3 +1,4 @@
+import { useSwipe } from '../ui/swipe';
 import { haptic } from '../ui/haptics';
 import type { ComponentChildren } from 'preact';
 import { useState, useEffect } from 'preact/hooks';
@@ -33,6 +34,7 @@ export function Inbox({
   travel: () => void;
   children: ComponentChildren;
 }) {
+  const swipe = useSwipe();
   const [list, set] = useState<Notice[]>(),
     [failed, fail] = useState(false),
     [tryAgain, retry] = useState(0);
@@ -198,7 +200,7 @@ export function Inbox({
   return (
     <div class="nt-panel nx-inbox">
       <div
-        class="nt-tabs nx-segment"
+        class="nt-tabs nx-segment" {...swipe}
         style={{ '--pick': tab }}
         role="group"
         aria-label="Центр уведомлений"

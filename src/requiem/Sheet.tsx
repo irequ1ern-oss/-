@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
 
 import { revealSheet, staticMotion } from './motion';
-import { haptic } from '../ui/haptics';
+import { usePullDown } from '../ui/swipe';
 
 export function Sheet({
   title,
@@ -18,7 +18,6 @@ export function Sheet({
   back?: boolean;
   scroll?: number;
 }) {
-  const start = useRef<{ y: number; time: number } | null>(null);
   const ref = useRef<HTMLDialogElement>(null);
   const latest = useRef(close);
   latest.current = close;
@@ -80,55 +79,7 @@ export function Sheet({
         trigger.focus({ preventScroll: true });
     };
   }, []);
-  const reset = () => {
-    start.current = null;
-    ref.current?.removeAttribute('data-drag');
-    ref.current?.style.removeProperty('--pull');
-    ref.current?.style.removeProperty('--dimmer');
-  };
-  const drag = {
-    onPointerDown(e: PointerEvent) {
-      if (
-        !e.isPrimary ||
-        e.button !== 0 ||
-        matchMedia('(min-width: 960px)').matches ||
-        (e.target instanceof Element && e.target.closest('button'))
-      )
-        return;
-      start.current = { y: e.clientY, time: e.timeStamp };
-      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    },
-    onPointerMove(e: PointerEvent) {
-      const el = ref.current;
-      if (!el || !start.current || !e.isPrimary || staticMotion(el)) return;
-      const dy = Math.max(0, e.clientY - start.current.y);
-      if (!el.dataset.drag && dy < 3) return;
-      if (!el.dataset.drag)
-        el.getAnimations?.()
-          .filter(
-            (a) =>
-              !a.effect || (a.effect as KeyframeEffect).pseudoElement == null,
-          )
-          .forEach((a) => a.cancel());
-      el.dataset.drag = 'true';
-      el.style.setProperty('--pull', dy + 'px');
-      el.style.setProperty('--dimmer', String(Math.max(0.12, 1 - dy / 380)));
-    },
-    onPointerCancel: reset,
-    onLostPointerCapture: reset,
-    onPointerUp(e: PointerEvent) {
-      if (!start.current || !e.isPrimary) return;
-      const dy = e.clientY - start.current.y;
-      if (
-        dy > 50 ||
-        (dy > 26 && dy / Math.max(1, e.timeStamp - start.current.time) > 0.5)
-      ) {
-        haptic();
-        dismiss();
-      }
-      reset();
-    },
-  };
+  const drag = usePullDown(dismiss);
   return (
     <dialog
       class="rq-modal rq-sheet"

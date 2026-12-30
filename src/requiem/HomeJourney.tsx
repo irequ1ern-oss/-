@@ -1,3 +1,4 @@
+import { useSwipe } from '../ui/swipe';
 import { dayTrips } from './railPlan';
 import { itinerary } from './practice';
 import { useState } from 'preact/hooks';
@@ -150,6 +151,7 @@ export function HomeJourney({
 }) {
   const { scheduled, outbound } = commute(d);
   const now = useClock();
+  const swipe = useSwipe();
   const [immediate, setImmediate] = useState(false);
   const today = now.date === d.date;
   const last = d.lessons.at(-1);
@@ -178,7 +180,7 @@ export function HomeJourney({
   return (
     <div class="home-plan">
       {canCompare && (
-        <div class="home-when" role="group" aria-label="Когда выйти домой">
+        <div class="home-when" {...swipe} role="group" aria-label="Когда выйти домой">
           <button aria-pressed={!immediate} onClick={() => setImmediate(false)}>
             После занятий
           </button>
