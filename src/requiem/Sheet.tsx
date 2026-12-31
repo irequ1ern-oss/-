@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
 
-import { revealSheet, staticMotion } from './motion';
+import { revealSheet, foldSheet, staticMotion } from './motion';
 import { usePullDown } from '../ui/swipe';
 
 export function Sheet({
@@ -10,76 +10,85 @@ export function Sheet({
   close,
   children,
   back = false,
+  allowClose,
   scroll = 0,
 }: {
   title: string;
   close: () => void;
   children: ComponentChildren;
   back?: boolean;
+  allowClose?: () => boolean;
   scroll?: number;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const latest = useRef(close);
   latest.current = close;
 
-  function dismiss() {
+  const origin = useRef<HTMLElement | null>(null);
+  const guard = useRef(allowClose);
+  guard.current = allowClose;
+  function dismiss(immediate = false) {
     const el = ref.current;
-    if (!el?.open || el.dataset.closing) return;
-    if (staticMotion(el) || !el.animate) return latest.current();
-    el.dataset.closing = 'true';
-    const pull = Math.max(
-      0,
-      parseFloat(el.style.getPropertyValue('--pull')) || 0,
-    );
-    const side = matchMedia('(min-width: 960px)').matches;
-    const exit = el.animate(
-      [
-        {
-          transform: getComputedStyle(el).transform,
-          opacity: getComputedStyle(el).opacity,
-        },
-        {
-          transform: side
-            ? 'translateX(42px)'
-            : 'translateY(' + (pull + 66) + 'px)',
-          opacity: 0,
-        },
-      ],
-      { duration: 145, easing: 'ease-in', fill: 'forwards' },
-    );
-    exit.onfinish = () => {
-      if (el.open) latest.current();
-    };
+    if (!el?.open || el.dataset.closing) return true;
+    if (guard.current && !guard.current()) return false;
+    if (immediate || staticMotion(el) || !el.animate) latest.current();
+    else foldSheet(el, origin.current, () => latest.current());
+    return true;
   }
-
   useLayoutEffect(() => {
     const el = ref.current!;
     const trigger = document.activeElement;
+    const parent = Array.from(
+      document.querySelectorAll('dialog.rq-sheet[open][data-level]'),
+    ).at(-1);
+    const level = parent ? Number(parent.getAttribute('data-level')) + 1 : 1;
+    const track = back || !!allowClose || !!parent;
     el.showModal();
     el.scrollTop = scroll;
-    revealSheet(el, trigger);
-    // A lesson is a level below its day. Back dismisses it before leaving the day.
-    const action = () => dismiss();
-    if (back) {
-      // Preserve the day and origin for actions that open a page from the lesson.
-      history.replaceState(
-        { ...history.state, nyx: { ...history.state?.nyx, y: window.scrollY } },
+    origin.current = revealSheet(el, trigger);
+    const raised = () => {
+      const next = el.scrollTop > 10;
+      if (next !== el.hasAttribute('data-raised'))
+        el.toggleAttribute('data-raised', next);
+    };
+    raised();
+    el.addEventListener('scroll', raised, { passive: true });
+    // A native back operation belongs to the top layer only. History carries
+    // depth and page position, never a draft, title, subject or discussion.
+    const push = () =>
+      history.pushState(
+        { ...history.state, nyxLesson: true, nyxDepth: level },
         '',
       );
-      history.pushState({ ...history.state, nyxLesson: true }, '');
+    const action = (e: PopStateEvent) => {
+      if ((e.state?.nyxDepth ?? 0) >= level) return;
+      if (!dismiss()) push();
+    };
+    if (track) {
+      el.dataset.level = String(level);
+      if (!parent)
+        history.replaceState(
+          {
+            ...history.state,
+            nyx: { ...history.state?.nyx, y: window.scrollY },
+          },
+          '',
+        );
+      push();
       addEventListener('popstate', action);
     }
     return () => {
-      if (back) {
+      el.removeEventListener('scroll', raised);
+      if (track) {
         removeEventListener('popstate', action);
-        if (history.state?.nyxLesson) history.back();
+        if (history.state?.nyxDepth === level) history.back();
       }
       el.close();
       if (trigger instanceof HTMLElement && trigger.isConnected)
         trigger.focus({ preventScroll: true });
     };
   }, []);
-  const drag = usePullDown(dismiss);
+  const drag = usePullDown(() => dismiss());
   return (
     <dialog
       class="rq-modal rq-sheet"
@@ -88,7 +97,7 @@ export function Sheet({
       onCancel={(e) => {
         // Escape must release focus before the next keystroke.
         e.preventDefault();
-        latest.current();
+        dismiss(true);
       }}
       onClick={(e) => {
         if (e.target !== e.currentTarget) return;
@@ -104,8 +113,11 @@ export function Sheet({
     >
       <div class="ny-handle" aria-hidden="true" {...drag} />
       <header {...drag}>
+        <span aria-hidden="true" class="ny-glass">
+          <i />
+        </span>
         <h2>{title}</h2>
-        <button type="button" aria-label="Закрыть" onClick={dismiss}>
+        <button type="button" aria-label="Закрыть" onClick={() => dismiss()}>
           <Icon name="x" size={19} />
         </button>
       </header>

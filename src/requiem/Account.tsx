@@ -51,6 +51,9 @@ import './commons.css';
 import './journey.css';
 import './notebook.css';
 import './lumen.css';
+import './refraction.css';
+import './lesson.css';
+import type { LessonView } from './LessonHub';
 import { ShiftLog, ShiftDiary } from './ShiftLog';
 import { returnRoute, useRouteMotion } from './routeMotion';
 import { lightAt } from './daily';
@@ -219,6 +222,11 @@ function Workspace({
     start: string;
     subject?: string | null;
     title?: string | null;
+    view?: LessonView;
+  } | null>(null);
+  const returnLesson = useRef<{
+    page: string;
+    target: NonNullable<typeof target>;
   } | null>(null);
   function matches(l: Desk['lessons'][number], to: NonNullable<typeof target>) {
     return (
@@ -561,7 +569,12 @@ function Workspace({
         resume(saved?.view);
         cameFromStats(!!saved?.fromStats);
         position.current = saved?.y ?? 0;
-        selectLesson(null);
+        const prior = returnLesson.current;
+        returnLesson.current = null;
+        if (prior?.page === next && selected === 'room') {
+          date(prior.target.day);
+          selectLesson(prior.target);
+        } else selectLesson(null);
         go(next);
         panel(null);
         showMenu(null);
@@ -681,7 +694,19 @@ function Workspace({
   useEffect(() => {
     if (d) setDeviceLook(config ?? {});
   }, [config, d]);
-  const discuss = (l: Desk['lessons'][number]) => {
+  const discuss = (l: Desk['lessons'][number], view?: LessonView) => {
+    returnLesson.current = view
+      ? {
+          page,
+          target: {
+            day: l.date || day,
+            start: l.start,
+            subject: l.subject,
+            title: l.title,
+            view,
+          },
+        }
+      : null;
     discussion.current = {
       topic: 'lesson',
       subject: l.subject,
@@ -693,7 +718,10 @@ function Workspace({
     navigate('room');
   };
   useEffect(() => {
-    if (selected !== 'room') discussion.current = undefined;
+    if (selected !== 'room') {
+      discussion.current = undefined;
+      returnLesson.current = null;
+    }
   }, [selected]);
   if (selected === 'room')
     return (
@@ -1005,6 +1033,7 @@ function Workspace({
                     ? target.start
                     : undefined
                 }
+                restore={target?.view}
                 consumed={() => selectLesson(null)}
               />
             )}
@@ -1016,6 +1045,16 @@ function Workspace({
           !(selected === 'desk' && snapshot) && <Pending />}
         {selected === 'desk' && snapshot && (
           <Dashboard
+            initial={
+              target?.view &&
+              target.day === day &&
+              snapshot.date === day &&
+              snapshot.lessons.some((l) => matches(l, target))
+                ? target.start
+                : undefined
+            }
+            restore={target?.view}
+            consumed={() => selectLesson(null)}
             tasks={() => navigate('tasks')}
             discuss={discuss}
             d={snapshot}

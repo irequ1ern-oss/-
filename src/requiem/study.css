@@ -240,25 +240,6 @@
   margin: 0 0 0.58rem;
   color: var(--muted);
 }
-.rq-shell .ny-detail .pw-info {
-  display: flex;
-  gap: 0.36rem 0.9rem;
-  align-items: center;
-  flex-wrap: wrap;
-  margin-bottom: 0.9rem;
-}
-.rq-shell .ny-detail .pw-info span {
-  font-size: 0.83rem;
-  color: #f3e3ed;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  flex-wrap: wrap;
-  min-height: 1.3rem;
-}
-.pw-info svg {
-  color: var(--rose);
-}
 .pw-forecast {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -354,131 +335,6 @@
 .pw-outcome b[data-below='true'] {
   color: #ffabae;
 }
-.pw-grades {
-  margin: 0.5rem auto;
-}
-.rq-shell .pw-grades button {
-  width: 100%;
-  min-height: 45px;
-  padding: 0.45rem 0.33rem;
-  display: flex;
-  gap: 0.68rem;
-  align-items: center;
-  background: none;
-  border: 0;
-  text-align: left;
-  font-size: 0.89rem;
-}
-.pw-grades b {
-  display: grid;
-  color: #a6e9c2;
-  font-weight: 550;
-  min-width: 2rem;
-  min-height: 2rem;
-  place-items: center;
-  border-radius: 0.73rem;
-  background: #a5ffd315;
-}
-.pw-grades span {
-  overflow-wrap: anywhere;
-}
-.pw-grades small {
-  color: var(--muted);
-  margin-left: auto;
-}
-.pw-grades button:last-child {
-  color: var(--rose);
-}
-.pw-actions {
-  display: flex;
-  gap: 0.48rem;
-  margin: 0.75rem 0;
-}
-.rq-shell .pw-actions button {
-  flex: 1;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 0.46rem;
-  min-height: 46px;
-  color: var(--ink);
-  background: #fff5fa0a;
-  border: var(--v7-line);
-  border-radius: 1rem;
-  font-size: 0.94rem;
-}
-.rq-shell .pw-actions button:first-child {
-  flex: 1.4;
-  background: linear-gradient(117deg, #74294b, #4b273c);
-}
-.pw-actions b {
-  font-size: 0.75rem;
-  color: #fce0ed;
-  padding: 0.1rem 0.34rem;
-  background: #ffe0eb22;
-  border-radius: 0.85rem;
-}
-.pw-related > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin: 1.1rem 0 0.24rem;
-}
-.pw-related > div strong {
-  font-size: 1.02rem;
-  font-weight: 540;
-}
-.pw-related > div small {
-  color: var(--muted);
-}
-.rq-shell .pw-related button {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  min-height: 48px;
-  gap: 0.55rem;
-  justify-content: space-between;
-  border: 0;
-  background: transparent;
-  padding: 0.69rem 0;
-  text-align: left;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
-}
-.pw-related button > span:first-child {
-  display: grid;
-  gap: 0.24rem;
-  flex: 1;
-  min-width: 0;
-}
-.pw-related b {
-  font-size: 0.93rem;
-  font-weight: 450;
-  overflow-wrap: anywhere;
-  line-height: 1.26;
-}
-.pw-related button small {
-  color: var(--muted);
-  font-size: 0.76rem;
-}
-.pw-related button > svg {
-  color: var(--rose);
-  flex: none;
-}
-.pw-related button .pw-step {
-  max-width: 39%;
-  font-size: 0.78rem;
-}
-.rq-shell .pw-related button.pw-more {
-  color: var(--rose);
-  justify-content: center;
-  font-size: 0.86rem;
-}
-.rq-shell .rq-sheet .pw-next {
-  font-size: 0.85rem;
-  color: var(--muted);
-  margin-top: 1.25rem;
-}
 @media (max-width: 365px) {
   .rq-shell .pw-forecast > div:first-child,
   .rq-shell .pw-forecast > button {
@@ -492,18 +348,13 @@
   .rq-shell .pw-forecast > button span {
     font-size: 0.74rem;
   }
-  .rq-shell .pw-actions button {
-    padding-inline: 0.25rem;
-    font-size: 0.85rem;
-    gap: 0.3rem;
-  }
 }
 @media (prefers-reduced-motion: no-preference) and (update: fast) {
   .rq-shell:not(.still, .quiet-motion) .pw-arc {
     transition: stroke-dasharray 0.45s var(--ease-ios);
   }
   .rq-shell:not(.still, .quiet-motion)
-    :is(.pw-grades, .pw-group, .pw-related button, .pw-change, .pw-applied) {
+    :is(.pw-group, .pw-change, .pw-applied) {
     animation: pw-in 0.32s var(--ease-ios) both;
   }
   .rq-shell:not(.still, .quiet-motion) .pw-bar {
@@ -581,10 +432,6 @@
 }
 .rq-shell .nx-agenda .pw-tools button.v7-cross svg:last-child {
   margin-left: 0;
-}
-.rq-shell .ny-detail .pw-info span {
-  margin: 0;
-  padding: 0;
 }
 @media (max-width: 365px) {
   .rq-shell .nx-agenda .pw-tools button {

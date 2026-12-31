@@ -233,7 +233,9 @@
   margin: 0 0 0 auto;
   border-radius: 26px;
   border: 0;
-  background: #ffffff25;
+  background: var(--frost), #ffffff19;
+  box-shadow: var(--round-rim);
+  cursor: pointer;
 }
 .pf-list input[role='switch']::after {
   content: '';
@@ -242,11 +244,21 @@
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: #ffeff1;
-  transition: transform 0.23s;
+  background: linear-gradient(145deg, #fff, #ffe2ed);
+  box-shadow: 0 1px 5px #0e061878, inset 0 1px 1px #fff;
 }
 .rq-shell .pf-list input[role='switch']:checked {
-  background: #ae395c;
+  background: var(--lens);
+  box-shadow: var(--lens-rim);
+}
+.rq-shell .pf-list input[role='switch']:focus-visible {
+  outline: 2px solid #ffc8dc;
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: no-preference) and (update: fast) {
+  .rq-shell:not(.still, .quiet-motion) .pf-list input[role='switch']::after {
+    transition: transform 0.23s var(--ease-ios);
+  }
 }
 .pf-list input[role='switch']:checked::after {
   transform: translateX(18px);

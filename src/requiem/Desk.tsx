@@ -1,6 +1,6 @@
 import {Petersburg} from './Petersburg';
 import { HoldButton, Shortcuts, type Shortcut } from './Shortcuts';
-import { LessonHub, lessonDraft } from './LessonHub';
+import { LessonHub, lessonDraft, type LessonView } from './LessonHub';
 import { haptic } from '../ui/haptics';
 import { DayMarks } from './DayMarks';
 import { useDateSwipe } from './motion';
@@ -35,7 +35,10 @@ import { api, hm, type Change, type Desk, type Fields, words } from './client';
 
 export type Edit = (kind: string, id?: string, initial?: Fields) => void;
 type Props = {
-  discuss?: (lesson: Desk['lessons'][number]) => void;
+  discuss?: (lesson: Desk['lessons'][number], view?: LessonView) => void;
+  initial?: string;
+  restore?: LessonView;
+  consumed?: () => void;
   d: Desk;
   edit: Edit;
   reload: () => Promise<void>;
@@ -71,6 +74,9 @@ export function layout(d: Desk) {
   };
 }
 export function Dashboard({
+  initial,
+  restore,
+  consumed,
   tasks,
   discuss,
   d,
@@ -287,6 +293,9 @@ export function Dashboard({
         </header>
         <Attendance
           key={d.date}
+          initial={initial}
+          restore={restore}
+          consumed={consumed}
           d={d}
           run={run}
           edit={edit}
@@ -330,6 +339,7 @@ export function Attendance({
   run,
   reload,
   summary = false,
+  restore,
   initial,
   consumed,
   journalLesson,
@@ -339,8 +349,6 @@ export function Attendance({
   journalLesson?: (start: string) => void;
   select: (date: string) => void;
   summary?: boolean;
-  initial?: string;
-  consumed?: () => void;
 }) {
   const [showChanges, toggleChanges] = useState(false);
   const changes = d.substitutions?.changes ?? [];
@@ -364,9 +372,11 @@ export function Attendance({
     actions.push(['Открыть занятие', 'calendar-dots', () => choose(l.start)]);
     return actions;
   }
+  const [resume, setResume] = useState<LessonView>();
   const [bulk, setBulk] = useState(false);
   const [markError, setMarkError] = useState('');
-  function choose(start: string | null) {
+  function choose(start: string | null, view?: LessonView) {
+    setResume(view);
     setMarkError('');
     setActive(start);
   }
@@ -375,8 +385,9 @@ export function Attendance({
   useEffect(() => {
     if (initial) {
       target.current?.focus({ preventScroll: true });
-      target.current?.scrollIntoView({ block: 'center', behavior: 'instant' });
-      choose(initial);
+      if (!restore)
+        target.current?.scrollIntoView({ block: 'center', behavior: 'instant' });
+      choose(initial, restore);
       consumed?.();
     }
   }, [initial]);
@@ -773,17 +784,18 @@ export function Attendance({
         />
       )}
       {lesson && (
-        <Sheet title={lesson.title} back close={() => choose(null)}>
-          <div class="ny-detail">
-            {replacement && <ChangeNote d={d} change={replacement} />}
-            <p>{d.subjects[lesson.subject]?.full}</p>
-            <div class="pw-info">
-              <span><Icon name="clock" size={16}/><time dateTime={d.date}>{d.date.split('-').reverse().join('.')}</time> · {lesson.start}–{lesson.end}</span>
-              <span><Icon name="map-pin" size={16}/>{roomLabel(lesson.room)}</span>
-              {lesson.teacher&&<span><Icon name="chalkboard-teacher" size={17}/>{lesson.teacher}</span>}
-            </div>
-          </div>
-          <LessonHub key={d.date+lesson.start+lesson.subject} d={d} lesson={lesson} edit={edit} discuss={discuss?()=>{choose(null);discuss(lesson)}:undefined}/>
+        <Sheet title={lesson.title} back close={() => choose(null)} scroll={resume?.scroll}>
+          <LessonHub
+            key={d.date+lesson.start+lesson.subject}
+            d={d}
+            lesson={lesson}
+            edit={edit}
+            initial={resume}
+            discuss={discuss ? (view) => discuss(lesson, view) : undefined}
+            next={next}
+            advance={(start) => choose(start)}
+            change={replacement && <ChangeNote d={d} change={replacement}/>}
+          >
           {allowed(lesson.start) ? (
             <>
               <h3>Посещение</h3>
@@ -873,7 +885,7 @@ export function Attendance({
                 : 'Отметка станет доступна с начала урока.'}
             </p>
           )}
-          {next && <p class="pw-next">Дальше · {next.title} в {next.start}{gapMinutes(lesson,next)>0?' · перемена '+gapMinutes(lesson,next)+' мин':''}</p>}
+          </LessonHub>
         </Sheet>
       )}
     </section>

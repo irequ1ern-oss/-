@@ -8,7 +8,7 @@ import { Icon } from '../ui/Icon';
 import { haptic } from '../ui/haptics';
 import { DatePicker } from '../ui/DatePicker';
 import { Files } from './Resources';
-import { useState } from 'preact/hooks';
+import { useState, useLayoutEffect, useRef } from 'preact/hooks';
 import {
   api,
   labels,
@@ -72,6 +72,46 @@ export function Editor({
       ]),
     ),
   );
+  const [pristine] = useState(data);
+  const [discard, ask] = useState(false);
+  const resume = useRef<HTMLButtonElement>(null);
+  const position = useRef<{
+    el: HTMLElement | null;
+    scroll: number;
+    dialog: HTMLDialogElement;
+  } | null>(null);
+  const form = useRef<HTMLFormElement>(null);
+  useLayoutEffect(() => {
+    if (discard) {
+      const dialog = resume.current?.closest('dialog');
+      if (dialog) dialog.scrollTop = 0;
+      resume.current?.focus({ preventScroll: true });
+    } else if (position.current) {
+      const { dialog, scroll, el } = position.current;
+      dialog.scrollTop = scroll;
+      el?.focus({ preventScroll: true });
+      position.current = null;
+    }
+  }, [discard]);
+  function allowClose() {
+    if (busy) return false;
+    if (committed || JSON.stringify(data) === JSON.stringify(pristine))
+      return true;
+    if (discard) return false;
+    const dialog = form.current?.closest('dialog');
+    const active = document.activeElement;
+    if (dialog)
+      position.current = {
+        dialog,
+        scroll: dialog.scrollTop,
+        el:
+          active instanceof HTMLElement && dialog.contains(active)
+            ? active
+            : null,
+      };
+    ask(true);
+    return false;
+  }
   const [error, fail] = useState(''),
     [busy, working] = useState(false);
   const setField = (k: string, v: Value) => set((d) => ({ ...d, [k]: v }));
@@ -348,8 +388,22 @@ export function Editor({
     <Sheet
       title={railChange ? 'Рейс № ' + data.number : titles[kind]}
       close={closed}
+      allowClose={allowClose}
     >
+      {discard && (
+        <div class="ny-discard" role="alert">
+          <strong>Закрыть без сохранения?</strong>
+          <button ref={resume} type="button" onClick={() => ask(false)}>
+            Продолжить
+          </button>
+          <button type="button" onClick={closed}>
+            Не сохранять
+          </button>
+        </div>
+      )}
       <form
+        ref={form}
+        inert={discard}
         class="nx-editor"
         data-kind={kind}
         onSubmit={(e) => {

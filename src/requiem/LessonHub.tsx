@@ -1,9 +1,16 @@
-import { useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import { useState, useRef, useMemo, useLayoutEffect } from 'preact/hooks';
+import { useSwipe } from '../ui/swipe';
+import { clean, directoryData } from './directoryData';
+import { Sheet } from './Sheet';
+import { roomLabel } from './DayLine';
+import { gapMinutes } from './lessonClock';
+import { Instrument } from './Instrument';
 import { Icon } from '../ui/Icon';
 import type { Lesson, Desk, Fields } from './client';
 import type { Edit } from './Desk';
 import { deadline, lessonTasks } from './progress';
-import { notesFor } from './entries';
+import { notesFor, displayDay } from './entries';
 import { StepTitle } from './WorkStatus';
 
 const rate = (n: number | null | undefined) =>
@@ -23,16 +30,97 @@ export function lessonDraft(
   return { subject, lesson, due: d.date < d.today ? d.today : d.date };
 }
 
+const tabs = ['Урок', 'Работы', 'Заметки', 'Оценки'];
+export type LessonView = { tab: number; scroll: number; limit: number };
+
+function TeacherSheet({
+  name,
+  d,
+  lesson,
+  edit,
+  close,
+}: {
+  name: string;
+  d: Desk;
+  lesson: Lesson;
+  edit: Edit;
+  close: () => void;
+}) {
+  const { profiles, names } = directoryData(d);
+  const match = clean(name);
+  const profile = profiles.get(match);
+  const others = Array.from(names)
+    .filter(([id, n]) => clean(n) === match && id !== lesson.subject)
+    .map(([id]) => d.subjects[id]?.full)
+    .filter(Boolean);
+  const observations = d.records
+    .filter((r) => r.kind === 'observation' && clean(r.data.teacher) === match)
+    .sort((a, b) => String(b.data.date).localeCompare(String(a.data.date)));
+  return (
+    <Sheet title={name} close={close}>
+      <div class="lh-profile">
+        <small>Преподаватель</small>
+        <strong>{d.subjects[lesson.subject]?.full || lesson.title}</strong>
+        {others.map((subject) => (
+          <span key={subject}>{subject}</span>
+        ))}
+        {!!profile?.data.tests && <p>{String(profile.data.tests)}</p>}
+        {!!profile?.data.note && <p>{String(profile.data.note)}</p>}
+      </div>
+      <div class="lh-items">
+        <button onClick={() => edit('teacher', profile?.id, { teacher: name })}>
+          <Icon name="pencil-simple" size={18} />
+          {profile ? 'Мои пометки' : 'Добавить пометки'}
+        </button>
+        <button
+          onClick={() =>
+            edit('observation', undefined, {
+              teacher: name,
+              subject: lesson.subject,
+              date: d.date > d.today ? d.today : d.date,
+            })
+          }
+        >
+          <Icon name="plus" size={18} />
+          Записать наблюдение
+        </button>
+        {observations.map((r) => (
+          <button key={r.id} onClick={() => edit('observation', r.id)}>
+            <span>
+              <small>
+                {displayDay(String(r.data.date), d.today)} ·{' '}
+                {d.subjects[String(r.data.subject)]?.short}
+              </small>
+              <b>{String(r.data.note || 'Наблюдение')}</b>
+            </span>
+            <Icon name="caret-right" size={16} />
+          </button>
+        ))}
+      </div>
+    </Sheet>
+  );
+}
+
 export function LessonHub({
   d,
   lesson,
   edit,
   discuss,
+  change,
+  children,
+  initial,
+  next,
+  advance,
 }: {
   d: Desk;
   lesson: Lesson;
   edit: Edit;
-  discuss?: () => void;
+  discuss?: (view: LessonView) => void;
+  change?: ComponentChildren;
+  children: ComponentChildren;
+  initial?: LessonView;
+  next?: Lesson;
+  advance: (start: string) => void;
 }) {
   const { subject, start } = lesson;
   const info = d.lesson_info?.[start];
@@ -40,156 +128,294 @@ export function LessonHub({
     info?.subject === subject ? info : { impact: undefined, messages: 0 };
   const key = d.date + '.' + start;
   const stat = d.stats.find((s) => s.subject === subject);
-  const grades = d.records
-    .filter((r) => r.kind === 'grade' && r.data.subject === subject)
-    .sort((a, b) => String(b.data.date).localeCompare(String(a.data.date)));
-  const [more, setMore] = useState(false),
-    [scores, setScores] = useState(false);
-  const [reading, expandNotes] = useState(false);
-  const notes = notesFor(d.records, subject, key);
-  const currentNotes = notes.filter((r) => r.data.lesson === key).length;
-  const works = lessonTasks(d.records, subject, key);
-  const add = () => edit('task', undefined, lessonDraft('task', d, lesson));
   const mean = stat?.grades.mean;
-  const visible = more ? works : works.slice(0, 2);
+  const { works, notes, grades } = useMemo(
+    () => ({
+      works: lessonTasks(d.records, subject, key),
+      notes: notesFor(d.records, subject, key),
+      grades: d.records
+        .filter((r) => r.kind === 'grade' && r.data.subject === subject)
+        .sort((a, b) => String(b.data.date).localeCompare(String(a.data.date))),
+    }),
+    [subject, key, d.records],
+  );
+  const [teacher, show] = useState(false);
+  const [tab, choose] = useState(initial?.tab ?? 0);
+  const [limit, more] = useState(initial?.limit ?? 12);
+  const [direction, slide] = useState(0);
+  const root = useRef<HTMLDivElement>(null);
+  const name = lesson.teacher?.trim() || d.subjects[subject]?.teacher?.trim();
+  const subjectTitle = d.subjects[subject]?.full || lesson.title;
+  const breakLength = next ? gapMinutes(lesson, next) : 0;
+  const counts = [0, works.length, notes.length, grades.length];
+  function select(index: number) {
+    if (index < 0 || index >= tabs.length || index === tab) return false;
+    const dialog = root.current?.closest('dialog');
+    if (dialog?.scrollTop) dialog.scrollTop = 0;
+    slide(index > tab ? 1 : -1);
+    more(12);
+    choose(index);
+  }
+  const swipe = useSwipe((step) => select(tab + step));
+  const visited = useRef(false);
+  useLayoutEffect(() => {
+    const el = root.current?.closest('dialog');
+    if (!el || visited.current) return;
+    visited.current = true;
+    // The next lesson shares its sheet. Reset only its inner scroll position.
+    el.scrollTop = initial?.scroll ?? 0;
+  }, []);
+  const kind = tab === 1 ? 'task' : tab === 2 ? 'note' : 'grade';
   return (
-    <div class="pw-lesson">
-      <div class="pw-forecast">
-        <div>
-          <small>Посещаемость</small>
-          <strong>{rate(stat?.percent)}</strong>
-          {stat && <small>Цель {stat.target}%</small>}
-        </div>
-        <button
-          aria-expanded={scores}
-          aria-label="Оценки по предмету"
-          onClick={() => setScores(!scores)}
-        >
-          <span>
-            Средний балл
-            <Icon name="caret-down" size={14} />
-          </span>
+    <div class="lh" ref={root}>
+      <section class="ny-detail">
+        <div class="lh-scene">
+          <Instrument />
+          <time dateTime={d.date}>{d.date.split('-').reverse().join('.')}</time>
           <strong>
-            {mean != null
-              ? mean.toLocaleString('ru-RU', { maximumFractionDigits: 2 })
-              : '—'}
+            {lesson.start}–{lesson.end}
           </strong>
-          <span>
-            {grades.length ? 'Оценок · ' + grades.length : 'Добавить оценку'}
-          </span>
-        </button>
-        {impact && (
-          <div class="pw-outcome">
-            <span>
-              С уроком <b>{rate(impact.visit)}</b>
-            </span>
-            <span>
-              При пропуске{' '}
-              <b data-below={impact.miss < (stat?.target ?? 0)}>
-                {rate(impact.miss)}
-              </b>
-            </span>
+          <div class="lh-room">
+            <Icon name="map-pin" size={16} />
+            {roomLabel(lesson.room)}
           </div>
-        )}
-      </div>
-      {scores && (
-        <div class="pw-grades">
-          {grades.map((g) => (
-            <button key={g.id} onClick={() => edit('grade', g.id)}>
-              <b>{String(g.data.grade)}</b>
-              <span>{String(g.data.title)}</span>
-              <small>
-                {String(g.data.date).split('-').reverse().join('.')}
-              </small>
-            </button>
-          ))}
-          <button
-            onClick={() =>
-              edit('grade', undefined, lessonDraft('grade', d, lesson))
-            }
-          >
-            <Icon name="plus" size={17} />
-            Добавить оценку
-          </button>
         </div>
-      )}
-      <div class="pw-actions">
-        {discuss && (
-          <button onClick={discuss}>
-            <Icon name="users-three" size={20} />
-            {messages ? 'Обсуждение' : 'Обсудить'}
-            {!!messages && <b>{messages}</b>}
-          </button>
+        {(subjectTitle !== lesson.title || lesson.title.length > 13) && (
+          <p>{subjectTitle}</p>
         )}
-        <button onClick={add}>
-          <Icon name="plus" size={18} />
-          Задача
-        </button>
-      </div>
-      {subject && (
-        <div class="bk-related">
-          <div class="bk-duo">
-            {notes.length > 0 && (
-              <button
-                aria-expanded={reading}
-                onClick={() => expandNotes(!reading)}
-              >
-                <Icon name="notepad" size={17} />
-                Заметки · {notes.length}
-                <Icon name={reading ? 'caret-up' : 'caret-down'} size={13} />
-              </button>
-            )}
+        <div class="lh-actions">
+          {name && (
             <button
+              class="lh-teacher"
+              aria-haspopup="dialog"
+              onClick={() => show(true)}
+            >
+              <Icon name="chalkboard-teacher" size={19} />
+              <span>{name}</span>
+              <Icon name="caret-right" size={13} />
+            </button>
+          )}
+          {discuss && (
+            <button
+              class="lh-talk"
+              aria-label="Обсуждение пары"
               onClick={() =>
-                edit('note', undefined, lessonDraft('note', d, lesson))
+                discuss({
+                  tab,
+                  limit,
+                  scroll: root.current?.closest('dialog')?.scrollTop || 0,
+                })
               }
             >
-              <Icon name={notes.length ? 'plus' : 'notepad'} size={17} />
-              {notes.length ? 'Заметка' : 'Заметка к уроку'}
+              <Icon name="users-three" size={18} />
+              Обсудить{!!messages && <b>{messages > 99 ? '99+' : messages}</b>}
             </button>
-          </div>
-          {reading && (
-            <div class="bk-open-work">
-              {notes.map((n, i) => (
-                <button key={n.id} onClick={() => edit('note', n.id)}>
-                  <span>{String(n.data.title)}</span>
-                  <small>{i < currentNotes ? 'К уроку' : 'По предмету'}</small>
-                </button>
-              ))}
-            </div>
           )}
         </div>
-      )}
-      {works.length > 0 && (
-        <div class="pw-related">
-          <div>
-            <strong>Работы по предмету</strong>
-            <small>{works.length}</small>
-          </div>
-          {visible.map((r) => (
-            <button key={r.id} onClick={() => edit('task', r.id)}>
-              <span>
-                <b>{String(r.data.title)}</b>
-                <small>
-                  {r.data.lesson === key ? 'К этому уроку · ' : ''}
-                  {deadline(String(r.data.due), d.today)}
-                </small>
-              </span>
-              <StepTitle row={r} />
-              <Icon name="caret-right" size={15} />
+      </section>
+      {change}
+      <div class="lh-pages" {...swipe}>
+        <div
+          class="lh-tabs"
+          role="group"
+          aria-label="Разделы занятия"
+          style={{ '--idx': tab }}
+          onKeyDown={(e) => {
+            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+            e.preventDefault();
+            const buttons = Array.from(
+              e.currentTarget.querySelectorAll('button'),
+            );
+            const focused = buttons.findIndex((b) => b === e.target);
+            const to =
+              (focused < 0 ? tab : focused) + (e.key === 'ArrowRight' ? 1 : -1);
+            if (buttons[to]) {
+              select(to);
+              buttons[to].focus({ preventScroll: true });
+            }
+          }}
+        >
+          {tabs.map((label, i) => (
+            <button
+              key={label}
+              aria-label={counts[i] ? label + ' · ' + counts[i] : label}
+              aria-pressed={tab === i}
+              onClick={() => select(i)}
+            >
+              {label}
+              {!!counts[i] && (
+                <small aria-hidden>{counts[i] > 9 ? '9+' : counts[i]}</small>
+              )}
             </button>
           ))}
-          {works.length > 2 && (
-            <button
-              class="pw-more"
-              aria-expanded={more}
-              onClick={() => setMore(!more)}
-            >
-              {more ? 'Свернуть' : 'Ещё ' + (works.length - 2)}
-              <Icon name="caret-down" size={15} />
-            </button>
+        </div>
+        <div class="lh-pane" key={tab} data-turn={direction}>
+          {tab === 0 ? (
+            <>
+              <div class="pw-forecast">
+                <div>
+                  <small>Посещаемость</small>
+                  <strong>{rate(stat?.percent)}</strong>
+                  {stat && <small>Цель {stat.target}%</small>}
+                </div>
+                <button
+                  aria-label="Оценки по предмету"
+                  onClick={() => select(3)}
+                >
+                  <span>
+                    Средний балл <Icon name="caret-right" size={13} />
+                  </span>
+                  <strong>
+                    {mean != null
+                      ? mean.toLocaleString('ru-RU', {
+                          maximumFractionDigits: 2,
+                        })
+                      : '—'}
+                  </strong>
+                  <span>
+                    {grades.length
+                      ? 'Оценок · ' + grades.length
+                      : 'Добавить оценку'}
+                  </span>
+                </button>
+                {impact && (
+                  <div class="pw-outcome">
+                    <span>
+                      С уроком <b>{rate(impact.visit)}</b>
+                    </span>
+                    <span>
+                      При пропуске{' '}
+                      <b data-below={impact.miss < (stat?.target ?? 0)}>
+                        {rate(impact.miss)}
+                      </b>
+                    </span>
+                  </div>
+                )}
+              </div>
+              {children}
+              {next && (
+                <button
+                  class="lh-next"
+                  onClick={(e) => {
+                    const el = e.currentTarget.closest('dialog');
+                    el?.querySelector<HTMLButtonElement>(
+                      'header button',
+                    )?.focus({ preventScroll: true });
+                    advance(next.start);
+                  }}
+                >
+                  <Icon name="clock" size={18} />
+                  <span>
+                    Дальше · {next.start}
+                    {breakLength > 0 && ' · Перемена ' + breakLength + ' мин'}
+                    <b>
+                      {next.title}
+                      {next.room ? ' · ' + roomLabel(next.room) : ''}
+                    </b>
+                  </span>
+                  <Icon name="caret-right" size={16} />
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <button
+                class="lh-add"
+                onClick={() =>
+                  edit(kind, undefined, lessonDraft(kind, d, lesson))
+                }
+              >
+                <Icon name="plus" size={19} />
+                {tab === 1
+                  ? 'Новая задача'
+                  : tab === 2
+                    ? 'Заметка к уроку'
+                    : 'Добавить оценку'}
+              </button>
+              {!counts[tab] && (
+                <div class="lh-blank" role="status">
+                  <Icon
+                    name={
+                      tab === 1
+                        ? 'check-square'
+                        : tab === 2
+                          ? 'notepad'
+                          : 'graduation-cap'
+                    }
+                    size={31}
+                  />
+                  {tab === 1
+                    ? 'Открытых работ по предмету нет'
+                    : tab === 2
+                      ? 'По этому предмету пока нет заметок'
+                      : 'По этому предмету пока нет оценок'}
+                </div>
+              )}
+              <div class="lh-items">
+                {tab === 1 &&
+                  works.slice(0, limit).map((r) => (
+                    <button key={r.id} onClick={() => edit('task', r.id)}>
+                      <span>
+                        <b>{String(r.data.title)}</b>
+                        <small>
+                          {r.data.lesson === key ? 'К этому уроку · ' : ''}
+                          {deadline(String(r.data.due), d.today)}
+                        </small>
+                      </span>
+                      <StepTitle row={r} />
+                      <Icon name="caret-right" size={14} />
+                    </button>
+                  ))}
+                {tab === 2 &&
+                  notes.slice(0, limit).map((r) => (
+                    <button key={r.id} onClick={() => edit('note', r.id)}>
+                      <span>
+                        <small>
+                          {r.data.lesson === key
+                            ? 'К этому уроку'
+                            : 'По предмету'}
+                        </small>
+                        <b>{String(r.data.title)}</b>
+                        {!!r.data.text && (
+                          <em>{String(r.data.text).slice(0, 180)}</em>
+                        )}
+                      </span>
+                      <Icon name="caret-right" size={16} />
+                    </button>
+                  ))}
+                {tab === 3 &&
+                  grades.slice(0, limit).map((r) => (
+                    <button key={r.id} onClick={() => edit('grade', r.id)}>
+                      <strong data-grade={r.data.grade}>
+                        {String(r.data.grade)}
+                      </strong>
+                      <span>
+                        <b>{String(r.data.title || lesson.title)}</b>
+                        <small>
+                          {displayDay(String(r.data.date), d.today)}
+                        </small>
+                      </span>
+                      <Icon name="caret-right" size={16} />
+                    </button>
+                  ))}
+                {counts[tab] > limit && (
+                  <button onClick={() => more(limit + 12)}>
+                    Показать ещё · {counts[tab] - limit}
+                  </button>
+                )}
+              </div>
+            </>
           )}
         </div>
+      </div>
+      {teacher && name && (
+        <TeacherSheet
+          name={name}
+          d={d}
+          lesson={lesson}
+          edit={edit}
+          close={() => show(false)}
+        />
       )}
     </div>
   );

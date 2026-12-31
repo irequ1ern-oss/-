@@ -474,8 +474,8 @@
 .room-unread {color:var(--rose);font-size:.78rem}
 .room-unread:before,.room-unread:after {background:#f292ad50}
 .room-date+.room-unread {margin-top:-.15rem}
-.rq-shell .room .room-msg .room-content {min-height:40px;padding-block:.32rem;line-height:1.43;}
-.rq-shell .room .room-msg .room-author {margin:0 0 -.31rem;min-height:34px;color:#ffc4d4;line-height:1.22}
+.rq-shell .room .room-msg .room-content {min-height:44px;padding-block:.32rem;line-height:1.43;}
+.rq-shell .room .room-msg .room-author {margin:0 0 -.22rem;min-height:44px;color:#ffc4d4;line-height:1.22}
 .rq-shell .room .room-msg time {display:inline-flex;align-items:center;gap:.23rem;margin:.47rem 0 0 .65rem;font-size:.715rem;opacity:1;color:#cbbcc6}
 .rq-shell .room .mine time {color:#ffd4e0}
 .rq-shell .room .room-msg .room-quote,.rq-shell .room .room-context .room-quote {
@@ -489,7 +489,7 @@
 .room .room-context>button:last-child {flex:none}
 .room .room-msg[aria-busy=true] .room-votes {opacity:.68}
 .rq-shell .room .room-votes {margin:.04rem 0 .18rem;gap:.25rem}
-.rq-shell .room .room-votes button {padding:0 .6rem;min-height:36px;min-width:44px;font-size:.9rem;line-height:1;border-radius:2rem}
+.rq-shell .room .room-votes button {padding:0 .6rem;min-height:44px;min-width:44px;font-size:.9rem;line-height:1;border-radius:2rem}
 .rq-shell .room .room-votes [aria-pressed=true] {background:#ff91b32e;box-shadow:inset 0 0 0 1px #ff98b8}
 .rq-shell .room-emojis {display:grid;grid-template-columns:repeat(auto-fit,minmax(41px,1fr));gap:.3rem}
 .rq-shell .room-emojis button {background:#ffd8e30b;min-height:46px;font-size:1.28rem}

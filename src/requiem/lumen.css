@@ -63,7 +63,6 @@
 .rq-shell
   :is(
     .rq-dock,
-    .rq-sheet,
     .date-panel,
     .nt-tile,
     .ny-week,
@@ -326,7 +325,7 @@
     .goals-sim,
     .nt-day-actions .nt-action
   ),
-.rq-shell .rq-sheet :is(.pw-actions, .nx-shortcuts) button {
+.rq-shell .rq-sheet .nx-shortcuts button {
   background: var(--frost), #24192a58;
   border-color: #ffecf412;
   box-shadow: var(--rim);
@@ -511,6 +510,9 @@
 
 /* Native dialogs remain in the top layer. The dimmer is separate from the
    material so the underlying screen stays legible while dragging down. */
+.rq-shell[data-sky] dialog.rq-sheet {
+  --shine: linear-gradient(transparent, transparent);
+}
 .rq-shell[data-sky] :is(dialog.rq-sheet.rq-modal, dialog.date-panel) {
   border-color: #ffe1ee30;
   background:
@@ -568,7 +570,6 @@
   .rq-shell:not(.still, .quiet-motion)
     :is(
       .rq-dock,
-      .rq-sheet,
       .date-panel,
       .nt-tile,
       .ny-week,

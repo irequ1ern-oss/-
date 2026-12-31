@@ -159,11 +159,6 @@
 .sv-totals>div+div {border-left:1px solid var(--line)}
 .sv-totals b {font-weight:500;line-height:1.2;font-size:1.45rem;color:var(--visit)}
 .rq-shell .sv-report p strong {color:var(--ink);font-weight:510}
-.rq-shell .rq-sheet.rq-modal:has(>.sv-report,>.nt-model,>.sv-form,>.sv-trip){scroll-padding-top:4.2rem}
-.rq-shell .rq-sheet.rq-modal:has(>.sv-report,>.nt-model,>.sv-form,>.sv-trip)>header {
-  position:sticky;z-index:3;top:0;padding: .12rem clamp(18px,5vw,26px) .46rem;
-  margin-inline:clamp(-26px,-5vw,-18px);background:linear-gradient(110deg,#301a25 0%,#1e151c 72%);box-shadow:0 10px 20px -17px #160613
-}
 .rq-shell .rq-sheet.rq-modal:has(>.nt-model)>header h2{font-size:clamp(1.33rem,6.45vw,1.82rem)}
 .rq-shell .rq-modal .attendance-budget h3 {font:540 1.06rem/1.26 Onest,sans-serif}
 .rq-shell .sv-plot i{transform-origin:center bottom}
