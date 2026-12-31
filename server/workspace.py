@@ -447,6 +447,10 @@ def workspace(day: date | None = None, user=Depends(current), schema_revision: s
             if row["kind"] == "attendance" and not row.get("schedule_conflict"):
                 mark = row["data"]
                 row["credit"] = attendance_units(mark, rules.get(mark["subject"], {}))
+            elif term and row["kind"] == "grade":
+                original = semester.grade_day(row["data"])
+                if original != row["data"]["date"]:
+                    row["semester_date"] = original
         # Signify exact row equality, including deletions, automatic marks, calendar
         # conflicts and recalculated credit. Never reuse another account's snapshot.
         records_revision = hashlib.sha256(json.dumps(

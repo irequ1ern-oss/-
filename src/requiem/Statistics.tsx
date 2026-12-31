@@ -1,7 +1,10 @@
 import { useSwipe } from '../ui/swipe';
+import { SemesterReview } from './SemesterReview';
+import { seasonAt, seasonName, type Season, type Lens } from './terms';
 import { SubjectGoals } from './SubjectGoals';
 import { useLayoutEffect, useMemo, useState } from 'preact/hooks';
 import {
+  gradesIn,
   creditOf,
   creditScore,
   type Counts,
@@ -596,6 +599,9 @@ type Filter =
   | { kind: 'range'; from: string; to: string; title: string };
 
 export type Review = {
+  season?: Lens;
+  scope?: Season;
+  overview?: boolean;
   length: number | 'month' | 'term';
   group: 'subject' | 'day';
   grades: boolean;
@@ -618,6 +624,7 @@ export function Statistics({
   journal: visit,
   draft,
   reload,
+  openWork,
   addGrade,
 }: {
   d: Desk;
@@ -628,7 +635,8 @@ export function Statistics({
   remember: { current: Review | undefined };
   draft: { current: { key: string; skip: Set<string> } | null };
   reload: () => Promise<void>;
-  addGrade: () => void;
+  openWork: (id: string) => void;
+  addGrade: (when?: string) => void;
   journal: (when?: string, start?: string, view?: Review) => void;
 }) {
   const swipe = useSwipe();
@@ -636,6 +644,20 @@ export function Statistics({
   const [group, by] = useState<'subject' | 'day'>(initial?.group ?? 'subject');
   const [grades, showGrades] = useState(initial?.grades ?? false);
   const [weekly, showWeek] = useState(!!initial?.week);
+  const t = d.semester;
+  const [summary, showSummary] = useState(!!initial?.overview);
+  const overview = !!t && summary;
+  const [lens, showLens] = useState<Lens>(
+    initial?.season ?? (t ? seasonAt(t, d.date) : 'autumn'),
+  );
+  const [anchor, setScope] = useState<Season | undefined>(initial?.scope);
+  const scope =
+    anchor ??
+    (length === 'term' && t
+      ? seasonAt(t, d.date < d.today ? d.date : d.today)
+      : undefined);
+  const archived = !!t && scope === 'autumn' && d.today > t.last;
+  const reportDate = scope && t ? (archived ? t.last : d.today) : d.date;
   const [selection, chooseWeek] = useState<WeekSelection>(
     initial?.week ?? { offset: 0, day: 0 },
   );
@@ -649,10 +671,32 @@ export function Statistics({
     draft.current = value;
     plan(value);
   };
-  const source = useOutlook(d, !grades);
-  function changeTab(tab: 'attendance' | 'grades' | 'week') {
+  const source = useOutlook(d, !overview && !grades && (!archived || weekly));
+  function focusSeason(season: Season) {
+    setScope(season);
+    showLens(season);
+    choose('term');
+    pick(null);
+  }
+  function changeTab(
+    tab: 'attendance' | 'grades' | 'week' | 'overview',
+    season?: Season,
+  ) {
+    if (overview && t && (tab === 'attendance' || tab === 'grades')) {
+      focusSeason(
+        season ??
+          (lens === 'compare' || (lens === 'spring' && d.today < t.first)
+            ? seasonAt(t, d.today)
+            : lens),
+      );
+    }
+    showSummary(tab === 'overview');
     showGrades(tab === 'grades');
     showWeek(tab === 'week');
+  }
+  function inspect(season: Season, tab: 'attendance' | 'grades') {
+    changeTab(tab, season);
+    window.scrollTo({ top: 0, behavior: 'instant' });
   }
   const link = (
     <WeekLink
@@ -673,6 +717,9 @@ export function Statistics({
   useLayoutEffect(() => {
     // Dock navigation remembers the chart or week, never an open sheet.
     remember.current = {
+      overview,
+      season: lens,
+      scope,
       length,
       group,
       grades,
@@ -681,7 +728,19 @@ export function Statistics({
       missed,
       filter: null,
     };
-  }, [remember, length, group, grades, weekly, selection, picked, missed]);
+  }, [
+    remember,
+    length,
+    group,
+    grades,
+    weekly,
+    selection,
+    picked,
+    missed,
+    overview,
+    lens,
+    scope,
+  ]);
   const journal = (
     when?: string,
     start?: string,
@@ -689,6 +748,9 @@ export function Statistics({
     top?: number,
   ) =>
     visit(when, start, {
+      overview,
+      season: lens,
+      scope,
       length,
       group,
       grades,
@@ -701,7 +763,16 @@ export function Statistics({
       top,
     });
   const [info, explain] = useState(false);
-  const windowed = useMemo(() => studyPeriod(d, length), [d, length]);
+  const windowed = useMemo(
+    () =>
+      studyPeriod(
+        scope
+          ? { ...d, date: reportDate, today: archived ? reportDate : d.today }
+          : d,
+        length,
+      ),
+    [d, length, scope, reportDate, archived],
+  );
   const { end } = windowed;
   const periods: (number | 'month' | 'term')[] = ['term', 'month', 7, 28, 90];
   const { start, current, previous } = useMemo(
@@ -737,14 +808,8 @@ export function Statistics({
     [teachers, rows],
   );
   const entries = useMemo(
-    () =>
-      d.records.filter(
-        (r) =>
-          r.kind === 'grade' &&
-          String(r.data.date) >= start &&
-          String(r.data.date) <= end,
-      ),
-    [d.records, start, end],
+    () => gradesIn(d.records, start, end, d.today),
+    [d.records, start, end, d.today],
   );
   const targets = useMemo(
     () => new Map(d.stats.map((stat) => [stat.subject, stat.target])),
@@ -845,16 +910,32 @@ export function Statistics({
       <header class="ny-section-head">
         <h1>Аналитика</h1>
         <button
-          onClick={() => journal()}
+          onClick={() =>
+            journal(scope && !weekly && !overview ? reportDate : undefined)
+          }
           aria-label="Открыть журнал на выбранную дату"
         >
           <Icon name="calendar-dots" size={17} /> Журнал
         </button>
       </header>
       <div class="ny-stats-controls">
-        <div class="na-tabs" {...swipe} role="group" aria-label="Раздел аналитики">
+        <div
+          class="na-tabs"
+          data-seasons={!!t}
+          {...swipe}
+          role="group"
+          aria-label="Раздел аналитики"
+        >
+          {t && (
+            <button
+              aria-pressed={overview}
+              onClick={() => changeTab('overview')}
+            >
+              Итоги
+            </button>
+          )}
           <button
-            aria-pressed={!grades && !weekly}
+            aria-pressed={!grades && !weekly && !overview}
             onClick={() => changeTab('attendance')}
           >
             Посещаемость
@@ -866,7 +947,7 @@ export function Statistics({
             Оценки
           </button>
         </div>
-        {!weekly && (
+        {!weekly && !overview && (
           <div
             class="na-period"
             {...periodSwipe}
@@ -887,7 +968,11 @@ export function Statistics({
                 }
                 onClick={() => {
                   if (n !== length) pick(null);
-                  choose(n);
+                  if (t && n === 'term')
+                    focusSeason(
+                      scope ?? seasonAt(t, d.date < d.today ? d.date : d.today),
+                    );
+                  else choose(n);
                 }}
               >
                 {n === 'term'
@@ -900,7 +985,29 @@ export function Statistics({
           </div>
         )}
       </div>
-      {!weekly && (grades || !current.days) && (
+      {t && !weekly && !overview && scope && (
+        <div class="se-scope">
+          <button
+            aria-label="Вернуться к итогам семестра"
+            onClick={() => changeTab('overview')}
+          >
+            <Icon name="caret-left" size={14} />
+            Итоги
+          </button>
+          <strong>{seasonName(t, scope)}</strong>
+          {d.today >= t.first && (
+            <button
+              onClick={() =>
+                focusSeason(scope === 'spring' ? 'autumn' : 'spring')
+              }
+            >
+              <Icon name="swap" size={16} />{' '}
+              {scope === 'spring' ? 'Осень' : 'Весна'}
+            </button>
+          )}
+        </div>
+      )}
+      {!weekly && !overview && (grades || !current.days) && (
         <div class="na-range">
           {dateLabel(start)}
           {start.slice(0, 4) !== end.slice(0, 4)
@@ -909,14 +1016,17 @@ export function Statistics({
           — {dateLabel(end)} {end.slice(0, 4)}
         </div>
       )}
-      {d.semester && !weekly && !grades && end >= d.semester.first && (
-        <div class="ny-semester">
-          <button onClick={() => journal(d.semester?.last)}>
-            Журнал за декабрь
-          </button>
-        </div>
-      )}
-      {weekly ? (
+      {t && overview ? (
+        <SemesterReview
+          d={d}
+          t={t}
+          lens={lens}
+          change={showLens}
+          open={inspect}
+          work={openWork}
+          journal={(when) => journal(when)}
+        />
+      ) : weekly ? (
         <StudyWeek
           d={d}
           reload={reload}
@@ -933,15 +1043,18 @@ export function Statistics({
           d={d}
           entries={entries}
           reload={reload}
-          addGrade={addGrade}
+          archived={archived}
+          addGrade={() => addGrade(archived ? end : undefined)}
         />
       ) : !current.days ? (
         <>
-          {link}
-          {goalLinks}
+          {!archived && link}
+          {!archived && goalLinks}
           <div class="na-empty">
             <p>Нет отметок за выбранный период</p>
-            <button onClick={() => journal()}>Открыть журнал</button>
+            <button onClick={() => journal(scope ? reportDate : undefined)}>
+              Открыть журнал
+            </button>
           </div>
         </>
       ) : (
@@ -995,7 +1108,7 @@ export function Statistics({
                 </>
               )}
             </button>
-            {link}
+            {!archived && link}
             <div class="na-facts">
               {(['absent', 'late', 'excused'] as const).map((key) => (
                 <button
@@ -1011,7 +1124,7 @@ export function Statistics({
                 </button>
               ))}
             </div>
-            {goalLinks}
+            {!archived && goalLinks}
           </div>
           <div>
             {rate !== null && (

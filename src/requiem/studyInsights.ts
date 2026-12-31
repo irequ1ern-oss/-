@@ -226,6 +226,34 @@ export function attendanceWindow(
   };
 }
 
+// Use the original assessment date for a correction across the semester boundary.
+// Only the view changes. The editor and the history always get the real retake date.
+export function gradeDate(row: Entry) {
+  return row.semester_date ?? String(row.data.date);
+}
+export function gradesIn(
+  records: Entry[],
+  start: string,
+  end: string,
+  today: string,
+) {
+  const grades: Entry[] = [];
+  for (const r of records) {
+    if (r.kind !== 'grade' || String(r.data.date) > today) continue;
+    const date = gradeDate(r);
+    if (date < start || date > end) continue;
+    grades.push(r.semester_date ? { ...r, data: { ...r.data, date } } : r);
+  }
+  return grades;
+}
+
+export function termBounds(d: Pick<Desk, 'semester' | 'today'>, day = d.today) {
+  const t = d.semester;
+  if (!t) return { start: '', end: d.today };
+  if (day >= t.first) return { start: t.first, end: d.today };
+  return { start: '', end: d.today < t.last ? d.today : t.last };
+}
+
 // A calendar report covers that month, while a rolling window ends on the selected day.
 // In either case future lessons must not affect attendance.
 export function studyPeriod(
@@ -234,15 +262,18 @@ export function studyPeriod(
 ) {
   let end = d.date < d.today ? d.date : d.today;
   if (period === 'term') {
-    // Match the server's lower bound. Before the first recorded semester
-    // change, show the full journal from its earliest known entry.
+    // During the break the report ends on the last teaching day.
+    // No earlier start date is assumed before the first recorded change.
+    const bounds = termBounds(d, end);
+    if (end > bounds.end) end = bounds.end;
     const first = d.semester?.first;
     const start =
       first && end >= first
         ? first
         : d.records.reduce((min, r) => {
-            const date = String(r.data.date);
+            const date = gradeDate(r);
             return ['attendance', 'makeup', 'grade'].includes(r.kind) &&
+              !(r.kind === 'grade' && String(r.data.date) > d.today) &&
               !r.schedule_conflict &&
               date < min
               ? date

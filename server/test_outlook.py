@@ -43,6 +43,23 @@ class Outlook(unittest.TestCase):
             self.assertEqual(next(s for s in stats if s["subject"]=="bzh")["grades"]["count"],0)
             self.assertEqual(self.send("Мои оценки")["tools"][0]["card"]["count"],0)
 
+    def test_retake_is_archived_in_workspace_and_not_added_to_spring(self):
+        self.put("task", "fall", subject="pfo", title="Осень", due="2026-12-15")
+        self.put("grade", "result", subject="pfo", title="Осень", date="2026-12-16", grade=2, work="fall")
+        jan = fixture.CLOCK.replace(year=2027, month=1, day=12)
+        with patch("server.workspace.school_now", return_value=jan):
+            self.put("grade", "result", 1, subject="pfo", title="Осень", date="2027-01-12", grade=4, work="fall")
+            self.put("grade", "new", subject="pfo", title="Весна", date="2027-01-12", grade=5)
+            data = self.c.get("/api/workspace").json()
+            summary = next(s for s in data["stats"] if s["subject"] == "pfo")["grades"]
+            self.assertEqual((summary["count"], summary["mean"]), (1, 5))
+            previous = next(r for r in data["records"] if r["id"] == "result")
+            self.assertEqual(previous["semester_date"], "2026-12-16")
+            self.assertEqual(previous["data"]["date"], "2027-01-12")
+            self.assertEqual(previous["data"]["grade"], 4)
+            self.assertNotIn("semester_date", previous["data"])
+            self.assertNotIn("semester_date", next(r for r in data["records"] if r["id"] == "new"))
+
     def test_personal_week(self):
         self.put("placement","default",days=["Ср"],shift="2")
         before=self.rows()

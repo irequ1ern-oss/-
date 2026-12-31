@@ -24,6 +24,16 @@ def lower_bound(day):
     return FIRST if new_term(day) else ""
 
 
+def grade_day(grade):
+    """A later retake of a closed term replaces that mark, never the new term's average."""
+    current = grade["date"]
+    if current > LAST and grade.get("previous") and enabled():
+        original = grade["previous"][0]["date"]
+        if original <= LAST:
+            return original
+    return current
+
+
 def is_personal_owner(user):
     from .auth import role
     owner = os.getenv("NYX_218_OWNER", "").strip()

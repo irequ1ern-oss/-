@@ -252,11 +252,9 @@
 .rq-shell :is(.study-stats .na-period, .ny-return .home-when) [aria-pressed="true"] {
   background: none; box-shadow: none; color: #fff;
 }
-.rq-shell .study-stats .na-range,.rq-shell .study-stats .ny-semester {
+.rq-shell .study-stats .na-range {
   margin: .74rem auto 0; font-size: .82rem; letter-spacing: 0; justify-content: center;
 }
-.rq-shell .study-stats .ny-semester { margin-top: .15rem; }
-.ny-semester:empty { display: none; }
 .rq-shell .na-board .na-summary {
   background: radial-gradient(ellipse at 92% 23%,#78183d75, transparent 74%),var(--ny-panel);
 }
@@ -296,7 +294,7 @@
   .rq-body[data-page="calendar"] .cal-layout { gap: 2.5rem; }
   .rq-body .cal-layout .rq-journal { padding-top: .25rem; }
   .rq-shell .ny-stats-controls .na-period { max-width: 22rem; }
-  .rq-shell .study-stats .na-range, .rq-shell .study-stats .ny-semester { display: inline-flex; margin: 1.1rem 1rem 0 0; }
+  .rq-shell .study-stats .na-range { display: inline-flex; margin: 1.1rem 1rem 0 0; }
   .rq-shell .study-stats .na-board { margin-top: 1rem; grid-template-columns: minmax(0, 1fr) minmax(0,1.27fr); gap: 2.5rem; }
   .rq-shell .study-stats .na-board > div:first-child { position: sticky; top: 1rem; align-self: start; }
 }

@@ -6,6 +6,8 @@ import { DayMarks } from './DayMarks';
 import { useDateSwipe } from './motion';
 import { commute, practiceRoute, showJourney } from './Commute';
 import { HomeJourney } from './HomeJourney';
+import { SemesterLink } from './SemesterLink';
+import type { Season } from './terms';
 import { MiniAttendance } from './MiniAttendance';
 import { AttendanceFacts } from './AttendanceFacts';
 import { changeLabel, ChangeNote, Substitutions } from './Substitutions';
@@ -89,6 +91,7 @@ export function Dashboard({
   advice,
   length,
   stats,
+  openSeason,
   travel,
   requested,
   failed,
@@ -96,6 +99,7 @@ export function Dashboard({
   tasks: () => void;
   length: number | 'month' | 'term';
   stats: () => void;
+  openSeason: (season:Season)=>void;
   travel: () => void;
   requested: string;
   failed: boolean;
@@ -142,6 +146,7 @@ export function Dashboard({
         changing={changing}
       />;
   const term = d.semester;
+  const transition = term && d.date>=term.last && d.date<=term.first;
   const live = !!focus || (onDate && !!first && !ended && !d.events?.length);
   const weekend = [0, 6].includes(new Date(d.date + 'T12:00Z').getUTCDay());
   const pendingCount = ended
@@ -261,6 +266,7 @@ export function Dashboard({
         today={clock.date}
         select={select}
       />
+      {term && transition && !changing && <SemesterLink d={d} t={term} open={openSeason} hideScores={hidden.includes('risks')}/>}
       {term?.status!=='practice'&&priorityPanel}
       <section
         key={d.date}
@@ -309,7 +315,7 @@ export function Dashboard({
       </section>
       <div class="ny-context" inert={changing}>
         {term?.status==='practice'&&priorityPanel}
-        {!hidden.includes('risks') && (
+        {!transition && !hidden.includes('risks') && (
           <MiniAttendance d={d} length={length} stats={stats} />
         )}
         {journey && (

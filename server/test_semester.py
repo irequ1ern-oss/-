@@ -51,6 +51,26 @@ class SemesterTests(unittest.TestCase):
             with patch.dict(os.environ, NYX_PTK_GROUP=""):
                 self.assertIsNone(next_exam(db, date(2026, 12, 22)))
 
+    def test_grades_keep_original_semester_without_copying_retake(self):
+        from .engine import term_grades, grade_summary
+        from .semester import grade_day
+        before = dict(subject="pfo", date="2026-12-24", grade=3)
+        gap = dict(subject="pfo", date="2026-12-25", grade=5)
+        fresh = dict(subject="pfo", date="2027-01-12", grade=5)
+        retake = dict(subject="pfo", date="2027-01-12", grade=4,
+                      previous=[dict(date="2026-12-23", grade=2), dict(date="2027-01-03", grade=3)])
+        g = dict(grade=[before, gap, fresh, retake], subject=[])
+        self.assertEqual(term_grades(g, date(2027, 1, 11)), [before])
+        self.assertEqual(term_grades(g, date(2027, 1, 12)), [fresh])
+        self.assertEqual(grade_summary(g, "pfo", date(2027, 1, 12))["mean"], 5)
+        self.assertEqual(grade_day(retake), "2026-12-23")
+        self.assertEqual(retake["date"], "2027-01-12")
+        g["grade"] = [dict(retake, date="2027-01-04")]
+        self.assertEqual(grade_summary(g, "pfo", date(2027, 1, 11))["mean"], 4)
+        with patch.dict(os.environ, NYX_PTK_GROUP=""):
+            self.assertEqual(grade_day(retake), "2027-01-12")
+            self.assertEqual(term_grades(g, date(2027, 1, 12)), g["grade"])
+
     def test_calendar_boundaries(self):
         close_days(1, date(2027,1,18))
         with transaction() as db:

@@ -1,0 +1,166 @@
+.se-sky {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background: #250f26;
+  z-index: -1;
+}
+.se-sky[data-season='spring'] {
+  background: #191632;
+}
+.se-sky svg {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  max-width: 39rem;
+  mask-image: linear-gradient(to right, transparent, #000 30%);
+}
+.se-sky:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(23, 9, 23, 0.54), transparent 79%),
+    linear-gradient(0deg, #170e1b90, transparent 30%);
+}
+@media (prefers-reduced-motion: no-preference) and (update: fast) {
+  .rq-shell:not(.still, .quiet-motion) .se-sky .se-orbit {
+    transform-origin: 320px 79px;
+    animation: se-float 12s ease-in-out infinite alternate;
+  }
+  .rq-shell:not(.still, .quiet-motion) .se-sky .se-shimmer {
+    animation: se-tide 3s ease-in-out infinite alternate;
+  }
+  .rq-shell:not(.still, .quiet-motion) .se-sky .se-stars {
+    animation: se-twinkle 4s ease-in-out infinite alternate;
+  }
+  @keyframes se-float {
+    from {
+      transform: rotate(-19deg);
+    }
+    to {
+      transform: rotate(22deg);
+    }
+  }
+  @keyframes se-tide {
+    from {
+      opacity: 0.55;
+      transform: translateX(-1px);
+    }
+    to {
+      opacity: 0.97;
+      transform: translateX(1px);
+    }
+  }
+  @keyframes se-twinkle {
+    to {
+      opacity: 0.42;
+    }
+  }
+}
+.rq-shell .ny-day button.se-home {
+  position: relative;
+  display: grid;
+  grid-column: 1/-1;
+  align-content: center;
+  justify-items: start;
+  gap: 0.32rem;
+  overflow: hidden;
+  isolation: isolate;
+  width: 100%;
+  min-height: 7.15rem;
+  margin: 0.5rem 0 1.12rem;
+  padding: 0.9rem 1.15rem;
+  border: 1px solid #ffc8d72e;
+  border-radius: 1.55rem;
+  text-align: left;
+  color: #fff4f1;
+  box-shadow:
+    inset 0 1px #ffdbdf24,
+    0 8px 26px #0e020e21;
+}
+.rq-shell .se-home > span,
+.rq-shell .se-home > strong,
+.se-home > small {
+  display: flex;
+  align-items: center;
+  gap: 0.38rem;
+}
+.se-home > span {
+  font-size: 0.77rem;
+  color: #ffc9c4;
+}
+.se-home[data-spring='true'] > span {
+  color: #e8cfff;
+}
+.se-home > strong {
+  font: 600 clamp(1.48rem, 6.65vw, 2rem) / 1.07 var(--display);
+  letter-spacing: -0.025em;
+}
+.se-home > small {
+  font-size: 0.77rem;
+  color: #ffe1dc;
+  flex-wrap: wrap;
+  text-shadow: 0 1px 5px #160824;
+}
+.se-home > small b {
+  font-weight: 490;
+}
+.se-home > small b + b:before {
+  content: '·';
+  margin-right: 0.38rem;
+}
+.se-home .se-sky svg {
+  max-width: 23rem;
+}
+.se-home .se-sky:after {
+  background:
+    linear-gradient(
+      90deg,
+      rgba(23, 9, 23, 0.64),
+      rgba(29, 9, 24, 0.4) 45%,
+      transparent 80%
+    ),
+    linear-gradient(0deg, #170e1ba6, transparent 45%);
+}
+.rq-shell .se-boundary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0.42rem 0;
+  border-block: 1px solid var(--line);
+  gap: 0.2rem;
+}
+.rq-shell .study-calendar .se-boundary button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font:
+    500 clamp(0.74rem, 3.2vw, 0.87rem) / 1.3 Onest,
+    sans-serif;
+  padding: 0.2rem 0;
+  box-shadow: none;
+  text-align: left;
+}
+.rq-shell .study-calendar .se-boundary button:last-child,
+.se-boundary svg {
+  color: #ffb5ce;
+}
+.se-marker {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ffdfab;
+  box-shadow: 0 0 7px #ffb973;
+  right: 4%;
+  top: 3%;
+  z-index: 2;
+}

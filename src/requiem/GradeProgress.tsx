@@ -25,11 +25,13 @@ export function GradeProgress({
   entries,
   reload,
   addGrade,
+  archived = false,
 }: {
   d: Desk;
   entries: Entry[];
   reload: () => Promise<void>;
   addGrade: () => void;
+  archived?: boolean;
 }) {
   const { mean, series, subjects } = useMemo(
     () => gradesReport(entries, d.stats),
@@ -103,49 +105,62 @@ export function GradeProgress({
             </button>
           </section>
         )}
-        <button
-          class="gp-honors"
-          onClick={() => planner(true)}
-          aria-haspopup="dialog"
-        >
-          <span class="gp-seal">
-            <Icon name="graduation-cap" size={28} />
-          </span>
-          <span>
-            <strong>Диплом с отличием</strong>
-            <small>
-              {plan && saved
-                ? plan.blocked
-                  ? 'Нужно пересмотреть план'
-                  : plan.completed
-                    ? 'По введённым данным цель достигнута'
-                    : plan.done
-                      ? 'Пятёрки · ' + asPercent(plan.current) + ' без ГИА'
-                      : 'Рассчитать итоговые оценки'
-                : 'Сколько пятёрок нужно до цели'}
-            </small>
-          </span>
-          <Icon name="caret-right" size={17} />
-        </button>
+        {entries.some((r) => r.semester_date) && (
+          <p class="se-info">Пересдачи учтены по дате первой попытки.</p>
+        )}
+        {!archived && (
+          <button
+            class="gp-honors"
+            onClick={() => planner(true)}
+            aria-haspopup="dialog"
+          >
+            <span class="gp-seal">
+              <Icon name="graduation-cap" size={28} />
+            </span>
+            <span>
+              <strong>Диплом с отличием</strong>
+              <small>
+                {plan && saved
+                  ? plan.blocked
+                    ? 'Нужно пересмотреть план'
+                    : plan.completed
+                      ? 'По введённым данным цель достигнута'
+                      : plan.done
+                        ? 'Пятёрки · ' + asPercent(plan.current) + ' без ГИА'
+                        : 'Рассчитать итоговые оценки'
+                  : 'Сколько пятёрок нужно до цели'}
+              </small>
+            </span>
+            <Icon name="caret-right" size={17} />
+          </button>
+        )}
       </div>
       {subjects.length > 0 && (
         <div class="gp-subjects">
           <h3>По предметам</h3>
-          <p>
-            {risk.length ? 'Ниже цели · ' + risk.length : 'Цели достигнуты'} ·
-            По оценкам за выбранный период
-          </p>
+          {!archived && (
+            <p>
+              {risk.length ? 'Ниже цели · ' + risk.length : 'Цели достигнуты'} ·
+              По оценкам за выбранный период
+            </p>
+          )}
           {subjects.map((g) => (
             <details key={g.key}>
               <summary>
                 <span>
                   <strong>{d.subjects[g.key]?.short ?? g.key}</strong>
                   <small>
-                    {g.need === null
-                      ? 'Среднее 5 уже недостижимо'
-                      : g.need === 0
-                        ? 'Цель ' + g.target + ' достигнута'
-                        : 'До ' + g.target + ' · ' + fives(g.need) + ' подряд'}
+                    {archived
+                      ? 'Оценок · ' + g.rows.length
+                      : g.need === null
+                        ? 'Среднее 5 уже недостижимо'
+                        : g.need === 0
+                          ? 'Цель ' + g.target + ' достигнута'
+                          : 'До ' +
+                            g.target +
+                            ' · ' +
+                            fives(g.need) +
+                            ' подряд'}
                   </small>
                 </span>
                 <b data-low={g.need !== 0}>{fmt(g.average)}</b>
@@ -161,8 +176,8 @@ export function GradeProgress({
             </details>
           ))}
           <p>
-            Среднее считаю с одинаковым весом для всех работ. Цель берётся из
-            настроек предмета.
+            Все работы имеют одинаковый вес.
+            {!archived && ' Цель берётся из настроек предмета.'}
           </p>
         </div>
       )}

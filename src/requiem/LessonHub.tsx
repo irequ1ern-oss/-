@@ -11,6 +11,8 @@ import type { Lesson, Desk, Fields } from './client';
 import type { Edit } from './Desk';
 import { deadline, lessonTasks, gradesByWork, attempts } from './progress';
 import { notesFor, displayDay } from './entries';
+import { termBounds, gradeDate, creditScore } from './studyInsights';
+import { average } from './terms';
 import { StepTitle, WorkMeter } from './WorkStatus';
 
 const rate = (n: number | null | undefined) =>
@@ -133,17 +135,38 @@ export function LessonHub({
     info?.subject === subject ? info : { impact: undefined, messages: 0 };
   const key = d.date + '.' + start;
   const stat = d.stats.find((s) => s.subject === subject);
-  const mean = stat?.grades.mean;
+  const { start: first, end: last } = termBounds(d, d.date);
+  const otherTerm = !!d.semester && termBounds(d).start !== first;
+  const percent = otherTerm
+    ? creditScore(
+        d.records.filter(
+          (r) =>
+            r.kind === 'attendance' &&
+            r.data.subject === subject &&
+            String(r.data.date) >= first &&
+            String(r.data.date) <= last,
+        ),
+      ).rate
+    : stat?.percent;
   const { works, notes, grades } = useMemo(
     () => ({
       works: lessonTasks(d.records, subject, key, true),
       notes: notesFor(d.records, subject, key),
       grades: d.records
-        .filter((r) => r.kind === 'grade' && r.data.subject === subject)
+        .filter(
+          (r) =>
+            r.kind === 'grade' &&
+            r.data.subject === subject &&
+            (!d.semester ||
+              (String(r.data.date) <= d.today &&
+                gradeDate(r) >= first &&
+                gradeDate(r) <= last)),
+        )
         .sort((a, b) => String(b.data.date).localeCompare(String(a.data.date))),
     }),
-    [subject, key, d.records],
+    [subject, key, d.records, d.semester, d.today, first, last],
   );
+  const mean = otherTerm ? average(grades) : stat?.grades.mean;
   const [teacher, show] = useState(false);
   const [tab, choose] = useState(initial?.tab ?? 0);
   const [limit, more] = useState(initial?.limit ?? 12);
@@ -157,7 +180,7 @@ export function LessonHub({
   const active = works.filter((r) => !r.data.done);
   const past = !!closed.length && (history || !active.length);
   const rows = past ? closed : active;
-  const scores = useMemo(() => gradesByWork(grades), [grades]);
+  const scores = useMemo(() => gradesByWork(d.records), [d.records]);
   const counts = [0, works.length, notes.length, grades.length];
   const visibleCount = tab === 1 ? rows.length : counts[tab];
   function select(index: number) {
@@ -268,7 +291,7 @@ export function LessonHub({
               <div class="pw-forecast">
                 <div>
                   <small>Посещаемость</small>
-                  <strong>{rate(stat?.percent)}</strong>
+                  <strong>{rate(percent)}</strong>
                   {stat && <small>Цель {stat.target}%</small>}
                 </div>
                 <button

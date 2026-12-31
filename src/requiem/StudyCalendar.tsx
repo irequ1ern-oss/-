@@ -5,6 +5,8 @@ import { Icon } from '../ui/Icon';
 import { api, type Desk } from './client';
 import { Sheet } from './Sheet';
 import { ShiftMonth, shiftLabel, visitType } from './ShiftLog';
+import { boundary, seasonAt, type Season } from './terms';
+import { dateLabel } from './MiniAttendance';
 import './calendar.css';
 
 import { metrics, monthStats, type Metric, type Day } from './journal';
@@ -84,6 +86,7 @@ export function StudyCalendar({
   desk,
   select,
   analytics,
+  openSeason,
   back,
   backLabel = 'К аналитике',
 }: {
@@ -94,6 +97,7 @@ export function StudyCalendar({
   desk: Desk | null;
   select: (d: string) => void;
   analytics: () => void;
+  openSeason: (s: Season) => void;
 }) {
   const { month } = useStudyMemory();
   const [result, show] = useState<Month | null>(null);
@@ -126,6 +130,10 @@ export function StudyCalendar({
     if (period && filter && !matches.length) setFilter(null);
   }, [period, filter, matches.length]);
   const current = period?.days.find((day) => day.date === date);
+  const term = desk?.semester;
+  const milestone =
+    term &&
+    [term.last, term.first].find((when) => when >= start && when <= end);
   useLayoutEffect(() => {
     if (!desk || desk.date !== date) return;
     let active = true;
@@ -264,11 +272,7 @@ export function StudyCalendar({
       )}
       {period && (
         <>
-          <div
-            class="calendar-body month"
-            key={start}
-            {...swipe}
-          >
+          <div class="calendar-body month" key={start} {...swipe}>
             {weekdays.map((s) => (
               <small key={s}>{s}</small>
             ))}
@@ -293,6 +297,9 @@ export function StudyCalendar({
                 }
                 aria-label={
                   dayLabel(day) +
+                  (term && boundary(term, day.date)
+                    ? '. ' + boundary(term, day.date)
+                    : '') +
                   (marks.has(day.date)
                     ? '. Практика · ' + shiftLabel[marks.get(day.date)!]
                     : '')
@@ -302,10 +309,36 @@ export function StudyCalendar({
                 onClick={() => pick(day.date)}
               >
                 <Ring day={day} />
+                {day.date === milestone && (
+                  <i aria-hidden="true" class="se-marker" />
+                )}
                 <span>{Number(day.date.slice(-2))}</span>
               </button>
             ))}
           </div>
+          {term && milestone && (
+            <div class="se-boundary">
+              <button
+                onClick={() => pick(milestone)}
+                aria-label={
+                  boundary(term, milestone) +
+                  ' · ' +
+                  dateLabel(milestone) +
+                  ' · Перейти к дате'
+                }
+              >
+                <Icon
+                  name={milestone === term.first ? 'sparkle' : 'flag'}
+                  size={16}
+                />
+                {dateLabel(milestone)} · {boundary(term, milestone)}
+              </button>
+              <button onClick={() => openSeason(seasonAt(term, milestone))}>
+                {milestone === term.first ? 'Семестр' : 'Итоги'}{' '}
+                <Icon name="caret-right" size={14} />
+              </button>
+            </div>
+          )}
           {(period.days.some((d) => d.lessons) ||
             (!visits.length && !planned.length)) && (
             <div class="cal-totals" role="group" aria-label="За месяц">

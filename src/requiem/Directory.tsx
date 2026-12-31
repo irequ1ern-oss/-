@@ -10,7 +10,7 @@ import { Sheet } from './Sheet';
 import { belowGoal, currentMargin } from './attendanceProjection';
 import { staticMotion } from './motion';
 import { AttendanceForecast, units } from './AttendanceForecast';
-import { attendanceTone } from './studyInsights';
+import { attendanceTone, termBounds, gradeDate } from './studyInsights';
 import { clean, directoryData } from './directoryData';
 import { notesFor, type BookTab } from './entries';
 import './directory.css';
@@ -145,9 +145,11 @@ export function Directory({
       clean([n, ...linked(key).map(fields)].join(' ')).includes(q),
     );
   const title = subject ? d.subjects[id].full : teacher;
+  const term=termBounds(d);
   const grades = subject
     ? d.records
-        .filter((r) => r.kind === 'grade' && r.data.subject === id)
+        .filter((r) => r.kind === 'grade' && r.data.subject === id && (!d.semester ||
+          (String(r.data.date)<=d.today && gradeDate(r)>=term.start && gradeDate(r)<=term.end)))
         .sort((a, b) => String(b.data.date).localeCompare(String(a.data.date)))
     : [];
   const noteList = teacher
@@ -479,7 +481,7 @@ export function Directory({
                     </div>
                   </>
                 ) : (
-                  <p>Оценок пока нет</p>
+                  <p>{d.semester?'В этом семестре пока нет оценок':'Оценок пока нет'}</p>
                 )}
               </>
             )}

@@ -38,6 +38,7 @@ import { StudyCalendar } from './StudyCalendar';
 import { Achievements, AwardNotice } from './Achievements';
 import { LessonTimer } from './LessonTimer';
 import type { Review } from './Statistics';
+import type { Season } from './terms';
 import { Profile } from './Profile';
 import './overview.css';
 import './motion.css';
@@ -295,7 +296,10 @@ function Workspace({
     }, 450);
     return () => clearTimeout(t);
   }, [selected, !!snapshot]);
-  const navigate = (k: string, view?: Review, dock = false) => {
+  const seasonReview=(season:Season):Review=>({
+    length:statsDays,group:'subject',grades:false,missed:false,picked:null,filter:null,overview:true,season
+  });
+  const navigate = (k: string, view?: Review, dock = false, report?:Review) => {
     if (k === 'stats') void statsModule().catch(() => {});
     if (k === 'room' || k.startsWith('room/'))
       void roomModule().catch(() => {});
@@ -364,9 +368,12 @@ function Workspace({
       const saved = prior?.key === tabKey ? prior : undefined;
       // Start on explicit navigation, in parallel with the code download.
       // The mounted tab joins the same request and handles retry/errors.
-      if (k === 'stats' && d && !saved?.view?.grades)
+      const term=d?.semester;
+      const transition = dock && k==='stats' && term && d.date===d.today && d.today>=term.last && d.today<=term.first;
+      const nextReview=report ?? saved?.view ?? (transition ? seasonReview(d.today===term.first?'spring':'autumn') : undefined);
+      if (k === 'stats' && d && !nextReview?.grades && !nextReview?.overview)
         void memory.outlook(d).catch(() => {});
-      resume(saved?.view);
+      resume(nextReview);
       cameFromStats(selected === 'stats' && k === 'calendar');
       position.current = saved?.top ?? null;
     }
@@ -375,6 +382,9 @@ function Workspace({
       window.scrollTo({ top: 0, behavior: 'instant' });
     showMenu(null);
   };
+  function openSeason(season:Season){
+    navigate('stats',undefined,false,seasonReview(season));
+  }
   const from = useMemo(() => history.state?.nyxFrom, [page]);
   const up = returnRoute(from, selected, valid);
   const upLabel = up === 'tools' ? 'К инструментам' : 'Назад · ' + sections[up];
@@ -994,6 +1004,7 @@ function Workspace({
               today={snapshot?.today ?? moscowClock().date}
               desk={d}
               select={date}
+              openSeason={openSeason}
               analytics={() => {
                 choosePeriod({ days: 'month', preference: defaultDays });
                 navigate('stats');
@@ -1065,6 +1076,7 @@ function Workspace({
             run={run}
             reload={reload}
             length={statsDays}
+            openSeason={openSeason}
             stats={() => navigate('stats')}
             travel={() => navigate('transit')}
             openLesson={(start) => openLesson(snapshot.date, start)}
@@ -1139,7 +1151,8 @@ function Workspace({
                   remember={lastStats}
                   draft={forecastDraft}
                   reload={reload}
-                  addGrade={() => edit('grade', undefined, { date: d.today })}
+                  openWork={(id) => edit('task', id)}
+                  addGrade={(when) => edit('grade', undefined, { date: when ?? d.today })}
                   length={statsDays}
                   choose={(days) =>
                     choosePeriod({ days, preference: defaultDays })

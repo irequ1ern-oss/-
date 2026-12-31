@@ -10,6 +10,7 @@ export type Value = string | number | boolean | null | string[] | Attempt[];
 export type Fields = Record<string, Value>;
 export interface Entry {
   credit?: [number, number];
+  semester_date?: string;
   automatic?: boolean;
   schedule_conflict?: boolean;
   kind: string;

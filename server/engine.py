@@ -565,7 +565,8 @@ def optimize_period(db, g, start, days, strategy):
 
 def term_grades(g, day):
     first = semester.lower_bound(day)
-    return [v for v in g["grade"] if first <= v["date"] <= str(day)]
+    end = semester.LAST if semester.holiday(day) else str(day)
+    return [v for v in g["grade"] if v["date"] <= str(day) and first <= semester.grade_day(v) <= end]
 
 
 def grade_summary(g, subject, day):
