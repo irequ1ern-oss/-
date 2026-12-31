@@ -6,7 +6,7 @@ import { staticMotion, useSwipe } from '../ui/swipe';
 export { staticMotion };
 
 const sources =
-  '.pw-status,.pw-summary,.gr-digest,.goals-trigger,.goals-sim,.goal-open,.now-action,.settings-links button,.nt-action,.dir-card,.ny-change-shift,.pf-edit,.ny-placement,.room-content,.room-person,.ny-lesson,.lh-actions button,.lh-items button,.lh-add,.lh-teacher,.ny-quick button,.bk-item,.ach-item,.ol-winner,.sp-entry,.nn-hero button,.nt-tile,.sf-group button,.now-more,.sp-diary,.sp-jumps button,.cal-score,.ny-pulse,.dir-person';
+  '.pw-status,.pw-summary,.pw-row .nt-main,.wk-more,.wk-current,.wk-actions button,.wk-grading button,.wk-memo button,.gr-digest,.goals-trigger,.goals-sim,.goal-open,.now-action,.settings-links button,.nt-action,.dir-card,.ny-change-shift,.pf-edit,.ny-placement,.room-content,.room-person,.ny-lesson,.lh-actions button,.lh-items button,.lh-add,.lh-teacher,.ny-quick button,.bk-item,.ach-item,.ol-winner,.sp-entry,.nn-hero button,.nt-tile,.sf-group button,.now-more,.sp-diary,.sp-jumps button,.cal-score,.ny-pulse,.dir-person';
 let tapped: HTMLElement | null = null;
 
 // Listen for motion only during a press. Measure once, coalesce pointer

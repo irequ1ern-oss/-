@@ -53,6 +53,7 @@ import './notebook.css';
 import './lumen.css';
 import './refraction.css';
 import './lesson.css';
+import './work.css';
 import type { LessonView } from './LessonHub';
 import { ShiftLog, ShiftDiary } from './ShiftLog';
 import { returnRoute, useRouteMotion } from './routeMotion';

@@ -242,6 +242,63 @@ class ServerTests(unittest.TestCase):
             ).fetchall()
         self.assertIn("USING INDEX idx_chat_user_id", plan[0]["detail"])
 
+    def test_corrected_assessment_is_one_grade_with_private_history(self):
+        from .engine import grade_summary
+        self.login()
+        task = dict(title="ПР 5", subject="ig", due=DAY, stage="defense", note="Защитить")
+        grade = dict(subject="ig", date=DAY, title="ПР 5", grade=2, work="a")
+        self.assertEqual(self.put("task", "a", task).status_code, 200)
+        self.assertEqual(self.put("grade", "first", grade).status_code, 200)
+        self.assertEqual(self.put("grade", "dup", grade).status_code, 409)
+        self.assertEqual(self.put("grade", "orphan", dict(grade, work="absent")).status_code, 422)
+        self.assertEqual(self.put("grade", "bad", dict(grade, subject="pe")).status_code, 422)
+        self.assertEqual(self.put("task", "a", dict(task, subject="pe"), 1).status_code, 422)
+        # Legacy edits cannot drop the association, manufacture history or lose work notes.
+        correction = dict(subject="ig", date="2026-11-27", title="ПР 5", grade=4)
+        self.assertEqual(self.put("grade", "first", correction, 1).status_code, 200)
+        self.assertEqual(self.put("grade", "first", dict(correction, previous=[]), 2).status_code, 200)
+        self.assertEqual(self.put("task","a",dict(title="ПР 5",subject="ig",due=DAY,done=True),1).status_code,200)
+        with transaction() as db:
+            rows = records(db, 1)
+        mark, = [r["data"] for r in rows if r["kind"] == "grade"]
+        self.assertEqual(mark["work"], "a")
+        self.assertEqual(mark["previous"], [dict(date=DAY, grade=2)])
+        self.assertEqual(next(r for r in rows if r["kind"] == "task")["data"]["note"],"Защитить")
+        totals = grade_summary(group(rows), "ig", date(2026, 11, 28))
+        self.assertEqual((totals["mean"], totals["count"]), (4, 1))
+        self.login("two")
+        self.assertEqual(self.put("grade", "first", grade).status_code, 422)
+
+    def test_linked_work_restore_and_detach(self):
+        self.login()
+        data = dict(subject="ig", title="ЛР 1", work="task", grade=5, date=DAY,
+                    previous=[dict(date=DAY, grade=3)])
+        rows = [dict(kind="grade", id="gr", data=data),
+                dict(kind="task", id="task", data=dict(subject="ig", title="ЛР 1", due=DAY))]
+        response = self.client.post("/api/restore", json=dict(format=1, records=rows))
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(self.put("task", "task", None, 1).status_code, 200)
+        with transaction() as db:
+            grade, = [r for r in records(db, 1) if r["kind"] == "grade"]
+        self.assertFalse(grade["data"].get("work"))
+        self.assertEqual(grade["data"]["previous"], data["previous"])
+        self.assertEqual(grade["version"], 2)
+
+    def test_stale_correction_rolls_back_completion(self):
+        self.login()
+        task = dict(subject="ig", title="ПР", due=DAY, stage="defense")
+        grade = dict(subject="ig", title="ПР", work="a", grade=2, date=DAY)
+        self.put("task","a",task)
+        self.put("grade","g",grade)
+        result = self.client.post("/api/changes", json=dict(changes=[
+            dict(kind="task", id="a", version=1, data=dict(task, done=True)),
+            dict(kind="grade", id="g", version=0, data=dict(grade, grade=4))]))
+        self.assertEqual(result.status_code, 409)
+        with transaction() as db:
+            rows = records(db, 1)
+        self.assertEqual(next(r["data"]["stage"] for r in rows if r["kind"]=="task"), "defense")
+        self.assertEqual(next(r["data"]["grade"] for r in rows if r["kind"]=="grade"), 2)
+
     def test_work_stages_legacy_repeat_and_reopen(self):
         self.login()
         def work():

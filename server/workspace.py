@@ -60,6 +60,46 @@ def reject(msg):
     raise HTTPException(422, msg)
 
 
+def assessment_for(db, uid, work):
+    return db.execute(
+        """SELECT id, body FROM entries WHERE user_id=? AND kind='grade'
+           AND json_extract(body, '$.work')=?""", (uid, work)
+    ).fetchone()
+
+
+def prepare_assessment(db, uid, key, data, raw, old, importing):
+    # A linked assessment is a single ordinary grade. Earlier attempts never
+    # become separate rows in semester statistics, forecasts or exports.
+    prior = json.loads(old["body"]) if old else {}
+    if "work" not in raw and prior.get("work"):
+        data["work"] = prior["work"]
+    work = data["work"]
+    if work:
+        task = db.execute(
+            "SELECT body FROM entries WHERE user_id=? AND kind='task' AND id=?",
+            (uid, work),
+        ).fetchone()
+        if not task or json.loads(task["body"]).get("subject") != data["subject"]:
+            reject("Выбери работу по этому предмету")
+        linked = assessment_for(db, uid, work)
+        if linked and linked["id"] != key:
+            raise HTTPException(409, "У работы уже есть оценка. Открой её для исправления.")
+        if prior.get("work") and prior["work"] != work:
+            reject("Сначала отвяжи оценку от предыдущей работы")
+    if not importing:
+        # Keep history under server control, including for older installed clients.
+        history = prior.get("previous", [])
+        if prior and (work or prior.get("work") or history) and prior["grade"] != data["grade"]:
+            if len(history) >= 500:
+                reject("Достигнут лимит истории исправлений")
+            history.append(dict(date=prior["date"], grade=prior["grade"]))
+        data["previous"] = history
+    if not data["previous"]:
+        data.pop("previous")
+    if not work:
+        data.pop("work")
+
+
 def save_change(db, uid, change, *, restore_history=False):
     kind, key, version = change.kind, change.id, change.version
     if change.photo is not None and (kind != "shift_log" or not change.data):
@@ -90,6 +130,15 @@ def save_change(db, uid, change, *, restore_history=False):
         ):
             reject("У этой задачи есть зависимые задачи")
         if kind == "task":
+            # Keep the grade and its attempts. A later task with the same id
+            # (for example a re-imported chat assignment) must not inherit it.
+            linked = assessment_for(db, uid, key)
+            if linked:
+                db.execute(
+                    """UPDATE entries SET body=json_remove(body, '$.work'),
+                       version=version+1, updated=? WHERE user_id=? AND kind='grade' AND id=?""",
+                    (now(), uid, linked["id"]),
+                )
             db.execute("DELETE FROM attachments WHERE user_id=? AND task=?", (uid, key))
         db.execute(
             "DELETE FROM entries WHERE user_id=? AND kind=? AND id=?", (uid, kind, key)
@@ -112,6 +161,14 @@ def save_change(db, uid, change, *, restore_history=False):
         reject("Используй основную запись профиля")
     if "subject" in data and data["subject"] and data["subject"] not in subjects(db):
         reject("Неизвестный предмет")
+    if kind == "grade":
+        prepare_assessment(db, uid, key, data, change.data, old, restore_history)
+    if kind == "task" and old:
+        prior_task = json.loads(old["body"])
+        if "note" not in change.data:
+            data["note"] = prior_task.get("note", "")
+        if data["subject"] != prior_task.get("subject") and assessment_for(db, uid, key):
+            reject("Перед сменой предмета отвяжи оценку в карточке работы")
     if kind == "note" and data["lesson"] and not restore_history:
         # Keep an original note editable if its timetable slot was replaced later.
         prior = json.loads(old["body"]) if old else {}
@@ -744,7 +801,8 @@ def restore(form: Restore, user=Depends(current)):
             pending = []
             for key in ordered:
                 c = batch[key]
-                dep = c.data.get("depends") if c.kind == "task" else None
+                dep = (c.data.get("depends") if c.kind == "task"
+                       else c.data.get("work") if c.kind == "grade" else None)
                 if dep and ("task", dep) not in existing:
                     pending.append(key)
                     continue

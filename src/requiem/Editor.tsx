@@ -7,7 +7,8 @@ import { addDays } from '../core/time';
 import { Icon } from '../ui/Icon';
 import { haptic } from '../ui/haptics';
 import { DatePicker } from '../ui/DatePicker';
-import { Files } from './Resources';
+import { WorkCard, Trail } from './WorkCard';
+import { gradesByWork } from './progress';
 import { useState, useLayoutEffect, useRef } from 'preact/hooks';
 import {
   api,
@@ -18,17 +19,10 @@ import {
   type Entry,
   type Fields,
   type Value,
+  type Change,
 } from './client';
 
-export function Editor({
-  desk,
-  kind,
-  entry,
-  fixedId,
-  initial,
-  closed,
-  saved,
-}: {
+export type EditorProps = {
   desk: Desk;
   kind: string;
   entry?: Entry;
@@ -36,7 +30,35 @@ export function Editor({
   initial?: Fields;
   closed: () => void;
   saved: () => Promise<void>;
-}) {
+};
+export function Editor(props: EditorProps) {
+  // A new task stays in its form until the first write finishes, even if a
+  // background refresh already contains the server copy.
+  const [detail] = useState(
+    props.kind === 'task' && !!props.entry && !props.initial?.direct,
+  );
+  return detail && props.entry ? (
+    <WorkCard
+      desk={props.desk}
+      entry={props.entry}
+      closed={props.closed}
+      saved={props.saved}
+      Form={EditorForm}
+    />
+  ) : (
+    <EditorForm {...props} />
+  );
+}
+
+function EditorForm({
+  desk,
+  kind,
+  entry,
+  fixedId,
+  initial,
+  closed,
+  saved,
+}: EditorProps) {
   // A background reload must not silently advance the version under a dirty form.
   const [original] = useState(entry);
   const [versions] = useState(
@@ -54,25 +76,51 @@ export function Editor({
   const defaultModel = models?.[0];
   const [data, set] = useState<Fields>(() =>
     Object.fromEntries(
-      Object.entries(schema.properties).map(([k, p]) => [
-        k,
-        entry?.data[k] ??
-          initial?.[k] ??
-          (k === 'provider'
-            ? defaultModel?.provider
-            : k === 'model'
-              ? defaultModel?.model
-              : undefined) ??
-          (p.anyOf?.some((x) => x.type === 'null')
-            ? null
-            : (p.default ??
-              (p.format === 'date'
-                ? desk.date
-                : (p.enum?.[0] ?? (p.type === 'boolean' ? false : ''))))),
-      ]),
+      Object.entries(schema.properties)
+        .filter(([k]) => kind !== 'grade' || k !== 'previous')
+        .map(([k, p]) => [
+          k,
+          entry?.data[k] ??
+            initial?.[k] ??
+            (k === 'provider'
+              ? defaultModel?.provider
+              : k === 'model'
+                ? defaultModel?.model
+                : undefined) ??
+            (p.anyOf?.some((x) => x.type === 'null')
+              ? null
+              : (p.default ??
+                (p.format === 'date'
+                  ? desk.date
+                  : (p.enum?.[0] ?? (p.type === 'boolean' ? false : ''))))),
+        ]),
     ),
   );
   const [pristine] = useState(data);
+  const [withStatus, applyStatus] = useState(true);
+  const [workRows] = useState(() =>
+    kind === 'grade' ? desk.records.filter((r) => r.kind === 'task') : [],
+  );
+  const work = workRows.find(
+    (r) => r.id === data.work && r.data.subject === data.subject,
+  );
+  const desired = data.grade === 2 ? 'revise' : 'submitted';
+  const changesMark =
+    kind === 'grade' && !!data.grade && data.grade !== original?.data.grade;
+  const blocked =
+    desired === 'submitted' &&
+    !!work?.data.depends &&
+    !workRows.find((r) => r.id === work.data.depends)?.data.done;
+  const suggest =
+    work && changesMark && stageOf(work.data) !== desired && !blocked;
+  const otherGrades = kind === 'grade' ? gradesByWork(desk.records) : null;
+  const candidates = workRows.filter(
+    (r) =>
+      r.data.subject === data.subject &&
+      !!data.subject &&
+      (!otherGrades?.has(r.id) || r.id === original?.data.work),
+  );
+
   const [discard, ask] = useState(false);
   const resume = useRef<HTMLButtonElement>(null);
   const position = useRef<{
@@ -134,36 +182,41 @@ export function Editor({
     let accepted = committed;
     try {
       if (!accepted) {
-        await api('changes', {
-          username: desk.username,
-          changes: [
-            {
-              kind,
-              id,
-              version: versions.get(id) ?? 0,
-              data:
-                kind === 'note'
+        const changes: Change[] = [
+          {
+            kind,
+            id,
+            version: versions.get(id) ?? 0,
+            data:
+              kind === 'note'
+                ? {
+                    ...data,
+                    lesson:
+                      data.subject ===
+                      (original?.data.subject ?? initial?.subject)
+                        ? data.lesson || ''
+                        : '',
+                  }
+                : kind === 'task'
                   ? {
-                      ...data,
+                      ...moveTask(data, stageOf(data)),
                       lesson:
                         data.subject ===
                         (original?.data.subject ?? initial?.subject)
                           ? data.lesson || ''
                           : '',
                     }
-                  : kind === 'task'
-                    ? {
-                        ...moveTask(data, stageOf(data)),
-                        lesson:
-                          data.subject ===
-                          (original?.data.subject ?? initial?.subject)
-                            ? data.lesson || ''
-                            : '',
-                      }
-                    : data,
-            },
-          ],
-        });
+                  : data,
+          },
+        ];
+        if (work && suggest && withStatus)
+          changes.push({
+            kind: 'task',
+            id: work.id,
+            version: work.version,
+            data: moveTask(work.data, desired),
+          });
+        await api('changes', { username: desk.username, changes });
         haptic('medium');
         accepted = true;
         confirmSave(true);
@@ -190,7 +243,7 @@ export function Editor({
   const editingNote = kind === 'note';
   const mainFields =
     kind === 'task'
-      ? ['title', 'due', 'subject', 'category']
+      ? ['title', 'due', 'subject', 'category', 'note']
       : ['title', 'when', 'at', 'lead', 'enabled'];
   const fields = (extra = false) =>
     Object.entries(schema.properties)
@@ -202,6 +255,7 @@ export function Editor({
           (kind !== 'decision' || ['actual', 'note'].includes(k)) &&
           !(kind === 'subject' && k === 'teacher') &&
           !(kind === 'note' && k === 'lesson') &&
+          !(kind === 'grade' && ['work', 'previous'].includes(k)) &&
           !(kind === 'task' && ['lesson', 'stage', 'done'].includes(k)),
       )
       .sort(([a], [b]) =>
@@ -221,7 +275,7 @@ export function Editor({
                   } as Record<string, string>
                 )[k]
               : undefined) ??
-            labels[k] ??
+            (kind === 'task' && k === 'note' ? 'Заметка' : labels[k]) ??
             k;
         const opts =
           k === 'subject'
@@ -244,7 +298,19 @@ export function Editor({
                       value={n}
                       required
                       checked={val === n}
-                      onChange={() => setField(k, n)}
+                      onChange={() =>
+                        set((prev) => ({
+                          ...prev,
+                          grade: n,
+                          date:
+                            prev.work &&
+                            original &&
+                            prev.date === original.data.date &&
+                            n !== original.data.grade
+                              ? desk.today
+                              : prev.date,
+                        }))
+                      }
                     />
                     <span>{n}</span>
                   </label>
@@ -257,8 +323,11 @@ export function Editor({
             <label key={k}>
               {label}
               <select
+                aria-label={label}
+                name={k}
                 value={String(val ?? '')}
                 required={required}
+                disabled={kind === 'grade' && k === 'subject' && !!data.work}
                 onChange={(e) => setField(k, e.currentTarget.value)}
               >
                 {(!spec.enum ||
@@ -339,7 +408,13 @@ export function Editor({
             <label key={k}>
               {label}
               <textarea
-                placeholder={editingNote ? 'Что важно запомнить…' : undefined}
+                placeholder={
+                  editingNote
+                    ? 'Что важно запомнить…'
+                    : kind === 'task'
+                      ? 'Что доделать, что взять на защиту…'
+                      : undefined
+                }
                 rows={editingNote ? 6 : 3}
                 value={String(val ?? '')}
                 required={required}
@@ -448,6 +523,22 @@ export function Editor({
           </div>
         )}
         <fieldset disabled={busy || committed} style={{ display: 'contents' }}>
+          {kind === 'grade' && work && (
+            <div class="wk-attached">
+              <Icon name="notepad" size={18} />
+              <span>
+                <small>Работа</small>
+                {String(work.data.title)}
+              </span>
+              <button
+                type="button"
+                onClick={() => setField('work', '')}
+                aria-label="Отвязать от работы"
+              >
+                <Icon name="x" size={17} />
+              </button>
+            </div>
+          )}
           {models &&
             (models.length ? (
               <label>
@@ -496,6 +587,44 @@ export function Editor({
               />
             </div>
           )}
+          {kind === 'grade' && !work && !!candidates.length && (
+            <label>
+              Связать с работой
+              <select
+                value=""
+                onChange={(e) => setField('work', e.currentTarget.value)}
+              >
+                <option value="">Без привязки</option>
+                {candidates.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {String(r.data.title)} ·{' '}
+                    {displayDay(String(r.data.due), desk.today)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {kind === 'grade' && original && (
+            <Trail data={original.data} today={desk.today} />
+          )}
+          {kind === 'grade' && work && original && changesMark && (
+            <small class="wk-explain">
+              Старая оценка {String(original.data.grade)} останется в истории. В
+              средний балл войдёт {String(data.grade)}.
+            </small>
+          )}
+          {suggest && (
+            <label class="check wk-apply">
+              <input
+                type="checkbox"
+                checked={withStatus}
+                onChange={(e) => applyStatus(e.currentTarget.checked)}
+              />
+              {desired === 'revise'
+                ? 'Отправить на исправление'
+                : 'Отметить работу сданной'}
+            </label>
+          )}
           {compact && (
             <details
               class="nx-block"
@@ -527,7 +656,6 @@ export function Editor({
           {busy ? 'Сохраняю…' : committed ? 'Обновить данные' : 'Сохранить'}
         </button>
       </form>
-      {kind === 'task' && entry && <Files task={entry.id} />}
     </Sheet>
   );
 }

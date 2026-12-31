@@ -9,6 +9,7 @@ import {
   deadline,
   bySubject,
   progress,
+  workSummary,
 } from './progress';
 
 export function StepOptions({
@@ -151,7 +152,14 @@ export function WorkOverview({
             </span>
             <span class="pw-bar">
               {(
-                ['submitted', 'ready', 'doing', 'revise', 'todo'] as Stage[]
+                [
+                  'submitted',
+                  'defense',
+                  'ready',
+                  'doing',
+                  'revise',
+                  'todo',
+                ] as Stage[]
               ).map(
                 (s) =>
                   g.count[s] > 0 && (
@@ -166,6 +174,9 @@ export function WorkOverview({
                 </span>
               ) : (
                 <span>Всё сдано</span>
+              )}
+              {g.count.defense > 0 && (
+                <span data-step="defense">К защите · {g.count.defense}</span>
               )}
               {g.count.revise > 0 && (
                 <span data-step="revise">Исправить · {g.count.revise}</span>
@@ -183,5 +194,28 @@ export function WorkOverview({
         )}
       </div>
     </Sheet>
+  );
+}
+export function WorkMeter({ rows }: { rows: Entry[] }) {
+  const m = workSummary(rows);
+  if (!m.total) return null;
+  return (
+    <div class="wk-meter" role="group" aria-label="Прогресс по предмету">
+      <div>
+        <span>
+          Сдано <b>{m.submitted}</b>
+        </span>
+        <span>
+          Готово <b>{m.ready}</b>
+        </span>
+        <span>
+          Осталось <b>{m.left}</b>
+        </span>
+      </div>
+      <div class="wk-track" aria-hidden="true">
+        <i style={{ width: (100 * m.submitted) / m.total + '%' }} />
+        <i style={{ width: (100 * m.ready) / m.total + '%' }} />
+      </div>
+    </div>
   );
 }

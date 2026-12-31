@@ -4,6 +4,8 @@ import { Icon } from '../ui/Icon';
 import { ICONS, type IconName } from '../ui/iconData';
 import type { Edit } from './Desk';
 import { words, type Desk, type Stat } from './client';
+import { lessonTasks,stageOf,steps } from './progress';
+import { WorkMeter } from './WorkStatus';
 import { Sheet } from './Sheet';
 import { belowGoal, currentMargin } from './attendanceProjection';
 import { staticMotion } from './motion';
@@ -162,11 +164,7 @@ export function Directory({
     }
   }, [page]);
   const notes = subject ? notesFor(d.records, id) : [];
-  const tasks = subject
-    ? d.records.filter(
-        (r) => r.kind === 'task' && r.data.subject === id && !r.data.done,
-      )
-    : [];
+  const tasks=subject?lessonTasks(d.records,id,'',true):[];
   function book(tab: BookTab, key = '') {
     openBook(tab, key, {
       teachers,
@@ -396,7 +394,7 @@ export function Directory({
                     </button>
                   </div>
                   <div class="dir-heading">
-                    <h3>В работе · {tasks.length}</h3>
+                    <h3>Работы · {tasks.length}</h3>
                     <button
                       onClick={() =>
                         change('task', undefined, {
@@ -409,12 +407,13 @@ export function Directory({
                       Задача
                     </button>
                   </div>
+                  <WorkMeter rows={tasks}/>
                   {tasks.length > 0 && (
                     <div class="bk-open-work">
                       {(allTasks ? tasks : tasks.slice(0, 2)).map((t) => (
                         <button key={t.id} onClick={() => change('task', t.id)}>
                           <span>{String(t.data.title)}</span>
-                          <small>{shortDate(t.data.due)}</small>
+                          <small>{steps[stageOf(t.data)]}{!t.data.done&&' · '+shortDate(t.data.due)}</small>
                         </button>
                       ))}
                       {tasks.length > 2 && (

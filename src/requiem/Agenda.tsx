@@ -4,6 +4,9 @@ import { useState, useEffect } from 'preact/hooks';
 import { Icon } from '../ui/Icon';
 import { toMinutes } from '../core/time';
 import { api, type Desk, type Entry } from './client';
+import { HoldButton, Shortcuts, type Shortcut } from './Shortcuts';
+import type { ComponentChildren } from 'preact';
+import { gradesByWork, isDebt, workGradeData } from './progress';
 import { type Edit } from './Desk';
 import { Sheet } from './Sheet';
 import {
@@ -15,8 +18,33 @@ import {
 import { type Stage, steps, stageOf, moveTask, deadline } from './progress';
 import { ToolArt } from './ToolArt';
 
+type Attention = 'debts' | 'defense' | null;
+function WorkRow({
+  status,
+  more,
+  busy,
+  children,
+}: {
+  status: () => void;
+  more: () => void;
+  busy: boolean;
+  children: ComponentChildren;
+}) {
+  const swipe = useSwipe((step) => {
+    if (busy) return false;
+    if (step < 0) status();
+    else more();
+  });
+  return (
+    <div class="nt-row pw-row" {...swipe}>
+      {children}
+    </div>
+  );
+}
+
 const tabs = ['Все', 'К сдаче', 'В дороге', 'Сдано'] as const;
 export type TaskFilters = {
+  attention?: Attention;
   subject: string | null;
   step: Stage | null;
   tab: (typeof tabs)[number];
@@ -46,16 +74,22 @@ export function Agenda({
     ),
     [filter, search] = useState(filters.current?.filter ?? '');
   const swipe = useSwipe();
+  const [query, showQuery] = useState(!!filters.current?.filter);
+  const [attention, focus] = useState<Attention>(
+    filters.current?.attention ?? null,
+  );
+  const [menu, actions] = useState<Entry>();
   const [overview, showOverview] = useState(false);
   const [subject, setSubject] = useState<string | null>(
     filters.current?.subject ?? null,
   );
   const [step, setStep] = useState<Stage | null>(filters.current?.step ?? null);
   useEffect(() => {
-    filters.current = { subject, step, tab, filter };
-  }, [subject, step, tab, filter, filters]);
+    filters.current = { subject, step, tab, filter, attention };
+  }, [subject, step, tab, filter, filters, attention]);
   const [changing, changeStatus] = useState<Entry>();
   function pick(subject: string | null, stage: Stage | null) {
+    focus(null);
     setSubject(subject);
     setStep(stage);
     search('');
@@ -70,6 +104,33 @@ export function Agenda({
     [error, fail] = useState(''),
     [stale, warn] = useState(false);
   const tasks = d.records.filter((e) => e.kind === 'task');
+  const debts = tasks.filter((r) => isDebt(r.data, d.today)).length;
+  const defenses = tasks.filter((r) => stageOf(r.data) === 'defense').length;
+  const scores = gradesByWork(d.records);
+  function toggle(view: Attention) {
+    pick(null, null);
+    focus(view === attention ? null : view);
+  }
+  function options(r: Entry) {
+    const grade = scores.get(r.id);
+    const items: Shortcut[] = [
+      ['Открыть работу', 'book-open', () => edit('task', r.id)],
+      ['Изменить статус', 'check-circle', () => changeStatus(r)],
+      [
+        'Изменить работу',
+        'pencil-simple',
+        () => edit('task', r.id, { direct: true }),
+      ],
+    ];
+    if (r.data.subject)
+      items.push([
+        grade ? 'Исправить оценку' : 'Добавить оценку',
+        'graduation-cap',
+        () => edit('grade', grade?.id, workGradeData(r, d.today)),
+      ]);
+    items.push(['Удалить задачу', 'trash', () => ask(r)]);
+    return items;
+  }
   const open = new Map(
     d.tasks.map((t, i) => [t._id, { i, blocked: t.blocked }]),
   );
@@ -77,6 +138,8 @@ export function Agenda({
     .filter(({ id, data: t }) => {
       if (subject !== null && (t.subject || '') !== subject) return false;
       if (step && stageOf(t) !== step) return false;
+      if (attention === 'debts' && !isDebt(t, d.today)) return false;
+      if (attention === 'defense' && stageOf(t) !== 'defense') return false;
       if (
         tab === 'Сдано'
           ? !t.done
@@ -85,7 +148,12 @@ export function Agenda({
             (tab === 'В дороге' && (!t.portable || open.get(id)?.blocked))
       )
         return false;
-      return [t.title, d.subjects[String(t.subject)]?.short]
+      return [
+        t.title,
+        t.note,
+        d.subjects[String(t.subject)]?.short,
+        d.subjects[String(t.subject)]?.full,
+      ]
         .join(' ')
         .toLowerCase()
         .includes(filter.trim().toLowerCase());
@@ -157,6 +225,25 @@ export function Agenda({
         </div>
         <WorkSummary tasks={tasks} open={() => showOverview(true)} />
       </div>
+      {(debts > 0 || defenses > 0 || attention) && (
+        <div class="wk-attention" aria-label="Требуют внимания" role="group">
+          <button
+            data-filter="debt"
+            aria-pressed={attention === 'debts'}
+            onClick={() => toggle('debts')}
+          >
+            <Icon name="flag" size={17} />
+            Долги <b>{debts}</b>
+          </button>
+          <button
+            data-filter="defense"
+            aria-pressed={attention === 'defense'}
+            onClick={() => toggle('defense')}
+          >
+            <Icon name="graduation-cap" size={18} />К защите <b>{defenses}</b>
+          </button>
+        </div>
+      )}
       <div class="pw-tools">
         <button
           class="nt-primary"
@@ -170,6 +257,35 @@ export function Agenda({
           Задания группы
           <Icon name="caret-right" size={15} />
         </button>
+        {(tasks.length > 5 || query) && (
+          <button
+            class="wk-search"
+            aria-label={query ? 'Сбросить поиск задач' : 'Поиск задач'}
+            aria-expanded={query}
+            onClick={() => {
+              if (query) search('');
+              showQuery(!query);
+            }}
+          >
+            {query ? (
+              <Icon name="x" size={19} />
+            ) : (
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                aria-hidden="true"
+              >
+                <circle cx="10.5" cy="10.5" r="7.5" />
+                <path d="m16 16 5 5" />
+              </svg>
+            )}
+          </button>
+        )}
       </div>
       {workload && !!estimate && (
         <p>
@@ -178,7 +294,8 @@ export function Agenda({
         </p>
       )}
       <div
-        class="nt-tabs nx-segment" {...swipe}
+        class="nt-tabs nx-segment"
+        {...swipe}
         style={{ '--pick': tabs.indexOf(tab) }}
         role="group"
         aria-label="Список задач"
@@ -189,6 +306,7 @@ export function Agenda({
             aria-pressed={tab === l}
             onClick={() => {
               change(l);
+              focus(null);
               setStep(null);
             }}
           >
@@ -196,6 +314,13 @@ export function Agenda({
           </button>
         ))}
       </div>
+      {attention && (
+        <p class="wk-hint">
+          {attention === 'debts'
+            ? 'Просроченные работы, долги и то, что нужно исправить.'
+            : 'Работы, которые осталось защитить.'}
+        </p>
+      )}
       {(subject !== null || step) && (
         <button class="pw-applied" onClick={() => pick(null, null)}>
           {step
@@ -204,11 +329,18 @@ export function Agenda({
           <Icon name="x" size={16} />
         </button>
       )}
-      {(tasks.length > 5 || filter) && (
+      {query && (
         <input
           type="search"
           aria-label="Поиск задач"
-          placeholder="Название или предмет…"
+          autoFocus={!filter}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              search('');
+              showQuery(false);
+            }
+          }}
+          placeholder="Название, предмет или заметка…"
           value={filter}
           onInput={(e) => search(e.currentTarget.value)}
         />
@@ -231,7 +363,18 @@ export function Agenda({
             const date = String(t.due);
             const when = t.done ? '' : deadline(date, d.today);
             return (
-              <div class="nt-row pw-row" key={r.id}>
+              <WorkRow
+                key={r.id}
+                busy={busy || stale}
+                status={() => {
+                  fail('');
+                  changeStatus(r);
+                }}
+                more={() => {
+                  fail('');
+                  actions(r);
+                }}
+              >
                 <button
                   class="pw-status"
                   disabled={busy || stale}
@@ -241,14 +384,27 @@ export function Agenda({
                     changeStatus(r);
                   }}
                 >
-                  <StepTitle row={r} />
+                  <StepTitle key={stageOf(t)} row={r} />
                   <Icon name="caret-down" size={13} />
                 </button>
-                <button class="nt-main" onClick={() => edit('task', r.id)}>
+                <HoldButton
+                  class="nt-main"
+                  open={() => edit('task', r.id)}
+                  hold={
+                    busy || stale
+                      ? undefined
+                      : () => {
+                          fail('');
+                          actions(r);
+                        }
+                  }
+                >
                   <b>{String(t.title)}</b>
                   <small class={!t.done && date < d.today ? 'nt-late' : ''}>
                     {[
                       when,
+                      scores.has(r.id) &&
+                        'Оценка ' + scores.get(r.id)?.data.grade,
                       d.subjects[String(t.subject)]?.short,
                       blocked
                         ? 'Ждёт предыдущую задачу'
@@ -260,16 +416,18 @@ export function Agenda({
                       .filter(Boolean)
                       .join(' · ')}
                   </small>
-                </button>
+                </HoldButton>
                 <button
                   disabled={busy || stale}
-                  aria-label={'Удалить · ' + t.title}
+                  class="wk-more"
+                  aria-label={'Действия · ' + t.title}
+                  aria-haspopup="dialog"
                   onClick={() => {
                     fail('');
-                    ask(r);
+                    actions(r);
                   }}
                 >
-                  <Icon name="trash" size={17} />
+                  <span aria-hidden>•••</span>
                 </button>
                 {(!!t.lesson || /^room-\d+$/.test(r.id)) && (
                   <div class="pw-sources">
@@ -293,7 +451,7 @@ export function Agenda({
                     )}
                   </div>
                 )}
-              </div>
+              </WorkRow>
             );
           })}
         </div>
@@ -301,19 +459,23 @@ export function Agenda({
         <div class="nt-empty" role="status">
           <ToolArt id="tasks" />
           <strong>
-            {filter || step || subject !== null
-              ? 'Нет работ по фильтру'
-              : tab === 'Все'
-                ? tasks.length
-                  ? 'Все дела закрыты'
-                  : 'Пока нет задач'
-                : tab === 'В дороге'
-                  ? 'В дорогу пока нечего взять'
-                  : tab === 'К сдаче'
-                    ? 'На сегодня всё сдано'
-                    : 'Здесь появятся сданные работы'}
+            {attention && !filter
+              ? attention === 'debts'
+                ? 'Долгов нет'
+                : 'Нет работ к защите'
+              : filter || step || subject !== null
+                ? 'Нет работ по фильтру'
+                : tab === 'Все'
+                  ? tasks.length
+                    ? 'Все дела закрыты'
+                    : 'Пока нет задач'
+                  : tab === 'В дороге'
+                    ? 'В дорогу пока нечего взять'
+                    : tab === 'К сдаче'
+                      ? 'На сегодня всё сдано'
+                      : 'Здесь появятся сданные работы'}
           </strong>
-          {filter || step || subject !== null ? (
+          {filter || step || attention || subject !== null ? (
             <button onClick={() => pick(null, null)}>Сбросить фильтры</button>
           ) : tab === 'В дороге' ? (
             <p>Отметь «Можно сделать в дороге» в задаче без зависимостей.</p>
@@ -334,6 +496,14 @@ export function Agenda({
           d={d}
           pick={pick}
           close={() => showOverview(false)}
+        />
+      )}
+      {menu && (
+        <Shortcuts
+          title="Действия с работой"
+          detail={String(menu.data.title)}
+          items={options(menu)}
+          close={() => actions(undefined)}
         />
       )}
       {changing && (
@@ -374,7 +544,11 @@ export function Agenda({
             fail('');
           }}
         >
-          <p>«{String(pending.data.title)}» и все её вложения будут удалены.</p>
+          <p>
+            «{String(pending.data.title)}» и все её вложения будут удалены.{' '}
+            {scores.has(pending.id) &&
+              'Оценка и история исправлений останутся в журнале.'}
+          </p>
           {error && <p role="alert">{error}</p>}
           <button disabled={busy} onClick={() => write(pending, null)}>
             Удалить задачу

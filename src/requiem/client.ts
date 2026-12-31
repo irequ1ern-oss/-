@@ -5,7 +5,8 @@ export interface Identity {
   permissions: {accounts:boolean; schedule:boolean; catalog:boolean; ai:boolean};
   must_change: boolean;
 }
-export type Value = string | number | boolean | null | string[];
+export type Attempt = { date: string; grade: number };
+export type Value = string | number | boolean | null | string[] | Attempt[];
 export type Fields = Record<string, Value>;
 export interface Entry {
   credit?: [number, number];

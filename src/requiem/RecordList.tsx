@@ -3,6 +3,7 @@ import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/iconData';
 import { type Desk, type Entry, api, download, titles } from './client';
 import type { Edit } from './Desk';
+import { attempts } from './progress';
 import { Sheet } from './Sheet';
 import {
   displayDay,
@@ -143,6 +144,8 @@ function Details({
             {!removed && (
               <p>
                 Запись исчезнет из твоего аккаунта. Отменить удаление нельзя.
+                {kind==='grade'&&!!attempts(data).length&&' История исправлений тоже будет удалена.'}
+                {kind==='grade'&&!!data.work&&' Сама работа останется.'}
               </p>
             )}
             {error && <p role="alert">{error}</p>}
@@ -175,6 +178,9 @@ function Details({
                 <Icon name="pencil-simple" size={18} />
                 Изменить
               </button>
+              {kind==='grade'&&!!data.work&&<button onClick={()=>{close();edit('task',String(data.work))}}>
+                <Icon name="book-open" size={17}/>К работе
+              </button>}
               {kind === 'note' && (
                 <button
                   onClick={() => {
@@ -296,6 +302,7 @@ export function RecordList({
                   <time dateTime={day}>{displayDay(day, d.today)}</time>
                 </span>
                 <strong>{name}</strong>
+                {r.kind==='grade'&&!!attempts(r.data).length&&<span class="bk-detail">Исправлено · {[...attempts(r.data).map(a=>a.grade),r.data.grade].join(' → ')}</span>}
                 {detail && <span class="bk-detail">{detail}</span>}
               </span>
             </button>

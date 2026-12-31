@@ -9,9 +9,9 @@ import { Instrument } from './Instrument';
 import { Icon } from '../ui/Icon';
 import type { Lesson, Desk, Fields } from './client';
 import type { Edit } from './Desk';
-import { deadline, lessonTasks } from './progress';
+import { deadline, lessonTasks, gradesByWork, attempts } from './progress';
 import { notesFor, displayDay } from './entries';
-import { StepTitle } from './WorkStatus';
+import { StepTitle, WorkMeter } from './WorkStatus';
 
 const rate = (n: number | null | undefined) =>
   n == null
@@ -31,7 +31,12 @@ export function lessonDraft(
 }
 
 const tabs = ['Урок', 'Работы', 'Заметки', 'Оценки'];
-export type LessonView = { tab: number; scroll: number; limit: number };
+export type LessonView = {
+  tab: number;
+  scroll: number;
+  limit: number;
+  archive?: boolean;
+};
 
 function TeacherSheet({
   name,
@@ -131,7 +136,7 @@ export function LessonHub({
   const mean = stat?.grades.mean;
   const { works, notes, grades } = useMemo(
     () => ({
-      works: lessonTasks(d.records, subject, key),
+      works: lessonTasks(d.records, subject, key, true),
       notes: notesFor(d.records, subject, key),
       grades: d.records
         .filter((r) => r.kind === 'grade' && r.data.subject === subject)
@@ -147,7 +152,14 @@ export function LessonHub({
   const name = lesson.teacher?.trim() || d.subjects[subject]?.teacher?.trim();
   const subjectTitle = d.subjects[subject]?.full || lesson.title;
   const breakLength = next ? gapMinutes(lesson, next) : 0;
+  const [history, archive] = useState(initial?.archive ?? false);
+  const closed = works.filter((r) => r.data.done);
+  const active = works.filter((r) => !r.data.done);
+  const past = !!closed.length && (history || !active.length);
+  const rows = past ? closed : active;
+  const scores = useMemo(() => gradesByWork(grades), [grades]);
   const counts = [0, works.length, notes.length, grades.length];
+  const visibleCount = tab === 1 ? rows.length : counts[tab];
   function select(index: number) {
     if (index < 0 || index >= tabs.length || index === tab) return false;
     const dialog = root.current?.closest('dialog');
@@ -203,6 +215,7 @@ export function LessonHub({
                 discuss({
                   tab,
                   limit,
+                  archive: past,
                   scroll: root.current?.closest('dialog')?.scrollTop || 0,
                 })
               }
@@ -332,6 +345,34 @@ export function LessonHub({
                     ? 'Заметка к уроку'
                     : 'Добавить оценку'}
               </button>
+              {tab === 1 && <WorkMeter rows={works} />}
+              {tab === 1 && !!closed.length && (
+                <div
+                  class="wk-switch"
+                  role="group"
+                  aria-label="Работы по предмету"
+                >
+                  <button
+                    aria-pressed={!past}
+                    disabled={!active.length}
+                    onClick={() => {
+                      archive(false);
+                      more(12);
+                    }}
+                  >
+                    В работе · {active.length}
+                  </button>
+                  <button
+                    aria-pressed={past}
+                    onClick={() => {
+                      archive(true);
+                      more(12);
+                    }}
+                  >
+                    Сдано · {closed.length}
+                  </button>
+                </div>
+              )}
               {!counts[tab] && (
                 <div class="lh-blank" role="status">
                   <Icon
@@ -353,16 +394,26 @@ export function LessonHub({
               )}
               <div class="lh-items">
                 {tab === 1 &&
-                  works.slice(0, limit).map((r) => (
+                  rows.slice(0, limit).map((r) => (
                     <button key={r.id} onClick={() => edit('task', r.id)}>
                       <span>
                         <b>{String(r.data.title)}</b>
                         <small>
                           {r.data.lesson === key ? 'К этому уроку · ' : ''}
-                          {deadline(String(r.data.due), d.today)}
+                          {r.data.done
+                            ? 'Сдана'
+                            : deadline(String(r.data.due), d.today)}
+                          {!r.data.done &&
+                            scores.has(r.id) &&
+                            ' · Оценка ' + scores.get(r.id)?.data.grade}
                         </small>
                       </span>
-                      <StepTitle row={r} />
+                      {!r.data.done && <StepTitle row={r} />}
+                      {!!r.data.done && scores.has(r.id) && (
+                        <strong data-grade={scores.get(r.id)?.data.grade}>
+                          {String(scores.get(r.id)?.data.grade)}
+                        </strong>
+                      )}
                       <Icon name="caret-right" size={14} />
                     </button>
                   ))}
@@ -393,14 +444,16 @@ export function LessonHub({
                         <b>{String(r.data.title || lesson.title)}</b>
                         <small>
                           {displayDay(String(r.data.date), d.today)}
+                          {!!r.data.work && ' · Работа'}
+                          {!!attempts(r.data).length && ' · Исправлено'}
                         </small>
                       </span>
                       <Icon name="caret-right" size={16} />
                     </button>
                   ))}
-                {counts[tab] > limit && (
+                {visibleCount > limit && (
                   <button onClick={() => more(limit + 12)}>
-                    Показать ещё · {counts[tab] - limit}
+                    Показать ещё · {visibleCount - limit}
                   </button>
                 )}
               </div>

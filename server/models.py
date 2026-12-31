@@ -70,11 +70,18 @@ class Honors(Model):
         return self
 
 
+class GradeAttempt(Model):
+    date: date
+    grade: Annotated[int, Field(ge=2, le=5)]
+
+
 class Grade(Model):
     subject: Title
     date: date
     grade: Annotated[int, Field(ge=2, le=5)]
     title: Title
+    work: str = Field(default="", pattern=r"^(?:[A-Za-z0-9_.:-]{1,100})?$")
+    previous: list[GradeAttempt] = Field(default_factory=list, max_length=500)
 
 
 class Observation(Model):
@@ -97,7 +104,8 @@ class Task(Model):
     repeat_days: Annotated[int, Field(ge=0, le=365)] = 0
     spent: Minute = 0
     done: bool = False
-    stage: Literal["todo", "doing", "ready", "revise", "submitted"] = "todo"
+    note: str = Field(default="", max_length=4000)
+    stage: Literal["todo", "doing", "ready", "defense", "revise", "submitted"] = "todo"
     # Exact lesson origin is independent of the due date. Old tasks stay unlinked.
     lesson: str = Field(default="", pattern=r"^(?:|[0-9]{4}-[0-9]{2}-[0-9]{2}\.(?:[01][0-9]|2[0-3]):[0-5][0-9])$")
     portable: bool = False
